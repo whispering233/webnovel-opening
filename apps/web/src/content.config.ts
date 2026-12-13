@@ -1,10 +1,23 @@
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
-import { bookFileSchema } from '@webnovel/schema';
+import {
+  bookFileSchema,
+  dimensionsFileSchema,
+  motifsFileSchema,
+  paradigmsFileSchema,
+  platformsFileSchema,
+} from '@webnovel/schema';
+
+const dictionary = <T extends Parameters<typeof defineCollection>[0]>(pattern: string, schema: T['schema']) =>
+  defineCollection({ loader: glob({ pattern, base: '../../data/library' }), schema });
 
 export const collections = {
   books: defineCollection({
     loader: glob({ pattern: '*.json', base: '../../data/library/books' }),
     schema: bookFileSchema,
   }),
+  dimensions: dictionary('dimensions.json', dimensionsFileSchema),
+  paradigms: dictionary('paradigms.json', paradigmsFileSchema),
+  motifs: dictionary('motifs.json', motifsFileSchema),
+  platforms: dictionary('platforms.json', platformsFileSchema),
 };

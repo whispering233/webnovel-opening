@@ -1,0 +1,75 @@
+---
+import '../styles/global.css';
+import { homeUrl, matrixUrl } from '../lib/urls';
+
+type Props = {
+  title: string;
+};
+
+const { title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="zh-CN" class="variant-data">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <header class="data-header">
+      <a class="data-brand" href={homeUrl()}>网络小说开头研究</a>
+      <nav class="data-nav">
+        <a href={homeUrl()}>研究说明</a>
+        <a href={matrixUrl()}>矩阵</a>
+      </nav>
+    </header>
+    <main class="data-page">
+      <slot />
+    </main>
+    <footer class="data-footer">
+      <p>静态产物不含原文。引文单条不超过 100 字，单本累计不超过 3000 字且不超过正文 3%。</p>
+    </footer>
+  </body>
+</html>
+
+<style>
+  .data-header {
+    display: flex;
+    align-items: baseline;
+    gap: 24px;
+    max-width: var(--layout-measure);
+    margin-inline: auto;
+    padding: var(--layout-block-gap) var(--layout-element-gap) 0;
+  }
+
+  .data-brand {
+    font-family: var(--font-ui);
+    font-size: var(--text-small);
+    font-weight: 700;
+    letter-spacing: var(--text-label--letter-spacing);
+  }
+
+  .data-nav {
+    display: flex;
+    gap: 16px;
+    font-family: var(--font-ui);
+    font-size: var(--text-small);
+  }
+
+  .data-page {
+    max-width: var(--layout-measure);
+    margin-inline: auto;
+    padding: var(--layout-block-gap) var(--layout-element-gap);
+  }
+
+  .data-footer {
+    max-width: var(--layout-measure);
+    margin-inline: auto;
+    padding: 0 var(--layout-element-gap) var(--layout-block-gap);
+    border-top: 1px solid var(--color-rule);
+    font-family: var(--font-ui);
+    font-size: var(--text-label);
+    color: var(--color-muted);
+  }
+</style>

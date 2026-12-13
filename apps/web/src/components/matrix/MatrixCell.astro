@@ -1,0 +1,112 @@
+---
+import type { MatrixCell as Cell } from '../../lib/matrix-data';
+
+type Props = {
+  cell: Cell;
+  dimensionId: string;
+};
+
+const { cell, dimensionId } = Astro.props;
+
+const GLYPH: Record<string, string> = {
+  absent: '∅',
+  na: '—',
+  unknown: '·',
+};
+
+const LABEL: Record<string, string> = {
+  absent: '评估过，不存在',
+  na: '不适用',
+  unknown: '未评估',
+};
+---
+
+<td
+  class:list={['matrix-cell', `cell-${cell.state}`]}
+  data-dim={dimensionId}
+  data-sort-value={cell.sortValue ?? ''}
+  data-sort-text={cell.sortText}
+  title={cell.title}
+  aria-label={cell.state === 'assessed' ? undefined : LABEL[cell.state]}
+>
+  {cell.state === 'assessed' ? (
+    <span class="cell-stack">
+      <span class="cell-primary">{cell.primary}</span>
+      {cell.secondary ? <span class="cell-secondary">{cell.secondary}</span> : null}
+      {cell.extraCount > 0 ? (
+        <span class="cell-extra" title={cell.extra.join(' / ')}>+{cell.extraCount}</span>
+      ) : null}
+    </span>
+  ) : (
+    <span class="cell-stack">
+      <span class="cell-glyph">{GLYPH[cell.state]}</span>
+    </span>
+  )}
+</td>
+
+<style>
+  .matrix-cell {
+    padding: 8px 12px;
+    border-inline-start: 1px solid var(--color-rule);
+    vertical-align: top;
+    font-size: var(--text-small);
+    line-height: 1.4;
+  }
+
+  .cell-stack {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  .cell-primary {
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cell-secondary {
+    color: var(--color-muted);
+    font-size: var(--text-label);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cell-extra {
+    padding: 0 4px;
+    border: 1px solid var(--color-rule);
+    border-radius: 0;
+    color: var(--color-muted);
+    font-size: var(--text-label);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cell-glyph {
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+  }
+
+  .cell-absent .cell-glyph {
+    color: var(--color-ink);
+  }
+
+  .cell-na {
+    background-color: var(--color-paper);
+    border-bottom: 1px dotted var(--color-rule);
+  }
+
+  .cell-na .cell-glyph {
+    font-style: italic;
+  }
+
+  .cell-unknown {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 4px,
+      var(--color-rule) 4px 5px
+    );
+  }
+
+  .cell-unknown .cell-glyph {
+    visibility: hidden;
+  }
+</style>

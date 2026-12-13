@@ -6,23 +6,11 @@
 
 ## 卡片清单
 
-### T06 矩阵视图
-
-- **目标**：列表页以「书 × 维度」矩阵呈现，可按列排序、按平台/分层/范式筛选，状态写进 URL
-- **改动范围**：`apps/web/src/pages/index.astro`、`apps/web/src/components/matrix/**`
-- **依赖**：无
-- **验收**：
-  1. 20 本合成书目下，任一列排序与任一筛选生效，刷新后 URL 可还原视图
-  2. 四态（未评估 / `absent` / `na` / 有值）视觉可分辨；`multi` 维度超过 2 个显示 `+N`
-  3. 新增岛数量 ≤1，并在 `docs/design/20-rendering.md` 岛清单登记
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/design/20-rendering.md`（主视图：矩阵）、`docs/ui/DESIGN.md`（数据表变体）
-
 ### T07 引用语法与综述页
 
 - **目标**：`{{obs:}}` / `{{book:}}` / `{{dim:}}` 在构建期解析；综述页用论文变体排版（编号小节、摘要块、脚注、参考文献）
 - **改动范围**：`apps/web/src/lib/remark-*/**`、`apps/web/src/pages/review/**`、`data/library/review/*.md`
-- **依赖**：T06
+- **依赖**：无
 - **验收**：
   1. 引用不存在的 id 时构建失败并指出文件与 id；合法引用渲染为判定值 + 可展开引文
   2. `dist` 中无残留 `{{...}}`；关闭 JS 后目录、脚注、参考文献完整

@@ -1,0 +1,127 @@
+---
+import type { MatrixData } from '../../lib/matrix-data';
+
+type Props = {
+  data: MatrixData;
+};
+
+const { data } = Astro.props;
+
+const TIER_LABELS: Record<string, string> = {
+  head: '头部',
+  waist: '腰部',
+  tail: '尾部',
+  untiered: '未分层',
+};
+---
+
+<div class="matrix-filters" data-matrix-controls>
+  <label class="filter">
+    <span class="filter-label">平台</span>
+    <select data-filter="platform" name="platform">
+      <option value="">全部</option>
+      {data.platforms.map((platform) => <option value={platform.id}>{platform.label}</option>)}
+    </select>
+  </label>
+
+  <label class="filter">
+    <span class="filter-label">重要性分层</span>
+    <select data-filter="tier" name="tier">
+      <option value="">全部</option>
+      {data.tiers.map((tier) => <option value={tier}>{TIER_LABELS[tier] ?? tier}</option>)}
+    </select>
+  </label>
+
+  <label class="filter">
+    <span class="filter-label">范式</span>
+    <select data-filter="paradigm" name="paradigm">
+      <option value="">全部</option>
+      {data.paradigms.map((paradigm) => <option value={paradigm.id}>{paradigm.label}</option>)}
+    </select>
+  </label>
+
+  <label class="filter">
+    <span class="filter-label">情节母题</span>
+    <select data-filter="motif" name="motif">
+      <option value="">全部</option>
+      {data.motifs.map((motif) => <option value={motif.id}>{motif.label}</option>)}
+    </select>
+  </label>
+
+  <button type="button" class="filter-reset" data-matrix-reset>清除筛选与排序</button>
+
+  <p class="filter-count" data-matrix-count aria-live="polite">
+    显示 {data.rows.length} / {data.rows.length} 本
+  </p>
+
+  <p class="filter-url">当前视图：<code data-matrix-url>/matrix/</code></p>
+</div>
+
+<style>
+  .matrix-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--layout-element-gap) 16px;
+    padding-block: 0 var(--layout-block-gap);
+  }
+
+  .filter {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .filter-label {
+    font-size: var(--text-label);
+    letter-spacing: var(--text-label--letter-spacing);
+    color: var(--color-muted);
+  }
+
+  select {
+    min-width: 128px;
+    padding: 4px 8px;
+    border: 1px solid var(--color-rule);
+    border-radius: 0;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--text-small);
+  }
+
+  .filter-reset {
+    padding: 4px 12px;
+    border: 1px solid var(--color-rule);
+    border-radius: 0;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--text-small);
+    cursor: pointer;
+  }
+
+  .filter-reset:hover {
+    background-color: var(--color-theorem-ground);
+  }
+
+  .filter-count {
+    margin: 0 0 4px;
+    font-size: var(--text-small);
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .filter-url {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: var(--text-label);
+    color: var(--color-muted);
+  }
+
+  .filter-url code {
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    color: var(--color-ink);
+    user-select: all;
+  }
+</style>

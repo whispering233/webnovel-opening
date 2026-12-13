@@ -5,4 +5,5 @@ const withBase = (path: string): string => {
 };
 
 export const homeUrl = (): string => withBase('/');
+export const matrixUrl = (): string => withBase('/matrix/');
 export const bookUrl = (bookId: string): string => withBase(`/book/${bookId}/`);

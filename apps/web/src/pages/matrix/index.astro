@@ -1,0 +1,139 @@
+---
+import { getCollection, getEntry } from 'astro:content';
+import MatrixFilters from '../../components/matrix/MatrixFilters.astro';
+import MatrixTable from '../../components/matrix/MatrixTable.astro';
+import DataLayout from '../../layouts/DataLayout.astro';
+import { buildMatrix } from '../../lib/matrix-data';
+
+const [books, dimensionEntry, paradigmEntry, motifEntry, platformEntry] = await Promise.all([
+  getCollection('books'),
+  getEntry('dimensions', 'dimensions'),
+  getEntry('paradigms', 'paradigms'),
+  getEntry('motifs', 'motifs'),
+  getEntry('platforms', 'platforms'),
+]);
+
+const data = buildMatrix({
+  books: books.map((entry) => entry.data),
+  dimensions: dimensionEntry?.data ?? [],
+  paradigms: paradigmEntry?.data ?? [],
+  motifs: motifEntry?.data ?? [],
+  platforms: platformEntry?.data.platforms ?? [],
+});
+---
+
+<DataLayout title="矩阵视图">
+  <header class="page-head">
+    <p class="kicker">矩阵</p>
+    <h1>书 × 维度</h1>
+    <p class="lede">行是书，列是维度，单元格是判定结论。点列头排序，筛选项写进 URL，刷新可还原。</p>
+  </header>
+
+  <MatrixFilters data={data} />
+
+  <ul class="legend">
+    <li><span class="swatch swatch-assessed">第 1 章</span>有值</li>
+    <li><span class="swatch swatch-absent">∅</span>评估过，不存在</li>
+    <li><span class="swatch swatch-na">—</span>不适用</li>
+    <li><span class="swatch swatch-unknown"></span>未评估</li>
+  </ul>
+
+  {data.rows.length === 0 ? (
+    <p class="empty">尚无书目入库。这里会随 data/library/books 的 JSON 文件自动增长。</p>
+  ) : (
+    <div class="matrix-scroll">
+      <MatrixTable data={data} />
+    </div>
+  )}
+</DataLayout>
+
+<script>
+  import '../../scripts/matrix-island.ts';
+</script>
+
+<style>
+  .page-head {
+    padding-block-end: var(--layout-block-gap);
+  }
+
+  .kicker {
+    margin: 0;
+    font-size: var(--text-label);
+    letter-spacing: var(--text-label--letter-spacing);
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+
+  h1 {
+    margin: 4px 0 8px;
+    font-size: var(--text-heading);
+    line-height: var(--text-heading--line-height);
+  }
+
+  .lede {
+    margin: 0;
+    max-width: 78ch;
+    font-size: var(--text-small);
+    color: var(--color-muted);
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin: 0 0 var(--layout-block-gap);
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-label);
+    color: var(--color-muted);
+  }
+
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .swatch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 64px;
+    min-height: 20px;
+    padding: 0 4px;
+    border: 1px solid var(--color-rule);
+    font-size: var(--text-label);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .swatch-assessed {
+    color: var(--color-ink);
+  }
+
+  .swatch-absent {
+    font-family: var(--font-mono);
+    color: var(--color-ink);
+  }
+
+  .swatch-na {
+    border-bottom: 1px dotted var(--color-rule);
+    font-style: italic;
+    font-family: var(--font-mono);
+  }
+
+  .swatch-unknown {
+    background-image: repeating-linear-gradient(135deg, transparent 0 4px, var(--color-rule) 4px 5px);
+  }
+
+  .matrix-scroll {
+    overflow-x: auto;
+    padding-block-end: 8px;
+  }
+
+  .empty {
+    padding-block: var(--layout-block-gap);
+    border-block: 1px solid var(--color-rule);
+    font-size: var(--text-small);
+    color: var(--color-muted);
+  }
+</style>
