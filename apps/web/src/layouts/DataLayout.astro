@@ -1,6 +1,6 @@
 ---
 import '../styles/global.css';
-import { homeUrl, matrixUrl } from '../lib/urls';
+import { homeUrl, matrixUrl, reviewUrl } from '../lib/urls';
 
 type Props = {
   title: string;
@@ -21,6 +21,7 @@ const { title } = Astro.props;
       <a class="data-brand" href={homeUrl()}>网络小说开头研究</a>
       <nav class="data-nav">
         <a href={homeUrl()}>研究说明</a>
+        <a href={reviewUrl()}>综述</a>
         <a href={matrixUrl()}>矩阵</a>
       </nav>
     </header>

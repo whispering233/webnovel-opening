@@ -5,7 +5,7 @@ import ReferenceList from '../components/paper/ReferenceList.astro';
 import SectionHeading from '../components/paper/SectionHeading.astro';
 import ThreeLineTable from '../components/paper/ThreeLineTable.astro';
 import PaperLayout from '../layouts/PaperLayout.astro';
-import { bookUrl, homeUrl, matrixUrl } from '../lib/urls';
+import { bookUrl, homeUrl, matrixUrl, reviewUrl } from '../lib/urls';
 
 const books = await getCollection('books');
 const rows = books.map((entry) => [entry.data.book.title, entry.data.book.platformId, entry.data.book.status, entry.data.book.importanceTier]);
@@ -38,6 +38,7 @@ const rows = books.map((entry) => [entry.data.book.title, entry.data.book.platfo
   <ul class="plain-list">
     <li><a href={homeUrl()}>首页</a>：研究说明与语料清单</li>
     <li><a href={matrixUrl()}>矩阵</a>：书 × 维度，可按列排序与筛选，状态写进 URL</li>
+    <li><a href={reviewUrl()}>综述</a>：论文变体排版，编号小节、脚注、参考文献</li>
     <li><a href={bookUrl('placeholder')}>单书详情</a>：元数据、观测、引文、名次曲线、评述</li>
   </ul>
 

@@ -1,0 +1,228 @@
+---
+import { getEntry, render } from 'astro:content';
+import AbstractBlock from '../../components/paper/AbstractBlock.astro';
+import PaperLayout from '../../layouts/PaperLayout.astro';
+
+const entry = await getEntry('reviews', 'index');
+if (!entry) {
+  throw new Error('缺少综述正文：data/library/review/index.md');
+}
+
+const { Content, headings } = await render(entry);
+
+const numberByHeading = new Map<string, string>();
+for (const line of entry.body.split('\n')) {
+  const match = /^(#{2,3})\s+(\d+(?:\.\d+)*)\s+(.+?)\s*$/.exec(line);
+  if (match?.[2] && match[3]) numberByHeading.set(match[3].replace(/\s+/g, ' '), match[2]);
+}
+
+const toc = headings
+  .filter((heading) => (heading.depth === 2 || heading.depth === 3) && heading.text !== '脚注')
+  .map((heading) => ({ ...heading, number: numberByHeading.get(heading.text) ?? '' }));
+---
+
+<PaperLayout title={entry.data.title}>
+  <article class="review">
+    <h1 class="review-title">{entry.data.title}</h1>
+
+    <AbstractBlock>{entry.data.summary}</AbstractBlock>
+
+    <nav class="toc" aria-label="目录">
+      <p class="toc-label">目录</p>
+      <ol class="toc-list">
+        {toc.map((heading) => (
+          <li class:list={['toc-item', `toc-depth-${heading.depth}`]}>
+            <a href={`#${heading.slug}`}>
+              {heading.number ? <span class="toc-number">{heading.number}</span> : null}
+              {heading.text}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+
+    <div class="review-body">
+      <Content />
+    </div>
+  </article>
+</PaperLayout>
+
+<style is:global>
+  .review-title {
+    margin: 0;
+    font-family: var(--font-prose);
+    font-size: var(--layout-display-size);
+    line-height: var(--text-display--line-height);
+    letter-spacing: var(--text-display--letter-spacing);
+  }
+
+  .toc {
+    margin-block: var(--layout-block-gap);
+    padding: var(--layout-card-padding) 0;
+    border-block: 1px solid var(--color-rule);
+  }
+
+  .toc-label {
+    margin: 0 0 var(--layout-element-gap);
+    font-size: var(--text-label);
+    font-weight: 700;
+    letter-spacing: var(--text-label--letter-spacing);
+    color: var(--color-muted);
+  }
+
+  .toc-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--font-prose);
+    font-size: var(--text-body);
+  }
+
+  .toc-item {
+    margin-block-end: 4px;
+  }
+
+  .toc-depth-3 {
+    padding-inline-start: 1.5em;
+    font-size: var(--text-small);
+    color: var(--color-muted);
+  }
+
+  .toc-number {
+    display: inline-block;
+    min-width: 2.2em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .review-body {
+    font-family: var(--font-prose);
+    font-size: var(--layout-body-size);
+    line-height: 1.8;
+    text-align: start;
+  }
+
+  .review-body h2 {
+    margin-block: var(--layout-block-gap) var(--layout-element-gap);
+    font-size: var(--layout-heading-size);
+    line-height: var(--text-heading--line-height);
+  }
+
+  .review-body h3 {
+    margin-block: 32px var(--layout-element-gap);
+    font-size: var(--text-subheading);
+    line-height: var(--text-subheading--line-height);
+  }
+
+  .review-body h2 .section-number {
+    padding-inline-end: 12px;
+    font-weight: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .review-body h3 .section-number {
+    padding-inline-end: 12px;
+    font-weight: inherit;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+
+  .review-body p {
+    margin-block: var(--layout-element-gap);
+  }
+
+  .review-body ul,
+  .review-body ol {
+    margin-block: var(--layout-element-gap);
+    padding-inline-start: 1.5em;
+  }
+
+  .review-body li {
+    margin-block-end: 4px;
+  }
+
+  .review-body blockquote {
+    margin-block: var(--layout-block-gap);
+    margin-inline: 0;
+    padding: 12px 16px;
+    border-inline-start: 2px solid var(--color-ink);
+    background-color: var(--color-theorem-ground);
+    font-size: var(--text-body);
+  }
+
+  .review-body code {
+    font-family: var(--font-mono);
+    font-size: var(--text-small);
+  }
+
+  .review-body .ref-dim-label {
+    font-weight: 700;
+  }
+
+  .review-body .ref-dim-criterion {
+    color: var(--color-muted);
+    font-size: var(--text-small);
+  }
+
+  .review-body .ref-dim-criterion::before {
+    content: '（';
+  }
+
+  .review-body .ref-dim-criterion::after {
+    content: '）';
+  }
+
+  .review-body .ref-book-meta {
+    margin-inline-start: 4px;
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .review-body .ref-obs {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .review-body .ref-quote {
+    display: inline;
+    vertical-align: baseline;
+  }
+
+  .review-body .ref-quote > summary {
+    display: inline;
+    cursor: pointer;
+    color: var(--color-hyperref-blue);
+    font-size: var(--text-label);
+  }
+
+  .review-body .ref-quote > blockquote {
+    display: block;
+    margin-block: var(--layout-element-gap);
+    font-size: var(--text-body);
+    font-style: italic;
+  }
+
+  .review-body .ref-quote > cite {
+    display: block;
+    margin-block-start: 4px;
+    font-size: var(--text-label);
+    font-style: normal;
+    color: var(--color-muted);
+  }
+
+  .review-body .footnotes {
+    margin-block-start: var(--layout-block-gap);
+    padding-block-start: var(--layout-element-gap);
+    border-top: 1px solid var(--color-rule);
+    font-size: var(--text-small);
+  }
+
+  .review-body .footnotes h2 {
+    margin-block: 0 var(--layout-element-gap);
+    font-size: var(--text-label);
+    letter-spacing: var(--text-label--letter-spacing);
+    color: var(--color-muted);
+  }
+
+  .review-body .footnotes li {
+    margin-block-end: 4px;
+  }
+</style>

@@ -1,5 +1,6 @@
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
+import { z } from 'zod';
 import {
   bookFileSchema,
   dimensionsFileSchema,
@@ -20,4 +21,11 @@ export const collections = {
   paradigms: dictionary('paradigms.json', paradigmsFileSchema),
   motifs: dictionary('motifs.json', motifsFileSchema),
   platforms: dictionary('platforms.json', platformsFileSchema),
+  reviews: defineCollection({
+    loader: glob({ pattern: '*.md', base: '../../data/library/review' }),
+    schema: z.object({
+      title: z.string().min(1).max(120),
+      summary: z.string().min(1).max(600),
+    }),
+  }),
 };
