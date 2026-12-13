@@ -56,8 +56,14 @@
 | :--- | :--- | :--- |
 | `collect.topN` | `100` | 榜单取前 N 名 |
 | `collect.includeCategoryBoards` | `false` | 分类子榜，v1 不采 |
-| `collect.rateLimitPerMinute` | `30` | 对榜单页面的保守限速 |
+| `collect.rateLimitPerMinute` | `20` | 页面抓取限速；页与页之间按此间隔（默认 3 秒一笔） |
+| `collect.pageSize` | `20` | 起点列表每页条数，用于校验解析完整性 |
+| `collect.retry` | `1` | 单页抓取失败重试次数 |
+| `collect.maxPeriodsPerRun` | `12` | 单次区间展开的期数上限，防止一气之下扫全部历史 |
+| `collect.browserPath` | 空（自动探测） | 无头浏览器可执行文件；空值时依次尝试 `COLLECT_BROWSER_PATH`、常见安装路径，找不到即报错并列出候选 |
 | `collect.sourcesCacheTtlHours` | `24` | 平台字典缓存时长（数据源文档要求缓存一天） |
+
+`collect.*` 的运行时定义在 `scripts/collect/config.ts`，本表与它同批对齐；不散写成命令里的字面量。
 
 ## 环境变量
 
@@ -66,6 +72,7 @@
 | `DAOSEARCH_KEY` | 采集时需要 | DaoSearch API 密钥。只在本地 `.env`，不进 git、不进 CI |
 | `DAOSEARCH_USER_AGENT` | 采集时需要 | 必须写明工具名，数据源要求 |
 | `DAOSEARCH_BASE_URL` | 否 | 默认 `https://daosearch.io/api/v1` |
+| `COLLECT_BROWSER_PATH` | 否 | 无头浏览器可执行文件路径，优先于 `collect.browserPath` |
 
 `.env` 与 `.env.*` 已被忽略，`.env.example` 入库。CI 不放这两个变量 —— **构建不采集**，事实源全在 git 里。
 

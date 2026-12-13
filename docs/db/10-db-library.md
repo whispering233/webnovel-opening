@@ -97,23 +97,29 @@
 
 | 字段 | 数据类型 | 是否必选 | 默认值 | 说明 |
 | :--- | :------- | :------- | :----- | :--- |
-| bookId | string | 是 | 无 | 引用 `book.id`；与下四项共同构成复合主键 |
 | boardId | string | 是 | 无 | 引用 `platform_board.id` |
+| platformBookId | string | 是 | 无 | 平台内部书籍 id（起点为 `data-bid`）；榜单背景书未入库时也能标识是哪本书 |
+| bookId | string | 否 | null | 引用 `book.id`；按 `platformBookId` 能对应上时回填，否则为 null |
+| platformTitle | string | 否 | null | 采集时刻的平台书名原值，供未绑定书目的记录可读 |
 | periodType | enum | 是 | 无 | `day` / `month` / `unknown`；滚动榜取 `unknown` |
 | periodKey | string | 否 | null | 期号：`2026-11`（月）或 `2026-11-30`（日）；滚动榜为 null |
 | rank | integer | 否 | null | 名次；手工「仅上榜」记录为 null |
 | rankBucket | enum | 否 | null | `top10` / `top100`；只在 `rank` 为 null 时使用 |
-| metricKey | string | 否 | null | 与名次同源的指标键，如 `monthly_votes` |
-| metricValue | integer | 否 | null | 指标值，如月票数 |
+| metricKey | string | 否 | null | 与名次同源的指标键；起点页面因字体混淆不采，v1 恒为 null |
+| metricValue | integer | 否 | null | 指标值，如月票数；同上，v1 恒为 null |
 | capturedAt | string | 是 | 无 | 抓取或录入时刻，ISO 时间；唯一对所有榜单类型都成立的时序锚点 |
 | sourceKind | enum | 是 | 无 | `crawl` / `api` / `manual` |
 | sourceUrl | string | 否 | null | 取数页面或接口地址 |
 
-- 索引/约束：复合主键 `(bookId, boardId, periodType, periodKey, capturedAt, sourceKind)`；`capturedAt` 必填；`periodKey` 可为 null 但 `periodType` 必填；`rank` 与 `rankBucket` 至少一个非空
-- 关系：`rank_record` N─1 `book`、`rank_record` N─1 `platform_board`
+- 索引/约束：身份键 `(boardId, periodType, periodKey, platformBookId, sourceKind)`；`capturedAt` **不是身份字段**，而是可被替换的采集时间戳（同一期重采时整组替换）；`bookId` 可为 null，但 `platformBookId` 必填；`rank` 与 `rankBucket` 至少一个非空
+- 关系：`rank_record` N─1 `platform_board`；`rank_record` 0..1 ─ 1 `book`（同平台下 `rank_record.platformBookId` = `book.platformBookId`；未绑定则为空）
 - 待下线：无
 
-同一 `(bookId, boardId, periodType, periodKey)` 允许多条记录（不同来源、不同抓取时刻），**全部保留不覆盖**。名次曲线由多条记录构成，覆盖写入会销毁它。读取方按 `capturedAt` 取最新，或按 `sourceKind` 优先级（`api` > `crawl` > `manual`）选取。
+榜单快照里绝大多数是**未入库的书**：它们仍必须入表，因为「某期 top100 里有谁」是不可再生的历史事实（页面会漂移，重抓补不回来）。绑定关系靠 `platformBookId`，书目入库后重跑即可回填 `bookId`，不改动历史名次。
+
+同一 `(boardId, periodType, periodKey, platformBookId)` 允许来自不同 `sourceKind` 的多条记录（如抓页面与调接口各一份），**跨源全部保留不覆盖**，读取方按 `sourceKind` 优先级（`api` > `crawl` > `manual`）选取。同一来源重采时只替换该来源的记录，不碰其他来源；变更由 git diff 承载。
+
+`capturedAt` 在同一期的同一来源内是**一个常量**（本期本次运行的采集时刻），不是逐条取时。由此得到一条硬性幂等规则：若重采得到的记录集合除 `capturedAt` 外与既有集合逐字段相同，则沿用旧的 `capturedAt`、**不写盘**，重跑零 diff。
 
 ### `book_chapter` 章节
 

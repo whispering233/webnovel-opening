@@ -111,25 +111,145 @@ WHATWG Encoding 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此解 GB
 
 两源分工，写同一张 `rank_record`：
 
-| 要什么 | 来源 | 形态 |
-| :--- | :--- | :--- |
-| 历史月榜 top100 | 起点榜单页面 `year{YYYY}-month{MM}-` | 按榜抓，`sourceKind=crawl` |
-| 名次逐日历史（≥ 2026-10-15）⚠️ 未验证 | DaoSearch `rank-history` | 按书抓，`sourceKind=api`。覆盖哪些榜单未实测，`day` 期型在验证前不启用 |
-| 书目元数据 | DaoSearch `/books/{source}/{id}` | 按书抓，`sourceKind=api` |
-| 零散「曾上榜」 | 人工录入 | `sourceKind=manual`，`rank` 可为 null |
+| 要什么 | 来源 | 形态 | 状态 |
+| :--- | :--- | :--- | :--- |
+| 历史月榜 top100 | 起点榜单页面 `year{YYYY}-month{MM}-` | 按榜抓，`sourceKind=crawl` | 本批次实现 |
+| 名次逐日历史（≥ 2026-10-15） | DaoSearch `rank-history` | 按书抓，`sourceKind=api` | 待密钥，本批次不实现 |
+| 书目元数据 | DaoSearch `/books/{source}/{id}` | 按书抓，`sourceKind=api` | 待密钥 |
+| 零散「曾上榜」 | 人工录入 | `sourceKind=manual` | 保留 |
 
 触发方式为**手动单次**，不做定时任务：两个数据源都保留历史，不存在「不持续采集就会丢」的数据，而自动 commit 会污染事实源的 diff 质量。
 
-命令形态（不含实现）：
+### 8.1 起点页面必须经真实浏览器
+
+起点对非浏览器请求返回 `202` 与一个约 200 字节的挑战页（`probe.js`），`robots.txt` 同样被这条策略挡住，拿不到真实规则。实测结论：
+
+| 方式 | 结果 |
+| :--- | :--- |
+| `curl` / `fetch` + 浏览器 UA | `202`，209 字节挑战页，无榜单内容 |
+| 无头 Chromium `--headless --dump-dom` | 正常渲染，约 92 KB DOM，20 条书目齐全 |
+
+因此采集只能经真实浏览器，且**不做**：伪造 UA 硬闯、解析挑战脚本、维护 cookie 池。浏览器可执行文件路径来自 `collect.browserPath`（环境变量 `COLLECT_BROWSER_PATH` 优先），找不到时报错并给出候选路径，不自动下载浏览器。
+
+采集是本地命令，不进 CI：CI 只读 git，事实源全在仓库里。
+
+### 8.2 页面结构与解析口径
+
+| 项 | 实测值 |
+| :--- | :--- |
+| 条目容器 | `<li data-rid="{名次}">` |
+| 平台书籍 id | 条目内 `data-bid`（如 `1050460263`） |
+| 书名 | 条目内 `<h2>` 首个链接文本 |
+| 作者 | `p.author` 内 `a.name`，其 `href` 含平台作者 id（`/author/400116550/`） |
+| 分类 / 状态 | 分类链接文本；「连载」/「完本」 |
+| 每页条数 | 20 |
+| 分页 | `year{YYYY}-month{MM}-page{N}/`，实测存在到 `page25` |
+| 月票数 | **字体混淆**：`<span class="{随机字体类}">𘠎𘠔…</span>`，字体每次请求随机，数字是私用区字形 |
+
+月票数不采：还原它需要下载每次请求的 woff 并解码 cmap，成本与收益不成比例，而本研究需要的是名次，不是票数。`metricKey` / `metricValue` 恒为 null，此限制记录在数据模型文档的字段说明里。
+
+**URL 形态**：第 1 页用不带 page 后缀的模板（`year{YYYY}-month{MM}-/`），第 2 页起用 `year{YYYY}-month{MM}-page{N}/`。`-page1/` 从未实测，不得假定它与无后缀等同。
+
+**期号自证**：页面 `<title>` 实测含「{YYYY}年{MM}月」字样（如「小说月票排行榜单_2026年11月起点小说月票排行」）。每页解析后必须先断言标题里出现了期望年月，不匹配即终止——这是唯一能拦住「请求被重定向到另一期」的信号，而那种快照结构完整、`data-rid` 从 1 开始，光看列表根本看不出来。
+
+**解析完整性校验**：
+
+| 情况 | 处理 |
+| :--- | :--- |
+| 第 1 页 0 条 | 结构已变，整期失败 |
+| 第 1 页以后 0 条 | 榜单提前结束，记警告并停止翻页（不是结构破坏） |
+| 页内 `data-rid` 不等于 `(page-1)*20+1 … (page-1)*20+n` 的连续序列 | 结构已变，整期失败 |
+| 条目数与 `--top` 推算的期望数不符（末页除外） | 榜单提前结束，记警告并停止翻页 |
+| 末页（按 `--top` 推算）条目数少于 20 | 正常 |
+
+`--top` 不是 20 的整数倍时，末页本就少于 20 条，不得当成截断。宁可失败，不可写入半份快照。
+
+### 8.3 命令
 
 ```bash
-pnpm data:ranks --platform qidian --board yuepiao --period 2026-11 --top 100
-pnpm data:ranks --platform qidian --book <id> --days 90
+# 采一期或一段区间（区间按自然月逐期展开，含两端）
+pnpm data:ranks --board qidian-monthly-ticket --period 2026-11
+pnpm data:ranks --board qidian-monthly-ticket --period 2026-06..2026-11
+
+# 只演算不落盘
+pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --dry-run
+
+# 从已采到的榜单快照生成书目草稿
+pnpm data:books --from-rank "从姑查鸟开始" --slug cong-gu-huo-niao
 ```
 
-限制：不抓分类子榜（信息增量只有总榜前 N 之外的长尾，代价是数据量翻十几倍）；只取 top100。
+参数与默认值：
+
+| 参数 | 默认 | 说明 |
+| :--- | :--- | :--- |
+| `--board` | 无（必填） | 必须在 `platforms.json` 中已登记、`periodType = month` 且 `sourceUrlTemplate` 非空 |
+| `--period` | 无（必填） | `YYYY-MM` 或 `YYYY-MM..YYYY-MM`；入口严格校验 `^(\d{4})-(0[1-9]\|1[0-2])$`，拒绝 `2026-6`、`2026-13` 与日粒度；区间要求起 ≤ 迄 |
+| `--top` | `100` | 决定翻几页；上限 500（页面最多 25 页），超过直接拒绝 |
+| `--dry-run` | false | 照常抓取但不写盘，打印将写入的记录数与文件名；不提供“离线演算”模式 |
+| `--force-shrink` | false | **唯一**的强制开关：允许新采集集合比既有集合小或名次归属改写。不绕过任何完整性校验与 schema 校验 |
+
+刻意不提供泛化的 `--force`：能跳过校验的开关最终一定会被用来跳校验，而这里被跳掉的正好是“历史事实没被改写”的证据。
+
+`--book` / `--days` 的 DaoSearch 形态**本批次不实现**：密钥未就绪，且 `rank-history` 覆盖范围仍是未验证项，提前写命令等于照文档抄接口形状。
+
+### 8.4 落盘、幂等与失败
+
+一期一个文件：`data/library/ranks/{boardId}-{periodKey}.json`，写入前整体校验 schema。写文件采用「内存组装 → schema 校验 → 整文件写入」，不产生半份文件。
+
+**同源替换**：重采只替换 `sourceKind=crawl` 的记录，其他来源原样保留。`capturedAt` 按**期级常量**取时（本期本次运行一个值），不逐条取时。
+
+**幂等重跑零 diff**：若新采集集合除 `capturedAt` 外与既有集合逐字段相同（同 `platformBookId`、同 `rank`、同 `platformTitle`），沿用旧 `capturedAt`、不写盘，退出码 0。
+
+**收缩保护**（不提供旁路）：重采集合相对既有集出现以下任一情形，拒绝写盘并以退出码 1 列出差异，需显式 `--force-shrink`：
+
+- 新集合是旧集合的真子集（例如先用 `--top 100` 后用 `--top 50`）；
+- 名次区间 `[1, max(old, new)]` 内出现缺号；
+- 同一名次对应的 `platformBookId` 变了（页面漂移改写了历史，需要人看见）。
+
+这三条防的是同一件事：**“某期 top100 里有谁”是不可再生的历史事实**，重抓补不回来。范围缩小或页面改写都必须是人主动确认过的动作。
+
+**bookId 回填**：合并时按 `(榜的 platformId, platformBookId)` 现查 `data/library/books`，命中则写入 `bookId`，否则写 null。同一期重采会把新入库的书自动绑定上，不需额外命令。`data:check` 另增一条：存在 `platformBookId` 能匹配到书目、但 `bookId` 仍为 null 的记录时报警告——让“应绑未绑”在数据层就能看见，而不是等页面空白才被发现。
+
+**失败策略**：单页抓取失败重试 1 次，仍失败则该期整体失败；区间采集时**停止后续期**（连续失败大概率是被反爬盯上了，继续只会扩大代价），已完成的期保留、未完成的期不产生文件，退出码 1。
+
+**限速**：页与页之间按 `collect.rateLimitPerMinute` 间隔，默认 20 次/分（3 秒一笔）。起点无公开限额，取保守值。
+
+### 8.5 由榜单快照生成书目草稿
+
+`pnpm data:books --from-rank <书名>` 在已采快照里按书名精确匹配，取最新一期那条记录，生成：
+
+| 字段 | 取值 |
+| :--- | :--- |
+| `book.id` | `--slug` 传入，缺失即报错（不自动音译） |
+| `book.title` / `platformBookId` / `platformCategory` / `status` | 取自快照 |
+| `book.platformId` | 快照所属榜的平台 |
+| `book.wordCount` / `publishStartYear` / `synopsis` | null（页面不提供） |
+| `book.importanceTier` | `untiered`，由人工分层 |
+| `book.includedReason` | `["由榜单快照生成，待确认"]` |
+| `authors[].authorId` | 按下面四条匹配规则得出 |
+| `authors.json` 条目 | 新建时 `name` 取页面作者名，`platformAuthorIds` 记 `{platformId: 平台作者 id}` |
+
+**作者匹配顺序**（每条都必须命中同一人，不得新造同人异形 id）：
+
+1. 已有条目的 `platformAuthorIds[platformId]` 等于页面作者 id → 直接用；
+2. 否则已有条目的 `name` 精确等于页面作者名且该条目缺此平台 id → 回填 `platformAuthorIds`，不新建；
+3. 都不命中 → 新建 `{platformId}-a{平台作者 id}`；
+4. 任一环节出现「同 id 不同名」或「同名不同 id」→ 报错退出，不猜。
+
+`data:check` 同步补两条：`authors.json` 内 `name` 唯一；`platformAuthorIds` 的值反转后全库唯一（一个平台作者 id 只能属于一个 author）。原文档已声明 `name` 唯一，但此前无任何地方校验。
+
+**选期与选源**：先按 `periodKey` 取最大值（不是按 `capturedAt`），再在 `(periodKey, platformBookId)` 上按 `sourceKind` 优先级（`api` > `crawl` > `manual`）去重，最后才按书名匹配。不加这一步，等 DaoSearch 接上，同一本书恒为“多条命中”，命令立刻不可用。
+
+书名精确匹配 0 条或多条（不同 `platformBookId`）一律报错退出，不猜。
+
+生成结果必须通过 `bookFileSchema` 与 `authorsFileSchema` 校验，且两个文件要么都写、要么都不写。
+
+### 8.6 范围声明
+
+本批次只产出起点一侧的榜单数据。它支撑的是「头部定位」「入选理由」「抽样框说明」，**不支撑任何比例结论**：H1/H2 的样本仍是人工选定的书目前 30 章，H3 是免费与付费平台的组间比较，没有番茄一侧的数据之前不得引用名次作证。这条写在这里，是为了防止日后把榜单数据当成论证证据。
 
 ## 9 冷启动路径
+
 
 平台元数据依赖 DaoSearch，而密钥需注册满一天才能创建。这不阻塞开工：
 
