@@ -5,15 +5,3 @@
 执行约定：一张卡片执行完并验证通过后立即删除；`CHANGELOG.md` 不出现卡片编号。
 
 ## 卡片清单
-
-### T05 真跑一期并核对
-
-- **目标**：事实源里有一期真实的起点月票榜 top100，且与页面一致
-- **改动范围**：`data/library/ranks/**`；不改代码
-- **依赖**：无
-- **验收**：
-  1. `data/library/ranks/qidian-monthly-ticket-2026-11.json` 记录数为 100，`rank` 为 1–100 连续，`platformBookId` 无重复
-  2. 第 1/60/100 名的书名与页面逐条核对一致
-  3. `pnpm data:check` 通过；同一期重跑一次，`git status` 无变化
-- **回滚**：删除该 JSON 文件
-- **参考**：`docs/design/10-pipeline.md` §8.4

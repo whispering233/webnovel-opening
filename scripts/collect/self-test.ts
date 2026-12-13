@@ -65,11 +65,11 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
   check('期号不符被拦', outcome === 'ok', outcome);
 }
 
-// 4) 名次断号
+// 4) 页内行号断号
 {
   const broken = fixture.replace('data-rid="2"', 'data-rid="5"');
-  const outcome = throwsWith(() => parseRankPage(broken, { periodKey: '2026-11', page: 1 }), /名次断号/);
-  check('名次断号被拦', outcome === 'ok', outcome);
+  const outcome = throwsWith(() => parseRankPage(broken, { periodKey: '2026-11', page: 1 }), /行号断号/);
+  check('页内行号断号被拦', outcome === 'ok', outcome);
 }
 
 // 5) 第 1 页 0 条 / 非首页 0 条
@@ -81,10 +81,14 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
   check('非首页 0 条视为结束', secondPage.records.length === 0, String(secondPage.records.length));
 }
 
-// 6) 第 2 页的名次期望值
+// 6) 第 2 页：名次必须按 21 起推算
 {
-  const outcome = throwsWith(() => parseRankPage(fixture, { periodKey: '2026-11', page: 2 }), /名次断号/);
-  check('第 2 页期望 21 起', outcome === 'ok', outcome);
+  const wrong = throwsWith(() => parseRankPage(fixture, { periodKey: '2026-11', page: 2 }), /名次不符/);
+  check('第 2 页名次不符被拦', wrong === 'ok', wrong);
+
+  const shifted = fixture.replace(/(class="rank-tag[^"]*">)\s*(\d+)/g, (_match, prefix: string, value: string) => prefix + String(Number(value) + 20));
+  const parsed = parseRankPage(shifted, { periodKey: '2026-11', page: 2 });
+  check('第 2 页按 rank-tag 得到 21/22', parsed.records[0]?.rank === 21 && parsed.records[1]?.rank === 22, JSON.stringify(parsed.records.map((record) => record.rank)));
 }
 
 // 7) 期号区间展开

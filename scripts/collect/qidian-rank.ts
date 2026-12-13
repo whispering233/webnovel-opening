@@ -129,11 +129,21 @@ export const parseRankPage = (html: string, options: { periodKey: string; page: 
   }
 
   const records = raw.map((match, index) => {
-    const declaredRank = Number(match[1]);
-    const expectedRank = (options.page - 1) * pageSize + index + 1;
-    if (declaredRank !== expectedRank) {
-      throw new PageStructureError(`第 ${options.page} 页名次断号：期望 ${expectedRank}，页面写的是 ${declaredRank}`);
+    const localRow = Number(match[1]);
+    if (localRow !== index + 1) {
+      throw new PageStructureError(`第 ${options.page} 页行号断号：第 ${index + 1} 条写的是 data-rid=${localRow}`);
     }
+
+    // data-rid 是页内行号，真实名次在 rank-tag 里，必须两者对得上。
+    const declaredRank = Number(match[0].match(/rank-tag[^>]*>\s*(\d+)/)?.[1] ?? 'NaN');
+    const expectedRank = (options.page - 1) * pageSize + localRow;
+    if (!Number.isFinite(declaredRank)) {
+      throw new PageStructureError(`第 ${options.page} 页第 ${localRow} 条缺少 rank-tag，无法确定名次`);
+    }
+    if (declaredRank !== expectedRank) {
+      throw new PageStructureError(`第 ${options.page} 页名次不符：页面写的是 ${declaredRank}，按第 ${localRow} 行推算应为 ${expectedRank}`);
+    }
+
     return parseItem(match[0], declaredRank);
   });
 
