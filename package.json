@@ -8,7 +8,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r exec tsc --noEmit",
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r --filter \"./apps/*\" --filter \"./packages/*\" run typecheck",
     "lint": "eslint .",
     "data:check": "node scripts/data-check/index.ts",
     "data:check:test": "node scripts/data-check/self-test.ts",

@@ -4,6 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "typecheck": "astro sync && tsc --noEmit"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@webnovel/schema": "workspace:*",
+    "@webnovel/ui": "workspace:*",
+    "astro": "^7.4.14",
+    "tailwindcss": "^4.3.5"
   }
 }

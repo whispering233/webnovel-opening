@@ -1,0 +1,84 @@
+---
+type Props = {
+  caption?: string;
+  columns: string[];
+  rows: string[][];
+  numericColumns?: number[];
+  emptyHint?: string;
+};
+
+const { caption, columns, rows, numericColumns = [], emptyHint = '暂无数据' } = Astro.props;
+---
+
+<figure class="three-line">
+  {caption ? <figcaption class="three-line-caption">{caption}</figcaption> : null}
+  {rows.length === 0 ? (
+    <p class="three-line-empty">{emptyHint}</p>
+  ) : (
+    <table>
+      <thead>
+        <tr>
+          {columns.map((column) => (
+            <th scope="col">{column}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr>
+            {row.map((cell, index) => (
+              <td class:list={['three-line-cell', { 'three-line-num': numericColumns.includes(index) }]}>{cell}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )}
+</figure>
+
+<style>
+  .three-line {
+    margin-block: var(--layout-block-gap);
+    margin-inline: 0;
+  }
+
+  .three-line-caption {
+    margin-block-end: var(--layout-element-gap);
+    font-size: var(--text-label);
+    letter-spacing: var(--text-label--letter-spacing);
+    color: var(--color-muted);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    border-top: 2px solid var(--color-ink);
+    border-bottom: 2px solid var(--color-ink);
+    font-family: var(--font-prose);
+    font-size: var(--text-body);
+  }
+
+  thead th {
+    border-bottom: 1px solid var(--color-rule);
+    padding: 4px 12px;
+    text-align: start;
+    font-weight: 700;
+  }
+
+  td {
+    padding: 4px 12px;
+    vertical-align: top;
+  }
+
+  .three-line-num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .three-line-empty {
+    margin: 0;
+    padding-block: var(--layout-element-gap);
+    font-size: var(--text-body);
+    color: var(--color-muted);
+  }
+</style>

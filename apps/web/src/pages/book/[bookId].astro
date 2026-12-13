@@ -1,0 +1,131 @@
+---
+import { getCollection } from 'astro:content';
+import type { BookFile } from '@webnovel/schema';
+import ReferenceList from '../../components/paper/ReferenceList.astro';
+import SectionHeading from '../../components/paper/SectionHeading.astro';
+import ThreeLineTable from '../../components/paper/ThreeLineTable.astro';
+import PaperLayout from '../../layouts/PaperLayout.astro';
+
+type Props = {
+  book: BookFile | null;
+};
+
+export async function getStaticPaths() {
+  const books = await getCollection('books');
+  if (books.length === 0) {
+    return [{ params: { bookId: 'placeholder' }, props: { book: null } }];
+  }
+  return books.map((entry) => ({ params: { bookId: entry.data.book.id }, props: { book: entry.data } }));
+}
+
+const { book } = Astro.props;
+const meta = book?.book;
+const source = book?.novelSource ?? null;
+
+const metadataRows: string[][] = meta
+  ? [
+      ['平台', meta.platformId],
+      ['连载状态', meta.status],
+      ['频道', meta.genderChannel],
+      ['分类', meta.platformCategory.length > 0 ? meta.platformCategory.join(' / ') : '—'],
+      ['全书字数', meta.wordCount === null ? '—' : String(meta.wordCount)],
+      ['重要性分层', meta.importanceTier],
+      ['入选理由', meta.includedReason.length > 0 ? meta.includedReason.join('；') : '—'],
+    ]
+  : [];
+
+const sourceRows: string[][] = source
+  ? [
+      ['切章章数', String(source.chapterCount)],
+      ['全书字数', String(source.totalCharCount)],
+      ['采样章数', String(source.sampledChapterCount)],
+      ['采样字数', String(source.sampledCharCount)],
+      ['文本编码', source.encoding],
+      ['切章规则', source.splitRuleVersion],
+      ['文本指纹', source.rawSha256.slice(0, 12)],
+    ]
+  : [];
+---
+
+<PaperLayout title={meta ? meta.title : '版式占位'}>
+  <p class="crumb">单书详情</p>
+  <h1 class="book-title">{meta ? meta.title : '版式占位'}</h1>
+  {meta ? null : (
+    <p class="placeholder-note">
+      这是版式占位页：书目入库后，本页地址改为 /book/&lt;bookId&gt;/，内容由 data/library/books 下的 JSON 生成。
+    </p>
+  )}
+
+  <SectionHeading number="1" title="元数据" />
+  <ThreeLineTable
+    caption="表 1：书目元数据"
+    columns={['字段', '取值']}
+    rows={metadataRows}
+    emptyHint="暂无书目元数据。"
+  />
+
+  <SectionHeading number="2" title="观测" />
+  <p>
+    观测按层分组：位置层、形态层、情节层、节奏层、范式层。每条观测给出章号区间、折算字数区间与判定值，未评估、评估过无、不适用三种状态在视觉上可区分。
+  </p>
+  <p class="empty-state">该书暂无观测记录。</p>
+
+  <SectionHeading number="3" title="引文" />
+  <p>
+    引文自包含：引文文本、章节指纹、章内偏移与出处一并记录，不依赖原文入库。
+  </p>
+  <p class="empty-state">该书暂无引文。</p>
+
+  <SectionHeading number="4" title="名次曲线" />
+  <p class="empty-state">该书暂无榜单名次数据，此处不渲染空图。</p>
+
+  <SectionHeading number="5" title="评述" />
+  <p class="empty-state">该书暂无评述。</p>
+
+  <SectionHeading number="6" title="出处与可复现性" />
+  <ThreeLineTable
+    caption="表 2：文本源信息"
+    columns={['字段', '取值']}
+    rows={sourceRows}
+    emptyHint="尚无切章结果。"
+  />
+
+  <SectionHeading number="7" title="参考文献" />
+  <ReferenceList items={['本研究设计文档，见仓库 docs/ 目录。']} />
+</PaperLayout>
+
+<style>
+  .crumb {
+    margin: 0;
+    font-size: var(--text-label);
+    letter-spacing: var(--text-label--letter-spacing);
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+
+  .book-title {
+    margin-block: var(--layout-element-gap);
+    font-family: var(--font-prose);
+    font-size: var(--layout-display-size);
+    line-height: var(--text-display--line-height);
+    letter-spacing: var(--text-display--letter-spacing);
+  }
+
+  .placeholder-note {
+    margin-block: var(--layout-element-gap);
+    padding: 12px 16px;
+    border-inline-start: 2px solid var(--color-rule);
+    background-color: var(--color-theorem-ground);
+    font-family: var(--font-prose);
+    font-size: var(--text-body);
+  }
+
+  p {
+    margin-block: var(--layout-element-gap);
+    font-family: var(--font-prose);
+  }
+
+  .empty-state {
+    color: var(--color-muted);
+  }
+</style>

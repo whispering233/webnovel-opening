@@ -1,0 +1,40 @@
+---
+type Props = {
+  level?: 2 | 3;
+  number: string;
+  title: string;
+};
+
+const { level = 2, number, title } = Astro.props;
+const Tag = level === 2 ? 'h2' : 'h3';
+---
+
+<Tag class:list={['section-heading', `section-heading-${level}`]}>
+  <span class="section-number">{number}</span>
+  <span>{title}</span>
+</Tag>
+
+<style>
+  .section-heading {
+    margin-block: var(--layout-block-gap) var(--layout-element-gap);
+    color: var(--color-ink);
+    font-family: var(--layout-body-font);
+  }
+
+  .section-heading-2 {
+    font-size: var(--layout-heading-size);
+  }
+
+  .section-heading-3 {
+    font-size: var(--text-subheading);
+  }
+
+  .section-number {
+    display: inline-block;
+    min-width: 2.2em;
+    padding-right: var(--layout-element-gap);
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+  }
+</style>

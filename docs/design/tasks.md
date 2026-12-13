@@ -6,23 +6,11 @@
 
 ## 卡片清单
 
-### T05 静态站骨架与论文变体
-
-- **目标**：`apps/web` 能构建出可读 HTML；首页与一个静态占位详情页在关闭 JS 后完整可读；`tokens.css` 落地三变体
-- **改动范围**：`apps/web/**`、`packages/ui/tokens.css`；不接矩阵与引用语法
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/web build` 成功；`dist` 内不含 `raw-novel` / `preprocess-novel` 字面量
-  2. 关闭 JS 后正文、标题层级、目录可见；页面无 `client:*` 岛
-  3. `tokens.css` 单文件包含三变体差异项，组件无内联样式
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/ui/DESIGN.md`、`docs/design/20-rendering.md`（产物边界、内容集合）
-
 ### T06 矩阵视图
 
 - **目标**：列表页以「书 × 维度」矩阵呈现，可按列排序、按平台/分层/范式筛选，状态写进 URL
 - **改动范围**：`apps/web/src/pages/index.astro`、`apps/web/src/components/matrix/**`
-- **依赖**：T05
+- **依赖**：无
 - **验收**：
   1. 20 本合成书目下，任一列排序与任一筛选生效，刷新后 URL 可还原视图
   2. 四态（未评估 / `absent` / `na` / 有值）视觉可分辨；`multi` 维度超过 2 个显示 `+N`

@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+@import '@webnovel/ui/tokens.css';
+
+html {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--layout-body-font);
+  font-size: var(--layout-body-size);
+  line-height: 1.8;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--layout-accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 700;
+  line-height: var(--text-heading--line-height);
+}
+
+code,
+kbd {
+  font-family: var(--font-mono);
+}
+
+::selection {
+  background-color: var(--color-rule);
+}

@@ -1,0 +1,90 @@
+---
+import { getCollection } from 'astro:content';
+import AbstractBlock from '../components/paper/AbstractBlock.astro';
+import ReferenceList from '../components/paper/ReferenceList.astro';
+import SectionHeading from '../components/paper/SectionHeading.astro';
+import ThreeLineTable from '../components/paper/ThreeLineTable.astro';
+import PaperLayout from '../layouts/PaperLayout.astro';
+import { bookUrl, homeUrl } from '../lib/urls';
+
+const books = await getCollection('books');
+const rows = books.map((entry) => [entry.data.book.title, entry.data.book.platformId, entry.data.book.status, entry.data.book.importanceTier]);
+---
+
+<PaperLayout title="网络小说开头研究">
+  <h1 class="paper-title">网络小说开头研究</h1>
+  <p class="paper-standfirst">以「黄金三章」为标尺，测绘中文网文前三十章的范式分布。</p>
+
+  <AbstractBlock>
+    本研究把「黄金三章」当作参照系而非结论：先描述它在规范文本中的标准形态，再用书目样本检验这套形态在实践中的分布，随后划定它的适用边界，最后提出一个可操作的判读框架。
+  </AbstractBlock>
+
+  <SectionHeading number="1" title="研究对象与范围" />
+  <p>
+    每本书取前 30 章且不超过 10 万字的连续文本作为开头样本。跨书比较的横轴是累计字数，章号只作表述单位，因为不同平台的章节长度差异会让「第几章」失去可比性。
+  </p>
+
+  <SectionHeading level={3} number="1.1" title="采样口径" />
+  <p>
+    文本长度按非空白字符数计，与平台的日更口径一致。切章结果逐本落成规则与排除清单，重跑可复现；同一输入重跑得到同一指纹。
+  </p>
+
+  <SectionHeading level={3} number="1.2" title="引文上限" />
+  <p>
+    引文单条不超过 100 字，单本累计不超过 3000 字且不超过正文的 3%。静态产物只含判定结论与短引文，不含原文章节。
+  </p>
+
+  <SectionHeading number="2" title="站点结构" />
+  <ul class="plain-list">
+    <li><a href={homeUrl()}>首页</a>：研究说明与语料清单</li>
+    <li><a href={bookUrl('placeholder')}>单书详情</a>：元数据、观测、引文、名次曲线、评述</li>
+  </ul>
+
+  <SectionHeading number="3" title="语料清单" />
+  <ThreeLineTable
+    caption="表 1：已入库书目"
+    columns={['书名', '平台', '状态', '重要性分层']}
+    rows={rows}
+    emptyHint="尚无书目入库。这里会随 data/library/books 的 JSON 文件自动增长。"
+  />
+
+  <SectionHeading number="4" title="参考文献" />
+  <ReferenceList
+    items={[
+      '本项目设计与数据模型文档，见仓库 docs/ 目录。',
+      '语料采集与榜单口径说明，见 docs/research/10-data-sources.md。',
+    ]}
+  />
+</PaperLayout>
+
+<style>
+  .paper-title {
+    font-family: var(--font-prose);
+    font-size: var(--layout-display-size);
+    line-height: var(--text-display--line-height);
+    letter-spacing: var(--text-display--letter-spacing);
+    margin: 0;
+  }
+
+  .paper-standfirst {
+    margin-block: var(--layout-element-gap) 0;
+    font-family: var(--font-prose);
+    font-size: var(--text-body-lg);
+    color: var(--color-muted);
+  }
+
+  p {
+    margin-block: var(--layout-element-gap);
+    font-family: var(--font-prose);
+  }
+
+  .plain-list {
+    margin: var(--layout-element-gap) 0;
+    padding-inline-start: 1.5em;
+    font-family: var(--font-prose);
+  }
+
+  .plain-list li {
+    margin-block-end: 8px;
+  }
+</style>

@@ -1,0 +1,36 @@
+---
+type Props = {
+  items: string[];
+};
+
+const { items } = Astro.props;
+---
+
+<ol class="refs">
+  {items.map((item) => (
+    <li class="ref-item">{item}</li>
+  ))}
+</ol>
+
+<style>
+  .refs {
+    margin: var(--layout-block-gap) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ref-item {
+    padding-inline-start: 1.5em;
+    text-indent: -1.5em;
+    font-family: var(--font-prose);
+    font-size: var(--text-body);
+    line-height: 1.5;
+    margin-block-end: 8px;
+  }
+
+  .ref-item::before {
+    content: '[' counter(list-item) '] ';
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+</style>

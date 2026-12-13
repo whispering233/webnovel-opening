@@ -1,0 +1,45 @@
+---
+type Props = {
+  label: string;
+  source?: string;
+};
+
+const { label, source } = Astro.props;
+---
+
+<blockquote class="cite">
+  <p class="cite-label">{label}</p>
+  <p class="cite-body"><slot /></p>
+  {source ? <p class="cite-source">{source}</p> : null}
+</blockquote>
+
+<style>
+  .cite {
+    margin-block: var(--layout-block-gap);
+    margin-inline: 0;
+    padding: 12px 16px;
+    border-inline-start: 2px solid var(--color-ink);
+    background-color: var(--color-theorem-ground);
+  }
+
+  .cite-label {
+    margin: 0 0 var(--layout-element-gap);
+    font-size: var(--text-label);
+    font-weight: 700;
+    letter-spacing: var(--text-label--letter-spacing);
+  }
+
+  .cite-body {
+    margin: 0;
+    font-family: var(--font-prose);
+    font-size: var(--text-body);
+    font-style: italic;
+    line-height: 1.8;
+  }
+
+  .cite-source {
+    margin: var(--layout-element-gap) 0 0;
+    font-size: var(--text-label);
+    color: var(--color-muted);
+  }
+</style>

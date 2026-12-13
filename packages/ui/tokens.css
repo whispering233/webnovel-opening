@@ -1,0 +1,107 @@
+/* 唯一 token 源：色板、字体、字号阶梯、间距基准、三变体差异项。
+   组件只消费 var(--...) 与 Tailwind 工具类，不写裸值、不写内联样式。
+   三变体差异只允许出现在六个维度：版心、圆角、阴影、字体、彩色、间距。 */
+
+@theme {
+  --color-ink: #111111;
+  --color-paper: #ffffff;
+  --color-hyperref-blue: #0b5394;
+  --color-theorem-ground: #f5f5f0;
+  --color-muted: #6b6b66;
+  --color-rule: #d4d4d0;
+  --color-success: #10b981;
+  --color-alert: #ef4444;
+  --color-warn: #f59e0b;
+  --color-scale-1: #0b5394;
+  --color-scale-2: #4a7fb5;
+  --color-scale-3: #9db8d2;
+  --color-scale-4: #e8e8e4;
+
+  --font-prose: 'Source Serif 4', 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+  --font-ui: 'Inter', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --text-display: 34px;
+  --text-display--line-height: 1.2;
+  --text-display--letter-spacing: -0.01em;
+  --text-heading: 26px;
+  --text-heading--line-height: 1.25;
+  --text-subheading: 20px;
+  --text-subheading--line-height: 1.3;
+  --text-body-lg: 17px;
+  --text-body-lg--line-height: 1.8;
+  --text-body: 14px;
+  --text-body--line-height: 1.8;
+  --text-small: 13px;
+  --text-small--line-height: 1.5;
+  --text-label: 12px;
+  --text-label--line-height: 1.4;
+  --text-label--letter-spacing: 0.04em;
+
+  --spacing: 4px;
+
+  --radius-paper: 0px;
+  --radius-data: 0px;
+  --radius-tool: 8px;
+}
+
+/* 变体的结构面：只暴露语义变量，组件不认识变体名字。 */
+:root {
+  --layout-measure: 700px;
+  --layout-block-gap: 48px;
+  --layout-element-gap: 12px;
+  --layout-card-padding: 16px;
+  --layout-surface-radius: var(--radius-paper);
+  --layout-body-font: var(--font-prose);
+  --layout-body-size: var(--text-body-lg);
+  --layout-display-size: var(--text-display);
+  --layout-heading-size: var(--text-heading);
+  --layout-accent: var(--color-hyperref-blue);
+  --layout-accent-count: 1;
+}
+
+.variant-paper {
+  --layout-measure: 700px;
+  --layout-block-gap: 48px;
+  --layout-element-gap: 12px;
+  --layout-card-padding: 16px;
+  --layout-surface-radius: var(--radius-paper);
+  --layout-body-font: var(--font-prose);
+  --layout-body-size: var(--text-body-lg);
+  --layout-display-size: var(--text-display);
+  --layout-heading-size: var(--text-heading);
+  --layout-accent: var(--color-hyperref-blue);
+  --layout-accent-count: 1;
+}
+
+.variant-data {
+  --layout-measure: 1600px;
+  --layout-block-gap: 32px;
+  --layout-element-gap: 8px;
+  --layout-card-padding: 16px;
+  --layout-surface-radius: var(--radius-data);
+  --layout-body-font: var(--font-ui);
+  --layout-body-size: var(--text-body);
+  --layout-display-size: var(--text-heading);
+  --layout-heading-size: var(--text-subheading);
+  --layout-accent: var(--color-scale-1);
+  --layout-accent-count: 4;
+}
+
+.variant-tool {
+  --layout-measure: 1200px;
+  --layout-block-gap: 32px;
+  --layout-element-gap: 8px;
+  --layout-card-padding: 24px;
+  --layout-surface-radius: var(--radius-tool);
+  --layout-body-font: var(--font-ui);
+  --layout-body-size: var(--text-small);
+  --layout-display-size: var(--text-heading);
+  --layout-heading-size: var(--text-subheading);
+  --layout-accent: var(--color-ink);
+  --layout-accent-count: 3;
+}
+
+.variant-tool .tool-wide {
+  --layout-measure: 1600px;
+}
