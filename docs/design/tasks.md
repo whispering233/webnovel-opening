@@ -6,22 +6,11 @@
 
 ## 卡片清单
 
-### T03 字典种子数据
-
-- **目标**：四个字典文件就位，内容与设计文档逐条一致，`data:check --ci` 通过
-- **改动范围**：`data/library/dimensions.json`、`motifs.json`、`paradigms.json`、`platforms.json`
-- **依赖**：无
-- **验收**：
-  1. `dimensions.json` 恰为 18 条，`id` / `valueType` / `cardinality` 与 `docs/db/20-db-analysis.md` 附录表逐行一致
-  2. `motifs.json` 两级父子深度 ≤2、`axis` 两值齐备、别名全局唯一；`paradigms.json` 每条 `criterion` 非空
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/db/20-db-analysis.md`（附录：v1 维度清单）
-
 ### T04 切章管线
 
 - **目标**：`pnpm data:split --book <id>` 产出 `01..NN.txt`、`_report.json` 与 `novel_source`（含全书守恒与 `splitPolicy`）；同一输入重跑得到同一 `sha256`
 - **改动范围**：`scripts/split/**`、`scripts/data-check/**`；产物写 `data/preprocess-novel/`（不入库）与 `data/library/books/*.json` 的 `novelSource` 块
-- **依赖**：T03
+- **依赖**：无
 - **验收**：
   1. 3 个合成样本（UTF-8 干净 / GB18030 带广告行 / 带卷首目录）各自产出预期章数与标题，报告含 8 项判据结论
   2. 连续两次切章，`book_chapter.sha256` 完全一致；改一个 CRLF 换行后指纹不变
@@ -33,7 +22,7 @@
 
 - **目标**：`apps/web` 能构建出可读 HTML；首页与一个静态占位详情页在关闭 JS 后完整可读；`tokens.css` 落地三变体
 - **改动范围**：`apps/web/**`、`packages/ui/tokens.css`；不接矩阵与引用语法
-- **依赖**：T03
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter ./apps/web build` 成功；`dist` 内不含 `raw-novel` / `preprocess-novel` 字面量
   2. 关闭 JS 后正文、标题层级、目录可见；页面无 `client:*` 岛

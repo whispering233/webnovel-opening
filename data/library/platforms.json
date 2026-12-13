@@ -1,4 +1,33 @@
 {
-  "platforms": [],
-  "boards": []
+  "platforms": [
+    {
+      "id": "qidian",
+      "name": "起点中文网",
+      "chargeModel": "paid",
+      "metricKeys": [],
+      "syncedAt": null,
+      "notes": "榜单历史可按 yearYYYY-monthMM 寻址；元数据待 DaoSearch 密钥可用后补齐。"
+    },
+    {
+      "id": "fanqie",
+      "name": "番茄小说",
+      "chargeModel": "free",
+      "metricKeys": [],
+      "syncedAt": null,
+      "notes": "作为算法压力更强的对照样本。"
+    }
+  ],
+  "boards": [
+    {
+      "id": "qidian-monthly-ticket",
+      "platformId": "qidian",
+      "name": "月票榜",
+      "boardKind": "monthly_ticket",
+      "genderChannel": "male",
+      "periodType": "month",
+      "categoryScope": "all",
+      "sourceUrlTemplate": "https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/",
+      "notes": "只采全部总榜与 top100。"
+    }
+  ]
 }

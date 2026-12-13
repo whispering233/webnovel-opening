@@ -1,1 +1,114 @@
-[]
+[
+  {
+    "id": "transmigration",
+    "label": "穿越",
+    "axis": "trigger",
+    "parentId": null,
+    "aliases": ["穿越流", "异世穿越"],
+    "notes": null
+  },
+  {
+    "id": "transmigrationAncient",
+    "label": "现代人穿古代",
+    "axis": "trigger",
+    "parentId": "transmigration",
+    "aliases": ["身穿古代", "现代回古代"],
+    "notes": null
+  },
+  {
+    "id": "rebirth",
+    "label": "重生",
+    "axis": "trigger",
+    "parentId": null,
+    "aliases": ["重活一世", "回到过去"],
+    "notes": null
+  },
+  {
+    "id": "native",
+    "label": "原生世界",
+    "axis": "trigger",
+    "parentId": null,
+    "aliases": ["土著主角", "无穿越"],
+    "notes": "主角本就属于故事世界，无跨世界或回溯设定。"
+  },
+  {
+    "id": "worldShift",
+    "label": "世界异变",
+    "axis": "trigger",
+    "parentId": null,
+    "aliases": ["灵气复苏", "末世降临"],
+    "notes": "主角位置不变，世界规则改变。"
+  },
+  {
+    "id": "investigation",
+    "label": "破案追查",
+    "axis": "event",
+    "parentId": null,
+    "aliases": ["查案", "追查真相"],
+    "notes": null
+  },
+  {
+    "id": "prisonInvestigation",
+    "label": "牢狱破案",
+    "axis": "event",
+    "parentId": "investigation",
+    "aliases": ["开局破案", "狱中断案"],
+    "notes": null
+  },
+  {
+    "id": "marriageRepudiation",
+    "label": "退婚",
+    "axis": "event",
+    "parentId": null,
+    "aliases": ["悔婚", "被退婚"],
+    "notes": null
+  },
+  {
+    "id": "clanExpulsion",
+    "label": "逐出家族",
+    "axis": "event",
+    "parentId": null,
+    "aliases": ["被扫地出门", "开除族籍"],
+    "notes": null
+  },
+  {
+    "id": "pursuit",
+    "label": "追杀",
+    "axis": "event",
+    "parentId": null,
+    "aliases": ["被追捕", "逃命"],
+    "notes": null
+  },
+  {
+    "id": "auction",
+    "label": "拍卖会",
+    "axis": "event",
+    "parentId": null,
+    "aliases": ["拍卖场", "竞拍"],
+    "notes": null
+  },
+  {
+    "id": "duel",
+    "label": "决斗",
+    "axis": "event",
+    "parentId": null,
+    "aliases": ["比试", "擂台"],
+    "notes": null
+  },
+  {
+    "id": "apprenticeship",
+    "label": "拜师",
+    "axis": "event",
+    "parentId": null,
+    "aliases": ["收徒", "入师门"],
+    "notes": null
+  },
+  {
+    "id": "dailySlice",
+    "label": "日常开场",
+    "axis": "event",
+    "parentId": null,
+    "aliases": ["生活流开场", "日常铺垫"],
+    "notes": "第一个场景没有对抗性事件，靠氛围与人物关系推进。"
+  }
+]

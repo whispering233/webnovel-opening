@@ -152,7 +152,7 @@
 | 11 | `openingTrigger` | 开篇触发机制 | plot | ref→motif(trigger) | multi | 本项目 |
 | 12 | `openingEvent` | 开篇核心事件 | plot | ref→motif(event) | multi | 本项目 |
 | 13 | `suspenseOpen` | 第一个未解信息提出位置 | rhythm | position | single | 叙事悬念理论 |
-| 14 | `suspenseClose` | 该信息闭合位置（空 = 未闭合） | rhythm | position | single | 叙事悬念理论 |
+| 14 | `suspenseClose` | 该信息闭合位置 | rhythm | position | single | 叙事悬念理论 |
 | 15 | `conflictEscalations` | 30 章内冲突升级次数 | rhythm | number | single | 黄金三章（强冲突） |
 | 16 | `pushEventRatio` | 前 3 章推进型事件占比 | rhythm | ratio | single | 反例判据（慢热） |
 | 17 | `paradigmMembership` | 范式归属 | paradigm | ref→paradigm | multi | 多框架综合 |
@@ -165,6 +165,8 @@
 - `openingSceneType`：`action` / `atmosphere` / `vision` / `description`
 - `first300HookType`：`suspense` / `conflict` / `anomaly` / `empathy` / `informationGap`
 - `counterExampleFlags`：`slowBurn`（慢热）/ `emotionalCompensation`（情绪代偿）/ `delayedGratification`（延迟满足）/ `unfulfilledSuspense`（悬念未兑现）
+
+`suspenseClose` 的「30 章内未闭合」用 `state=absent` 表达（`value` 为 null、四个位置字段全空），不是「不写观测」（那表示未评估），也不是 `na`（那表示维度不适用）。
 
 标注总量：18 条 × 50 本 ≈ 900 条，是本项目唯一的人工瓶颈。其中 1–6 与 13–16 为位置/数值型，可由双栏工作台的「选中即定位」直接产出，同时生成 `evidence`。
 

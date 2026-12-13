@@ -1,1 +1,62 @@
-[]
+[
+  {
+    "id": "goldenThree",
+    "label": "黄金三章型",
+    "definition": "前三章内依次完成困境呈现、金手指亮相与一次闭环兑现，节奏以「压抑—蓄力—释放」推进。",
+    "criterion": "第 1 至 3 章内同时满足：强烈冲突成立、金手指首次使用、至少一处冲突得到解决。",
+    "sourceRefs": ["行业话语「黄金三章」", "平台算法筛选机制"],
+    "representativeBooks": [],
+    "isCounterExample": false,
+    "notes": "作为参照系，而非评价标准。"
+  },
+  {
+    "id": "slowBurn",
+    "label": "慢热铺垫型",
+    "definition": "前若干章以世界观、人物关系或生活质感为主，冲突与回报后置，靠累积信任留人。",
+    "criterion": "前 3 章推进型事件占比低于 0.3，且首个爽点闭环完成位置晚于第 3 章。",
+    "sourceRefs": ["反方话语：慢热神作"],
+    "representativeBooks": [],
+    "isCounterExample": true,
+    "notes": null
+  },
+  {
+    "id": "emotionalCompensation",
+    "label": "情绪代偿型",
+    "definition": "不依赖对抗事件，以代入感、温暖、治愈或日常陪伴提供回报。",
+    "criterion": "前 3 章无实力对抗，情绪描写段落占比高，且读者预期来自关系而非胜负。",
+    "sourceRefs": ["反方话语：情绪流"],
+    "representativeBooks": [],
+    "isCounterExample": true,
+    "notes": null
+  },
+  {
+    "id": "suspenseMaze",
+    "label": "悬念迷宫型",
+    "definition": "开篇连续制造多个未解信息，延迟给出答案，以信息缺口本身作为驱动力。",
+    "criterion": "第 1 章内提出 2 个以上未解信息，且第一个信息的闭合位置晚于第 3 章。",
+    "sourceRefs": ["叙事悬念理论"],
+    "representativeBooks": [],
+    "isCounterExample": true,
+    "notes": null
+  },
+  {
+    "id": "worldFirst",
+    "label": "世界观前置型",
+    "definition": "以规则、体系或异世界的运作逻辑作为开篇主体，人物与冲突服务于设定展示。",
+    "criterion": "第 1 章内核心设定首现位置早于强冲突首现位置，且设定段落占据首章一半以上。",
+    "sourceRefs": ["Del Lungo (2003) incipit 功能分类"],
+    "representativeBooks": [],
+    "isCounterExample": true,
+    "notes": null
+  },
+  {
+    "id": "formulaicSetup",
+    "label": "设定流公式型",
+    "definition": "以穿越、系统、金手指三件套的标准组装开篇，冲突与奖励按固定节拍投放。",
+    "criterion": "同时满足：穿越或重生触发、首章内出现系统提示、第 1 至 2 章完成一次奖励发放。",
+    "sourceRefs": ["行业话语「起点八股文」"],
+    "representativeBooks": [],
+    "isCounterExample": false,
+    "notes": "与黄金三章高度重叠，但不必然在第 3 章前闭环。"
+  }
+]
