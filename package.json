@@ -14,7 +14,8 @@
     "data:check:test": "node scripts/data-check/self-test.ts",
     "data:split": "node scripts/split/index.ts",
     "data:split:test": "node scripts/split/self-test.ts",
-    "data:collect:test": "node scripts/collect/self-test.ts"
+    "data:collect:test": "node scripts/collect/self-test.ts",
+    "data:ranks": "node scripts/collect/ranks.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

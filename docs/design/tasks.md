@@ -6,23 +6,11 @@
 
 ## 卡片清单
 
-### T03 ranks 命令
-
-- **目标**：`pnpm data:ranks --board <id> --period <月或区间>` 采一期写入 `data/library/ranks/`，收缩与历史改写被拒，重跑零 diff
-- **改动范围**：`scripts/collect/config.ts`、`scripts/collect/ranks.ts`、`package.json`；不碰 `data/library/books`
-- **依赖**：无
-- **验收**：
-  1. 自测覆盖：区间展开含跨年、`2026-13` 与 `2026-6` 被拒、逆序区间被拒、`--top 501` 被拒、新集合是旧集合真子集时拒绝且需 `--force-shrink`、内容未变时零 diff、既有 `manual` 记录在重采后保留
-  2. `--dry-run` 不发写盘调用（用注入的文件写入器断言未被调用）
-  3. `package.json` 出现 `data:ranks` 与 `data:collect:test`
-- **回滚**：`git revert <sha>`；产物目录可删
-- **参考**：`docs/design/10-pipeline.md` §8.3–§8.4、`docs/design/config.md`（采集）
-
 ### T04 books 命令
 
 - **目标**：`pnpm data:books --from-rank <书名> --slug <slug>` 从已采快照生成作者与书目草稿，结果通过 `data:check`
 - **改动范围**：`scripts/collect/books.ts`、`package.json`；不碰 `apps/`
-- **依赖**：T03（需要已采快照）
+- **依赖**：无
 - **验收**：
   1. 书名匹配 0 条或多条（不同 `platformBookId`）时报错退出，不写文件
   2. 目标 `books/<slug>.json` 已存在时报错，不覆盖

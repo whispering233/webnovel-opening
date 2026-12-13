@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { resolveBrowser, fetchDom, type SpawnFn } from './browser.ts';
 import { buildRankUrl, expandPeriods, PageStructureError, parseRankPage } from './qidian-rank.ts';
+import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
+import { collectBoard, type CollectDeps } from './collect.ts';
+import type { RankRecord } from '../../packages/schema/src/index.ts';
 
 const here = dirname(new URL(import.meta.url).pathname).replace(/^\/(?:[A-Za-z]:)/, (match) => match.slice(1));
 const fixturePath = join(here, 'fixtures', 'qidian-rank-page.html');
@@ -128,6 +131,176 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
 // 10) 结构错误类型
 {
   check('PageStructureError 可识别', new PageStructureError('x').name === 'PageStructureError');
+}
+
+// 11) mergeCrawl 单元用例
+{
+  const rec = (over: Partial<RankRecord>): RankRecord => ({
+    boardId: 'qidian-monthly-ticket',
+    platformBookId: '1',
+    bookId: null,
+    platformTitle: '示例',
+    periodType: 'month',
+    periodKey: '2026-11',
+    rank: 1,
+    rankBucket: null,
+    metricKey: null,
+    metricValue: null,
+    capturedAt: '2026-12-14T00:00:00Z',
+    sourceKind: 'crawl',
+    sourceUrl: null,
+    ...over,
+  });
+
+  const empty = mergeCrawl({ existing: [], incoming: [rec({})], forceShrink: false });
+  check('合并：空既有 → 写入', empty.kind === 'write', empty.kind);
+
+  const same = mergeCrawl({
+    existing: [rec({ capturedAt: '2026-01-01T00:00:00Z' })],
+    incoming: [rec({ capturedAt: '2026-12-14T00:00:00Z' })],
+    forceShrink: false,
+  });
+  check(
+    '合并：内容一致 → unchanged 且保留旧时间戳',
+    same.kind === 'unchanged' && (same.kind === 'unchanged' ? same.records[0]?.capturedAt : '') === '2026-01-01T00:00:00Z',
+    same.kind,
+  );
+
+  const withApi = mergeCrawl({
+    existing: [rec({ sourceKind: 'api', platformBookId: '9', rank: 9 })],
+    incoming: [rec({})],
+    forceShrink: false,
+  });
+  check(
+    '合并：其他来源保留',
+    withApi.kind === 'write' && withApi.records.some((item) => item.sourceKind === 'api'),
+    withApi.kind,
+  );
+
+  const shrink = mergeCrawl({
+    existing: [rec({ platformBookId: '1', rank: 1 }), rec({ platformBookId: '2', rank: 2 })],
+    incoming: [rec({ platformBookId: '1', rank: 1 })],
+    forceShrink: false,
+  });
+  check('合并：收缩被拒', shrink.kind === 'refused', shrink.kind);
+
+  const forced = mergeCrawl({
+    existing: [rec({ platformBookId: '1', rank: 1 }), rec({ platformBookId: '2', rank: 2 })],
+    incoming: [rec({ platformBookId: '1', rank: 1 })],
+    forceShrink: true,
+  });
+  check('合并：--force-shrink 放行', forced.kind === 'write', forced.kind);
+
+  const rewritten = mergeCrawl({
+    existing: [rec({ platformBookId: '1', rank: 1 })],
+    incoming: [rec({ platformBookId: '2', rank: 1 })],
+    forceShrink: false,
+  });
+  check('合并：名次换人被拒', rewritten.kind === 'refused', rewritten.kind);
+
+  check('pagesNeeded(100,20)=5', pagesNeeded(100, 20) === 5, String(pagesNeeded(100, 20)));
+  check('pagesNeeded(30,20)=2', pagesNeeded(30, 20) === 2, String(pagesNeeded(30, 20)));
+  const tooMany = throwsWith(() => validateTop(501, 20, 25), /上限是 500/);
+  check('--top 501 被拒', tooMany === 'ok', tooMany);
+  const zero = throwsWith(() => validateTop(0, 20, 25), /正整数/);
+  check('--top 0 被拒', zero === 'ok', zero);
+}
+
+// 12) collectBoard 全流程（假 fetch + 内存文件系统）
+{
+  const libRoot = 'C:/mem/library';
+  const platformsDoc = JSON.stringify({
+    platforms: [{ id: 'qidian', name: '起点中文网', chargeModel: 'paid', metricKeys: [], syncedAt: null, notes: null }],
+    boards: [
+      {
+        id: 'qidian-monthly-ticket',
+        platformId: 'qidian',
+        name: '月票榜',
+        boardKind: 'monthly_ticket',
+        genderChannel: 'male',
+        periodType: 'month',
+        categoryScope: 'all',
+        sourceUrlTemplate: 'https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/',
+        notes: null,
+      },
+    ],
+  });
+
+  const makeWorld = (pages: string[]) => {
+    const files = new Map<string, string>([[join(libRoot, 'platforms.json'), platformsDoc]]);
+    const writes: string[] = [];
+    let requests = 0;
+    const deps: CollectDeps = {
+      fetchPage: async () => {
+        const html = pages[Math.min(requests, pages.length - 1)] ?? '';
+        requests += 1;
+        return html;
+      },
+      sleep: async () => {},
+      readFile: (path) => files.get(path) ?? null,
+      writeFile: (path, content) => {
+        files.set(path, content);
+        writes.push(path);
+      },
+      now: () => '2026-12-14T00:00:00Z',
+      log: () => {},
+    };
+    return { deps, files, writes, requests: () => requests };
+  };
+
+  const options = { boardId: 'qidian-monthly-ticket', periodSpec: '2026-11', top: 100, dryRun: false, forceShrink: false, libraryRoot: libRoot };
+  const world = makeWorld([fixture]);
+  const first = await collectBoard(options, world.deps);
+  const target = join(libRoot, 'ranks', 'qidian-monthly-ticket-2026-11.json');
+  const writtenRaw = world.files.get(target) ?? '';
+  const written = JSON.parse(writtenRaw) as { records: RankRecord[] };
+
+  check('全流程：写入一期', first.written.length === 1, JSON.stringify(first));
+  check('全流程：记录数', written.records.length === 2, String(written.records.length));
+  check('全流程：首页不足即停，只请求 1 页', world.requests() === 1, String(world.requests()));
+  check(
+    '全流程：capturedAt 期级常量',
+    new Set(written.records.map((record) => record.capturedAt)).size === 1,
+    JSON.stringify([...new Set(written.records.map((record) => record.capturedAt))]),
+  );
+  check('全流程：bookId 初始为 null', written.records.every((record) => record.bookId === null), '');
+  check('全流程：metricValue 恒为 null', written.records.every((record) => record.metricValue === null), '');
+
+  const writesBefore = world.writes.length;
+  const second = await collectBoard({ ...options, periodSpec: '2026-11' }, world.deps);
+  check('重跑：零写盘', world.writes.length === writesBefore && second.unchanged.length === 1, `${world.writes.length} vs ${writesBefore} / ${second.unchanged.length}`);
+
+  const dryWorld = makeWorld([fixture]);
+  const dry = await collectBoard({ ...options, dryRun: true }, dryWorld.deps);
+  check('--dry-run：不写盘', dryWorld.writes.length === 0 && dry.written.length === 1, `${dryWorld.writes.length} / ${dry.written.length}`);
+
+  const shrinkWorld = makeWorld([fixture.slice(0, fixture.indexOf('<li data-rid="2"')) + '</ul></div></div></div></body></html>']);
+  shrinkWorld.files.set(target, writtenRaw);
+  const shrunk = await collectBoard(options, shrinkWorld.deps);
+  check('收缩：拒绝写盘', shrunk.refused.length === 1 && shrinkWorld.writes.length === 0, JSON.stringify(shrunk));
+
+  const forceWorld = makeWorld([fixture.slice(0, fixture.indexOf('<li data-rid="2"')) + '</ul></div></div></div></body></html>']);
+  forceWorld.files.set(target, writtenRaw);
+  const forced = await collectBoard({ ...options, forceShrink: true }, forceWorld.deps);
+  check('收缩：--force-shrink 放行', forced.written.length === 1, JSON.stringify(forced));
+
+  const badPeriod = await collectBoard({ ...options, periodSpec: '2026-13' }, makeWorld([fixture]).deps).then(
+    () => '',
+    (error: Error) => (error.message.includes('不合法') ? 'ok' : error.message),
+  );
+  check('全流程：非法期号被拒', badPeriod === 'ok', badPeriod);
+
+  const unknownBoard = await collectBoard({ ...options, boardId: 'nope' }, makeWorld([fixture]).deps).then(
+    () => '',
+    (error: Error) => (error.message.includes('未知榜单') ? 'ok' : error.message),
+  );
+  check('全流程：未知榜单被拒', unknownBoard === 'ok', unknownBoard);
+
+  const tooLong = await collectBoard({ ...options, periodSpec: '2025-01..2026-12' }, makeWorld([fixture]).deps).then(
+    () => '',
+    (error: Error) => (error.message.includes('最多 12 期') ? 'ok' : error.message),
+  );
+  check('全流程：区间超过 12 期被拒', tooLong === 'ok', tooLong);
 }
 
 const failed = results.filter((item) => !item.ok);

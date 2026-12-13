@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 export type SpawnResult = { code: number; stdout: string; stderr: string };
 
@@ -41,7 +41,12 @@ export const resolveBrowser = (env: NodeJS.ProcessEnv = process.env, exists: (pa
 
 const spawnOnce: SpawnFn = (command, args, timeoutMs) =>
   new Promise((resolve, reject) => {
-    // shell: false —— 参数直接作为 argv 交给浏览器，不经过 shell 解释。
+    // command 只能来自 resolveBrowser() 的候选列表：绝对路径且文件存在。
+    // 参数以 argv 传入且 shell: false，不经过 shell 解释。
+    if (!isAbsolute(command) || !existsSync(command)) {
+      reject(new Error(`浏览器路径不可用：${command}`));
+      return;
+    }
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
     let stdout = '';
     let stderr = '';
