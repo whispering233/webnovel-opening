@@ -1,0 +1,75 @@
+# 00 接口索引
+
+## 范围
+
+本索引只覆盖**本地后台**的接口。静态站没有后端：它的数据在构建期从 `data/library/` 读入，运行时是纯静态文件。
+
+| 属性 | 取值 |
+| :--- | :--- |
+| Base | `/api` |
+| 监听 | `127.0.0.1`，不绑定 `0.0.0.0` |
+| 鉴权 | 无。信任边界由"仅本机"承担，不提供跨机访问能力 |
+| 传输 | JSON（`Content-Type: application/json`）；章节正文接口返回 `text/plain; charset=utf-8` |
+| 方法 | `GET` 只读；`PUT` 覆盖写；`POST` 触发动作 |
+| 写入落点 | 一律写 `data/library/**`，atomic write（临时文件 + rename） |
+
+## 公共响应体
+
+| 字段 | 是否必选 | 数据类型 | 取值范围 | 备注 |
+| :--- | :--- | :--- | :--- | :--- |
+| code | 是 | string | 见下表 | 错误码，成功为 `"0"` |
+| msg | 是 | string | — | 错误码对应说明，成功为 `"success"` |
+| data | 否 | object / array | — | 成功时的载荷 |
+
+```json
+{
+  "code": "0",
+  "msg": "success",
+  "data": {}
+}
+```
+
+失败时 `data` 可携带定位信息，例如 `{"path": "observations[3].dimensionId", "expected": "已声明的 dimension id"}`。
+
+## 错误码
+
+| code | msg |
+| :--- | :--- |
+| "0" | success |
+| "1001" | 参数格式错误 |
+| "1002" | 资源不存在 |
+| "1003" | 语料缺失 |
+| "1004" | 校验失败 |
+| "1005" | 引用被占用，无法删除 |
+| "1006" | 写入冲突 |
+| "1007" | 外部数据源不可用 |
+| "1008" | 额度或速率受限 |
+
+## 接口清单
+
+| 方法 | 路径 | 作用 | 文档 |
+| :--- | :--- | :--- | :--- |
+| GET | `/books` | 书目列表 | 10-api-admin |
+| GET | `/books/{id}` | 单书详情 | 10-api-admin |
+| PUT | `/books/{id}` | 覆盖写单书 | 10-api-admin |
+| GET | `/dictionaries/{name}` | 读字典 | 10-api-admin |
+| PUT | `/dictionaries/{name}` | 写字典 | 10-api-admin |
+| GET | `/novels/{id}/chapter/{no}` | 读本机章节正文 | 10-api-admin |
+| POST | `/novels/{id}/raw` | 上传原始 txt | 10-api-admin |
+| GET | `/novels/{id}/split/report` | 切章报告 | 10-api-admin |
+| POST | `/novels/{id}/split` | 触发切章 | 10-api-admin |
+| PUT | `/novels/{id}/split/exclusions` | 保存排除清单 | 10-api-admin |
+| GET | `/ranks` | 查询名次记录 | 10-api-admin |
+| POST | `/ranks/collect` | 触发采集 | 10-api-admin |
+| GET | `/check` | 数据体检报告 | 10-api-admin |
+| GET | `/review/{name}` | 读综述章节 | 10-api-admin |
+| PUT | `/review/{name}` | 写综述章节 | 10-api-admin |
+
+## 不做
+
+| 项 | 理由 |
+| :--- | :--- |
+| git 操作接口 | 提交与推送由人执行，后台不代替 git |
+| 静态构建接口 | 构建由命令行或 CI 执行，避免后台长期持有构建进程 |
+| 鉴权与 CORS 配置 | 只在本机 127.0.0.1，且无跨源消费方 |
+| 分页 | 数据量在几百条量级，一次返回即可 |

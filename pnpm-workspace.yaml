@@ -1,0 +1,12 @@
+---
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# 供应链加固：pnpm 10.16+ / 10.26+ / 10.21+ 起支持
+# blockExoticSubdeps 拒绝从非标准源解析的传递依赖
+blockExoticSubdeps: true
+# minimumReleaseAge 单位分钟：新发布包等待 7 天再安装
+minimumReleaseAge: 10080
+# trustPolicy 阻止新版本把依赖降级到更旧、校验更弱的版本
+trustPolicy: no-downgrade
