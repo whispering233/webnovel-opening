@@ -1,0 +1,33 @@
+{
+  "platforms": [
+    {
+      "id": "qidian",
+      "name": "起点中文网",
+      "chargeModel": "paid",
+      "metricKeys": ["monthly_votes", "recommendation_votes"],
+      "syncedAt": null,
+      "notes": null
+    },
+    {
+      "id": "fanqie",
+      "name": "番茄小说",
+      "chargeModel": "free",
+      "metricKeys": [],
+      "syncedAt": null,
+      "notes": null
+    }
+  ],
+  "boards": [
+    {
+      "id": "qidian-monthly-ticket",
+      "platformId": "qidian",
+      "name": "月票榜",
+      "boardKind": "monthly_ticket",
+      "genderChannel": "male",
+      "periodType": "month",
+      "categoryScope": "all",
+      "sourceUrlTemplate": "https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/",
+      "notes": null
+    }
+  ]
+}

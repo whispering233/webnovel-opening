@@ -1,0 +1,18 @@
+[
+  {
+    "id": "investigation",
+    "label": "破案追查",
+    "axis": "event",
+    "parentId": null,
+    "aliases": ["查案"],
+    "notes": null
+  },
+  {
+    "id": "prisonInvestigation",
+    "label": "牢狱破案",
+    "axis": "event",
+    "parentId": "investigation",
+    "aliases": ["开局破案"],
+    "notes": null
+  }
+]

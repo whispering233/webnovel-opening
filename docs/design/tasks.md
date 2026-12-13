@@ -6,33 +6,11 @@
 
 ## 卡片清单
 
-### T01 工作区骨架与工具链
-
-- **目标**：`pnpm install` 成功；空壳状态下 `pnpm typecheck` 与 `pnpm lint` 全绿
-- **改动范围**：根 `package.json`、`pnpm-workspace.yaml`、`tsconfig.base.json`、`eslint.config.js`、`apps/{web,admin}/`、`packages/{schema,ui}/` 的 `package.json` 与 `tsconfig.json`；不写任何业务逻辑
-- **依赖**：无
-- **验收**：
-  1. `pnpm install && pnpm -r exec tsc --noEmit && pnpm lint` 退出码均为 0
-  2. `pnpm-workspace.yaml` 同时匹配 `apps/*` 与 `packages/*`，`pnpm ls -r --depth -1` 列出 4 个包
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/design/architecture.md`（包结构、依赖链）
-
-### T02 事实源 schema 与数据校验
-
-- **目标**：`pnpm data:check --ci` 能对 `data/library/` 全量校验并逐条定位错误；保留字与未知键被拒绝
-- **改动范围**：`packages/schema/**`；不改 `data/library/` 内容
-- **依赖**：T01
-- **验收**：
-  1. 构造 4 个坏样本（未知键、`content` 保留字、悬空 `dimensionId`、单值维度重复），各自失败且报错含文件与字段路径
-  2. 一个合法的最小样本（1 本书 + 1 条观测 + 1 条引文）通过
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/db/00-db-index.md`（全局字段约定）、`docs/db/10-db-library.md`、`docs/db/20-db-analysis.md`、`docs/design/test.md`（数据校验）
-
 ### T03 字典种子数据
 
 - **目标**：四个字典文件就位，内容与设计文档逐条一致，`data:check --ci` 通过
 - **改动范围**：`data/library/dimensions.json`、`motifs.json`、`paradigms.json`、`platforms.json`
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. `dimensions.json` 恰为 18 条，`id` / `valueType` / `cardinality` 与 `docs/db/20-db-analysis.md` 附录表逐行一致
   2. `motifs.json` 两级父子深度 ≤2、`axis` 两值齐备、别名全局唯一；`paradigms.json` 每条 `criterion` 非空

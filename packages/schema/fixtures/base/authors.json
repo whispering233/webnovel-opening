@@ -1,0 +1,9 @@
+[
+  {
+    "id": "demo-author",
+    "name": "示例作者",
+    "aliases": [],
+    "platformAuthorIds": { "qidian": "10000" },
+    "notes": null
+  }
+]

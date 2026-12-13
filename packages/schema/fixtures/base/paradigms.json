@@ -1,0 +1,12 @@
+[
+  {
+    "id": "goldenThree",
+    "label": "黄金三章型",
+    "definition": "前三章依次完成冲突引起、金手指亮相与一次闭环兑现。",
+    "criterion": "第 1–3 章内出现强冲突、金手指首次使用、且有一处冲突被解决。",
+    "sourceRefs": ["行业话语"],
+    "representativeBooks": ["demo-book"],
+    "isCounterExample": false,
+    "notes": null
+  }
+]

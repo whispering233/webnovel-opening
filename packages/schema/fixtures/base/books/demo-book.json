@@ -1,0 +1,110 @@
+{
+  "book": {
+    "id": "demo-book",
+    "title": "示例书",
+    "altTitles": [],
+    "platformId": "qidian",
+    "platformBookId": "",
+    "platformCategory": ["玄幻"],
+    "platformTags": [],
+    "status": "unknown",
+    "genderChannel": "male",
+    "wordCount": null,
+    "publishStartYear": null,
+    "synopsis": null,
+    "importanceTier": "untiered",
+    "includedReason": ["测试样本"],
+    "sourceKind": "manual",
+    "createdAt": "2026-12-14",
+    "updatedAt": "2026-12-14",
+    "notes": null
+  },
+  "authors": [{ "authorId": "demo-author", "role": "author", "order": 1 }],
+  "novelSource": {
+    "acquiredFrom": "fixture",
+    "acquiredAt": "2026-12-14",
+    "rawFileName": "demo-book.txt",
+    "rawSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "encoding": "utf-8",
+    "chapterCount": 1,
+    "totalCharCount": 2000,
+    "sampledChapterCount": 1,
+    "sampledCharCount": 2000,
+    "droppedLineCount": 0,
+    "splitRuleVersion": "fixture-v1",
+    "splitPolicy": { "dropLeadingLines": 0, "excludedLines": [], "manualBoundaries": [] },
+    "notes": null
+  },
+  "chapters": [
+    {
+      "index": 1,
+      "title": "第1章 示例",
+      "charCount": 2000,
+      "charLength": 2100,
+      "cumulativeCharCount": 2000,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fileName": "01.txt",
+      "droppedLines": 0,
+      "metrics": null
+    }
+  ],
+  "observations": [
+    {
+      "id": "obs-0001",
+      "dimensionId": "goldenFingerFirst",
+      "fromChapter": 1,
+      "fromChar": 120,
+      "toChapter": null,
+      "toChar": null,
+      "value": null,
+      "state": "assessed",
+      "note": null,
+      "confidence": "high",
+      "annotator": "fixture",
+      "annotatedAt": "2026-12-14"
+    },
+    {
+      "id": "obs-0002",
+      "dimensionId": "paradigmMembership",
+      "fromChapter": null,
+      "fromChar": null,
+      "toChapter": null,
+      "toChar": null,
+      "value": "goldenThree",
+      "state": "assessed",
+      "note": null,
+      "confidence": "medium",
+      "annotator": "fixture",
+      "annotatedAt": "2026-12-14"
+    },
+    {
+      "id": "obs-0003",
+      "dimensionId": "openingTrigger",
+      "fromChapter": null,
+      "fromChar": null,
+      "toChapter": null,
+      "toChar": null,
+      "value": "prisonInvestigation",
+      "state": "assessed",
+      "note": null,
+      "confidence": "medium",
+      "annotator": "fixture",
+      "annotatedAt": "2026-12-14"
+    }
+  ],
+  "evidences": [
+    {
+      "id": "ev-0001",
+      "observationId": "obs-0001",
+      "quoteText": "示例引文",
+      "locatorChapter": 1,
+      "locatorCharStart": 120,
+      "locatorCharEnd": 124,
+      "chapterSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceRef": "起点中文网 / 示例作者 / 示例书",
+      "quoteKind": "evidence",
+      "notes": null
+    }
+  ],
+  "metrics": []
+}

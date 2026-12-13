@@ -8,10 +8,13 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "typecheck": "pnpm -r exec tsc --noEmit",
-    "lint": "eslint ."
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r exec tsc --noEmit",
+    "lint": "eslint .",
+    "data:check": "node scripts/data-check/index.ts",
+    "data:check:test": "node scripts/data-check/self-test.ts"
   },
   "devDependencies": {
+    "@types/node": "26.6.11",
     "eslint": "10.16.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0"

@@ -1,0 +1,27 @@
+import { z } from 'zod';
+import { PERIOD_KEY_PATTERN } from './common.ts';
+import { fileId } from './common.ts';
+import { sourceKind } from './common.ts';
+
+export const rankRecordSchema = z.strictObject({
+  bookId: fileId,
+  boardId: fileId,
+  periodType: z.enum(['day', 'month', 'unknown']),
+  periodKey: z.string().regex(PERIOD_KEY_PATTERN).nullable(),
+  rank: z.number().int().positive().nullable(),
+  rankBucket: z.enum(['top10', 'top100']).nullable(),
+  metricKey: z.string().max(60).nullable(),
+  metricValue: z.number().int().nullable(),
+  capturedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/),
+  sourceKind,
+  sourceUrl: z.string().max(300).nullable(),
+});
+
+export const rankFileSchema = z.strictObject({
+  boardId: fileId,
+  periodKey: z.string().regex(PERIOD_KEY_PATTERN),
+  records: z.array(rankRecordSchema),
+});
+
+export type RankRecord = z.infer<typeof rankRecordSchema>;
+export type RankFile = z.infer<typeof rankFileSchema>;
