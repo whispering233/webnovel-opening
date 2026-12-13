@@ -282,22 +282,22 @@
 2. 跨源比对只在「同口径」（同 metric key、同 period、同榜单、同月份）下进行。
 3. ID 以 `{source}:{source_book_id}` 为主键，slug 与书名只做展示与映射。
 
-## 5. 采集命令草案
+## 5. 采集命令
 
-只定命令形态，不含实现。
+本节的命令形态已在实现中定稿；未实现的部分已标注。完整参数与默认值见 `docs/design/10-pipeline.md` §8.3。
 
 ```bash
-# 按月榜抓榜单快照：落到「起点月票榜页面」这一数据源
-pnpm data:ranks --platform qidian --board yuepiao --period 2026-11 --top 100
+# 已实现：按月榜抓榜单快照（落到「起点月票榜页面」这一数据源）
+pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
 
-# 按书抓名次历史：落到「DaoSearch rank-history」这一数据源
-pnpm data:ranks --platform qidian --book <id> --days 90
+# 已实现：由已采快照生成书目草稿
+pnpm data:books --from-rank "书名" --slug <slug>
 ```
 
-两条命令的分工：
+两个数据源的分工：
 
-- 第一条对应 `https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/` 加上分页，`--period 2026-11` 映射为 `year2026-month11-`，`--top 100` 决定翻到第几页。数据落点为起点页面。
-- 第二条对应 `GET /books/qidian/{id}/rank-history?days=90`，`--days 90` 即该接口的 `days` 参数（会被归一为四档之一）。数据落点为 DaoSearch。
+- 起点页面：对应 `https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/` 加分页，`--period 2026-11` 映射为 `year2026-month11-`，`--top 100` 决定翻到第几页。**按榜单横切**，历史可回溯到 2020-06，仅月粒度，仅起点。
+- DaoSearch `rank-history`：对应 `GET /books/qidian/{id}/rank-history?days=90`。**按书纵切**，日粒度、11 个平台，但历史仅自 2026-10-15 起。接口形状尚未实测验证，故暂无对应命令。
 
 ## 6. 合规与边界
 

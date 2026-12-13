@@ -137,7 +137,8 @@ WHATWG Encoding 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此解 GB
 
 | 项 | 实测值 |
 | :--- | :--- |
-| 条目容器 | `<li data-rid="{名次}">` |
+| 条目容器 | `<li data-rid="{页内行号}">`，行号每页从 1 重新计数 |
+| 名次 | 条目内 `rank-tag` 的文本（第 2 页实测 21–25）；`data-rid` **不是**名次 |
 | 平台书籍 id | 条目内 `data-bid`（如 `1050460263`） |
 | 书名 | 条目内 `<h2>` 首个链接文本 |
 | 作者 | `p.author` 内 `a.name`，其 `href` 含平台作者 id（`/author/400116550/`） |
@@ -150,7 +151,7 @@ WHATWG Encoding 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此解 GB
 
 **URL 形态**：第 1 页用不带 page 后缀的模板（`year{YYYY}-month{MM}-/`），第 2 页起用 `year{YYYY}-month{MM}-page{N}/`。`-page1/` 从未实测，不得假定它与无后缀等同。
 
-**期号自证**：页面 `<title>` 实测含「{YYYY}年{MM}月」字样（如「小说月票排行榜单_2026年11月起点小说月票排行」）。每页解析后必须先断言标题里出现了期望年月，不匹配即终止——这是唯一能拦住「请求被重定向到另一期」的信号，而那种快照结构完整、`data-rid` 从 1 开始，光看列表根本看不出来。
+**期号自证**：页面 `<title>` 实测含「{YYYY}年{MM}月」字样（如「小说月票排行榜单_2026年11月起点小说月票排行」）。每页解析后必须先断言标题里出现了期望年月，不匹配即终止——这是唯一能拦住「请求被重定向到另一期」的信号，而那种快照结构完整、名次照样连续，光看列表根本看不出来。
 
 **解析完整性校验**：
 
@@ -158,7 +159,8 @@ WHATWG Encoding 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此解 GB
 | :--- | :--- |
 | 第 1 页 0 条 | 结构已变，整期失败 |
 | 第 1 页以后 0 条 | 榜单提前结束，记警告并停止翻页（不是结构破坏） |
-| 页内 `data-rid` 不等于 `(page-1)*20+1 … (page-1)*20+n` 的连续序列 | 结构已变，整期失败 |
+| 页内 `data-rid` 不等于 `1…n` 的连续序列 | 结构已变，整期失败 |
+| `rank-tag` 名次 ≠ `(page-1)*20 + 行号` | 结构已变，整期失败 |
 | 条目数与 `--top` 推算的期望数不符（末页除外） | 榜单提前结束，记警告并停止翻页 |
 | 末页（按 `--top` 推算）条目数少于 20 | 正常 |
 
@@ -175,7 +177,7 @@ pnpm data:ranks --board qidian-monthly-ticket --period 2026-06..2026-11
 pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --dry-run
 
 # 从已采到的榜单快照生成书目草稿
-pnpm data:books --from-rank "从姑查鸟开始" --slug cong-gu-huo-niao
+pnpm data:books --from-rank "从姑获鸟开始" --slug cong-gu-huo-niao
 ```
 
 参数与默认值：
@@ -266,7 +268,8 @@ pnpm data:books --from-rank "从姑查鸟开始" --slug cong-gu-huo-niao
 | `pnpm data:split --book <id>` | 切章并产出 `_report.json` |
 | `pnpm data:check` | 全量校验事实源（schema / 引用完整性 / 引文上限 / 指纹完备） |
 | `pnpm data:ranks ...` | 采集名次 |
-| `pnpm data:leak` | 本地构建前的泄露自查（需要语料，只在本地跑） |
+| `pnpm data:books --from-rank <书名> --slug <id>` | 由榜快照生成书目草稿 |
+| `pnpm data:leak` | 本地构建前的泄露自查（需要语料，只在本地跑）——**尚未实现**，属 CI 门禁批次 |
 
 ## 11 语料准备要求
 
@@ -279,4 +282,4 @@ pnpm data:books --from-rank "从姑查鸟开始" --slug cong-gu-huo-niao
 | 全书无章节号 | 只用空行分隔 | 走 `splitPolicy.manualBoundaries` 兜底 |
 | 章节本身就很长（纸质出版物常见） | 中位数与 P90 超阈 | 不属于本项目采样范围（单章 2000–4000 字），要么换样本，要么在综述里声明口径差异 |
 
-实测两本语料的表现差异印证了上表：一本常规网文（759 章、中位数 2305 字、9 项判据全过），一本七卷合订（104 个标题、中位数 13677 字、7 项判据失败）。后者不是脚本缺陷，是语料形态不符。
+实测两本语料的表现差异印证了上表：一本常规网文（759 章、中位数 2305 字、未归属 0.16%）通过；一本七卷合订（248 章、中位数 23 字、重复标题 17 个、全书守恒误差 11.56%）被判据拒绝。后者不是脚本缺陷，是语料形态不符。

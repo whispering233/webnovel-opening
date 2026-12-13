@@ -8,14 +8,11 @@ import { formatObservation, observationStateLabel, type Lookups } from '../../li
 import { matrixUrl } from '../../lib/urls';
 
 type Props = {
-  book: BookFile | null;
+  book: BookFile;
 };
 
 export async function getStaticPaths() {
   const books = await getCollection('books');
-  if (books.length === 0) {
-    return [{ params: { id: 'placeholder' }, props: { book: null } }];
-  }
   return books.map((entry) => ({ params: { id: entry.data.book.id }, props: { book: entry.data } }));
 }
 
@@ -102,27 +99,25 @@ const groups = LAYER_ORDER.map((layer) => ({
   items: observations.filter((observation) => observation.layer === layer),
 })).filter((group) => group.items.length > 0);
 
-const bookId = book?.book.id ?? '';
+const bookId = book.book.id;
 const rankPoints = rankFiles
   .flatMap((file) => file.data.records)
   .filter((record) => record.bookId === bookId && record.rank !== null && record.periodKey !== null)
   .sort((left, right) => (left.periodKey ?? '').localeCompare(right.periodKey ?? ''))
   .map((record) => ({ label: record.periodKey ?? '', rank: record.rank as number }));
 
-const meta = book?.book;
-const metadataRows: Array<[string, string]> = meta
-  ? [
-      ['平台', meta.platformId],
-      ['连载状态', meta.status],
-      ['频道', meta.genderChannel],
-      ['分类', meta.platformCategory.length > 0 ? meta.platformCategory.join(' / ') : '—'],
-      ['全书字数', meta.wordCount === null ? '—' : String(meta.wordCount)],
-      ['重要性分层', TIER_LABELS[meta.importanceTier] ?? meta.importanceTier],
-      ['入选理由', meta.includedReason.length > 0 ? meta.includedReason.join('；') : '—'],
-    ]
-  : [];
+const meta = book.book;
+const metadataRows: Array<[string, string]> = [
+  ['平台', meta.platformId],
+  ['连载状态', meta.status],
+  ['频道', meta.genderChannel],
+  ['分类', meta.platformCategory.length > 0 ? meta.platformCategory.join(' / ') : '—'],
+  ['全书字数', meta.wordCount === null ? '—' : String(meta.wordCount)],
+  ['重要性分层', TIER_LABELS[meta.importanceTier] ?? meta.importanceTier],
+  ['入选理由', meta.includedReason.length > 0 ? meta.includedReason.join('；') : '—'],
+];
 
-const source = book?.novelSource ?? null;
+const source = book.novelSource;
 const sourceRows: Array<[string, string]> = source
   ? [
       ['切章章数', String(source.chapterCount)],
@@ -136,10 +131,9 @@ const sourceRows: Array<[string, string]> = source
   : [];
 ---
 
-<DataLayout title={meta ? meta.title : '版式占位'}>
+<DataLayout title={meta.title}>
   <p class="crumb"><a href={matrixUrl()}>矩阵</a> / 单书详情</p>
-  <h1 class="book-title">{meta ? meta.title : '版式占位'}</h1>
-  {meta ? null : <p class="placeholder-note">这是版式占位页：书目入库后，本页地址改为 /books/&lt;id&gt;/。</p>}
+  <h1 class="book-title">{meta.title}</h1>
 
   <section class="block">
     <h2 class="block-title">1 元数据</h2>
@@ -151,7 +145,6 @@ const sourceRows: Array<[string, string]> = source
         ))}
       </tbody>
     </table>
-    {meta ? null : <p class="empty-state">暂无书目元数据。</p>}
   </section>
 
   <section class="block">
@@ -225,14 +218,6 @@ const sourceRows: Array<[string, string]> = source
     margin-block: var(--layout-element-gap) 24px;
     font-size: var(--text-heading);
     line-height: var(--text-heading--line-height);
-  }
-
-  .placeholder-note {
-    margin-block: 0 var(--layout-block-gap);
-    padding: 8px 12px;
-    border: 1px solid var(--color-rule);
-    font-size: var(--text-small);
-    color: var(--color-muted);
   }
 
   .block {

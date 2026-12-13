@@ -39,7 +39,11 @@ const rows = books.map((entry) => [entry.data.book.title, entry.data.book.platfo
     <li><a href={homeUrl()}>首页</a>：研究说明与语料清单</li>
     <li><a href={matrixUrl()}>矩阵</a>：书 × 维度，可按列排序与筛选，状态写进 URL</li>
     <li><a href={reviewUrl()}>综述</a>：论文变体排版，编号小节、脚注、参考文献</li>
-    <li><a href={bookUrl('placeholder')}>单书详情</a>：元数据、观测、引文、名次曲线、评述</li>
+    {books[0] ? (
+      <li><a href={bookUrl(books[0].data.book.id)}>单书详情</a>：元数据、观测、引文、名次曲线、评述</li>
+    ) : (
+      <li>单书详情：元数据、观测、引文、名次曲线、评述（书目入库后出现）</li>
+    )}
   </ul>
 
   <SectionHeading number="3" title="语料清单" />

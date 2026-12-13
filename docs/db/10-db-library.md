@@ -101,6 +101,10 @@
 | platformBookId | string | 是 | 无 | 平台内部书籍 id（起点为 `data-bid`）；榜单背景书未入库时也能标识是哪本书 |
 | bookId | string | 否 | null | 引用 `book.id`；按 `platformBookId` 能对应上时回填，否则为 null |
 | platformTitle | string | 否 | null | 采集时刻的平台书名原值，供未绑定书目的记录可读 |
+| platformAuthorId | string | 是 | 无（可显式 null） | 平台内部作者 id；页面未给出时为 null |
+| platformAuthorName | string | 否 | null | 采集时刻的作者名原值；`data:books` 建书目时用 |
+| platformCategory | string[] | 是 | 无（可为空数组） | 采集时刻的分类路径；不跟书目分类联动 |
+| platformStatus | enum | 是 | 无 | `serializing` / `completed` / `unknown`；采集时刻的连载状态 |
 | periodType | enum | 是 | 无 | `day` / `month` / `unknown`；滚动榜取 `unknown` |
 | periodKey | string | 否 | null | 期号：`2026-11`（月）或 `2026-11-30`（日）；滚动榜为 null |
 | rank | integer | 否 | null | 名次；手工「仅上榜」记录为 null |

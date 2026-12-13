@@ -23,8 +23,10 @@ apps/
 packages/
 ├── schema/   Zod schema + TS 类型 + data:check 校验
 └── ui/       无状态展示组件 + tokens.css
-scripts/      命令行入口（切章、校验、采集、泄露自查）
+scripts/      命令行入口（切章、校验、采集）
 ```
+
+`v0.0.1` 现状：`apps/web` 与三个 `scripts/` 子目录已实现；`apps/admin` 只有 workspace 骨架，界面未开始。
 
 ## 依赖链
 

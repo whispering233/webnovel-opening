@@ -1,5 +1,8 @@
 # 构建与部署
 
+本文件描述目标形态。`v0.0.1` 已实现：`pnpm install`、`apps/web dev` 与 `build`、`data:check`。
+未实现：`apps/admin dev`（后台无 dev 脚本）、`data:leak`、`.github/workflows/` 下全部 CI 与发布流程。
+
 ## 本地
 
 | 命令 | 作用 |
