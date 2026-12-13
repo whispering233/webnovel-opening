@@ -1,0 +1,33 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+.astro/
+*.tsbuildinfo
+
+# 语料与切章产物：仅本机，永不入 git（版权 + 体积）
+# 注意：data/library/ 是唯一事实源，绝不忽略
+data/raw-novel/
+data/preprocess-novel/
+
+# 派生索引：可重建，v1 不实现，预留
+.data/
+
+# 日志
+*.log
+pnpm-debug.log*
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 环境变量（含 DAOSEARCH_KEY）；示例文件要入库
+.env
+.env.*
+!.env.example
+
+# 测试
+coverage/
