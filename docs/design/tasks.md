@@ -6,18 +6,6 @@
 
 ## 卡片清单
 
-### T04 切章管线
-
-- **目标**：`pnpm data:split --book <id>` 产出 `01..NN.txt`、`_report.json` 与 `novel_source`（含全书守恒与 `splitPolicy`）；同一输入重跑得到同一 `sha256`
-- **改动范围**：`scripts/split/**`、`scripts/data-check/**`；产物写 `data/preprocess-novel/`（不入库）与 `data/library/books/*.json` 的 `novelSource` 块
-- **依赖**：无
-- **验收**：
-  1. 3 个合成样本（UTF-8 干净 / GB18030 带广告行 / 带卷首目录）各自产出预期章数与标题，报告含 8 项判据结论
-  2. 连续两次切章，`book_chapter.sha256` 完全一致；改一个 CRLF 换行后指纹不变
-  3. 真实语料存在时抽查 **1 本**，人工判断与判据结论一致
-- **回滚**：`git revert <sha>`；产物目录可删，无数据迁移
-- **参考**：`docs/design/10-pipeline.md` §1–§7、`docs/design/test.md`（切章判据）、`docs/db/10-db-library.md`（`book_chapter`、`novel_source`）
-
 ### T05 静态站骨架与论文变体
 
 - **目标**：`apps/web` 能构建出可读 HTML；首页与一个静态占位详情页在关闭 JS 后完整可读；`tokens.css` 落地三变体
