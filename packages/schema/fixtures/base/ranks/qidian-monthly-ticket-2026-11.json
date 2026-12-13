@@ -7,6 +7,12 @@
       "platformBookId": "1050460263",
       "bookId": "demo-book",
       "platformTitle": "示例书",
+      "platformAuthorId": "10000",
+      "platformAuthorName": "示例作者",
+      "platformCategory": [
+        "玄幻"
+      ],
+      "platformStatus": "serializing",
       "periodType": "month",
       "periodKey": "2026-11",
       "rank": 1,

@@ -5,6 +5,7 @@ import { buildRankUrl, expandPeriods, PageStructureError, parseRankPage } from '
 import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
 import { collectBoard, type CollectDeps } from './collect.ts';
 import type { RankRecord } from '../../packages/schema/src/index.ts';
+import { createBookFromRank, type BookDraftDeps } from './book-draft.ts';
 
 const here = dirname(new URL(import.meta.url).pathname).replace(/^\/(?:[A-Za-z]:)/, (match) => match.slice(1));
 const fixturePath = join(here, 'fixtures', 'qidian-rank-page.html');
@@ -140,6 +141,10 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     platformBookId: '1',
     bookId: null,
     platformTitle: '示例',
+    platformAuthorId: '10000',
+    platformAuthorName: '示例作者',
+    platformCategory: [],
+    platformStatus: 'serializing',
     periodType: 'month',
     periodKey: '2026-11',
     rank: 1,
@@ -301,6 +306,158 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     (error: Error) => (error.message.includes('最多 12 期') ? 'ok' : error.message),
   );
   check('全流程：区间超过 12 期被拒', tooLong === 'ok', tooLong);
+}
+
+// 13) book-draft：从榜单快照生成书目草稿
+{
+  const libRoot = 'C:/mem/books';
+  const platformsDoc = JSON.stringify({
+    platforms: [{ id: 'qidian', name: '起点中文网', chargeModel: 'paid', metricKeys: [], syncedAt: null, notes: null }],
+    boards: [
+      {
+        id: 'qidian-monthly-ticket',
+        platformId: 'qidian',
+        name: '月票榜',
+        boardKind: 'monthly_ticket',
+        genderChannel: 'male',
+        periodType: 'month',
+        categoryScope: 'all',
+        sourceUrlTemplate: 'https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/',
+        notes: null,
+      },
+    ],
+  });
+
+  const rankRec = (over: Partial<RankRecord>): RankRecord => ({
+    boardId: 'qidian-monthly-ticket',
+    platformBookId: '1050460263',
+    bookId: null,
+    platformTitle: '神宠供应商',
+    platformAuthorId: '400116550',
+    platformAuthorName: '轻泉流响',
+    platformCategory: ['轻小说', '原生幻想'],
+    platformStatus: 'serializing',
+    periodType: 'month',
+    periodKey: '2026-11',
+    rank: 1,
+    rankBucket: null,
+    metricKey: null,
+    metricValue: null,
+    capturedAt: '2026-12-14T00:00:00Z',
+    sourceKind: 'crawl',
+    sourceUrl: null,
+    ...over,
+  });
+
+  const rankDoc = (periodKey: string, records: RankRecord[]): string =>
+    JSON.stringify({ boardId: 'qidian-monthly-ticket', periodKey, records });
+
+  const makeWorld = (input: { ranks: Record<string, string>; authors?: string }) => {
+    const files = new Map<string, string>([[join(libRoot, 'platforms.json'), platformsDoc]]);
+    for (const [name, content] of Object.entries(input.ranks)) files.set(join(libRoot, 'ranks', name), content);
+    if (input.authors !== undefined) files.set(join(libRoot, 'authors.json'), input.authors);
+    const writes: string[] = [];
+    const deps: BookDraftDeps = {
+      listRankFiles: () => [...files.keys()].filter((path) => path.includes('ranks')),
+      readFile: (path) => files.get(path) ?? null,
+      writeFile: (path, content) => {
+        files.set(path, content);
+        writes.push(path);
+      },
+      today: () => '2026-12-14',
+      log: () => {},
+    };
+    return { deps, files, writes };
+  };
+
+  const twoPeriods = { '2026-10.json': rankDoc('2026-10', [rankRec({ periodKey: '2026-10', rank: 18 })]), '2026-11.json': rankDoc('2026-11', [rankRec({ rank: 1 })]) };
+
+  {
+    const world = makeWorld({ ranks: twoPeriods });
+    const result = createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps);
+    const bookRaw = world.files.get(join(libRoot, 'books', 'shen-chong.json')) ?? '';
+    const book = JSON.parse(bookRaw) as { book: Record<string, unknown>; authors: Array<Record<string, unknown>> };
+    check('草稿：写入书目', result.bookId === 'shen-chong', result.bookId);
+    check('草稿：取最新一期', result.periodKey === '2026-11', result.periodKey);
+    check('草稿：平台书籍 id', book.book.platformBookId === '1050460263', String(book.book.platformBookId));
+    check('草稿：分类来自快照', JSON.stringify(book.book.platformCategory) === JSON.stringify(['轻小说', '原生幻想']), JSON.stringify(book.book.platformCategory));
+    check('草稿：状态来自快照', book.book.status === 'serializing', String(book.book.status));
+    check('草稿：新建作者', result.authorCreated && result.authorId === 'qidian-a400116550', result.authorId);
+    check('草稿：作者写进 authors.json', world.files.get(join(libRoot, 'authors.json'))?.includes('轻泉流响') === true, '');
+  }
+
+  {
+    const world = makeWorld({ ranks: twoPeriods });
+    const missing = throwsWith(
+      () => createBookFromRank({ title: '不存在的书', slug: 'nope', libraryRoot: libRoot }, world.deps),
+      /没有书名/,
+    );
+    check('草稿：书名不存在时报错', missing === 'ok', missing);
+  }
+
+  {
+    const world = makeWorld({
+      ranks: { '2026-11.json': rankDoc('2026-11', [rankRec({ rank: 1 }), rankRec({ rank: 2, platformBookId: '999', platformTitle: '神宠供应商' })]) },
+    });
+    const dup = throwsWith(
+      () => createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps),
+      /命中了 2 本书/,
+    );
+    check('草稿：多条命中时报错', dup === 'ok', dup);
+  }
+
+  {
+    const world = makeWorld({ ranks: twoPeriods });
+    world.files.set(join(libRoot, 'books', 'shen-chong.json'), '{}');
+    const exists = throwsWith(
+      () => createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps),
+      /已存在/,
+    );
+    check('草稿：已有书目不覆盖', exists === 'ok', exists);
+  }
+
+  {
+    const authors = JSON.stringify([
+      { id: 'qidian-a400116550', name: '轻泉流响', aliases: [], platformAuthorIds: { qidian: '400116550' }, notes: null },
+    ]);
+    const world = makeWorld({ ranks: twoPeriods, authors });
+    const result = createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps);
+    check('作者：按平台 id 命中复用', !result.authorCreated && result.authorId === 'qidian-a400116550', JSON.stringify(result));
+    check('作者：未改动时不写 authors.json', world.writes.every((path) => !path.endsWith('authors.json')), JSON.stringify(world.writes));
+  }
+
+  {
+    const authors = JSON.stringify([{ id: 'light-spring', name: '轻泉流响', aliases: [], platformAuthorIds: {}, notes: null }]);
+    const world = makeWorld({ ranks: twoPeriods, authors });
+    const result = createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps);
+    const written = world.files.get(join(libRoot, 'authors.json')) ?? '';
+    check('作者：同名回填平台 id', !result.authorCreated && result.authorId === 'light-spring' && written.includes('400116550'), `${result.authorId} / ${written}`);
+  }
+
+  {
+    const authors = JSON.stringify([
+      { id: 'qidian-a400116550', name: '别人的笔名', aliases: [], platformAuthorIds: { qidian: '400116550' }, notes: null },
+    ]);
+    const world = makeWorld({ ranks: twoPeriods, authors });
+    const conflict = throwsWith(
+      () => createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps),
+      /已属于/,
+    );
+    check('作者：同 id 不同名报错', conflict === 'ok', conflict);
+  }
+
+  {
+    const world = makeWorld({
+      ranks: {
+        '2026-11.json': rankDoc('2026-11', [
+          rankRec({ sourceKind: 'crawl', platformAuthorName: '甲作者', platformAuthorId: '111' }),
+          rankRec({ sourceKind: 'api', platformAuthorName: '乙作者', platformAuthorId: '222' }),
+        ]),
+      },
+    });
+    const result = createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps);
+    check('选源：api 优先于 crawl', result.authorId === 'qidian-a222', result.authorId);
+  }
 }
 
 const failed = results.filter((item) => !item.ok);
