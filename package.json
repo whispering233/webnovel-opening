@@ -6,5 +6,14 @@
   "packageManager": "pnpm@10.31.0",
   "engines": {
     "node": ">=22.12"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r exec tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint": "10.16.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
   }
 }
