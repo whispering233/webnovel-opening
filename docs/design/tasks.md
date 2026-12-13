@@ -6,23 +6,11 @@
 
 ## 卡片清单
 
-### T02 无头浏览器抓取与榜单解析
-
-- **目标**：给定榜单 URL 能拿到渲染后 DOM；解析出记录；页面结构或期号对不上时明确失败，不产出半份数据
-- **改动范围**：`scripts/collect/browser.ts`、`scripts/collect/qidian-rank.ts`、`scripts/collect/fixtures/**`、`scripts/collect/self-test.ts`；不写盘
-- **依赖**：无
-- **验收**：
-  1. `pnpm data:collect:test` 全绿且**不联网**，至少覆盖：正常页解析、第 1 页无 page 后缀的 URL、`-pageN/` 的 URL、标题年月不符、`data-rid` 断号、第 1 页 0 条、非首页 0 条视为结束、浏览器路径全不存在时报错
-  2. fixture 为裁剪后的结构子集（保留 `li[data-rid]`、`data-bid`、`h2`、`p.author` 锚点），单文件 < 10 KB
-  3. 抓取函数通过注入的 spawn 测试，测试进程不启动真实浏览器
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/design/10-pipeline.md` §8.1–§8.2
-
 ### T03 ranks 命令
 
 - **目标**：`pnpm data:ranks --board <id> --period <月或区间>` 采一期写入 `data/library/ranks/`，收缩与历史改写被拒，重跑零 diff
 - **改动范围**：`scripts/collect/config.ts`、`scripts/collect/ranks.ts`、`package.json`；不碰 `data/library/books`
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. 自测覆盖：区间展开含跨年、`2026-13` 与 `2026-6` 被拒、逆序区间被拒、`--top 501` 被拒、新集合是旧集合真子集时拒绝且需 `--force-shrink`、内容未变时零 diff、既有 `manual` 记录在重采后保留
   2. `--dry-run` 不发写盘调用（用注入的文件写入器断言未被调用）
