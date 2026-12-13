@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { PERIOD_KEY_PATTERN } from './common.ts';
-import { fileId } from './common.ts';
-import { sourceKind } from './common.ts';
+import { boundedText, fileId, optionalText, PERIOD_KEY_PATTERN, sourceKind } from './common.ts';
 
 export const rankRecordSchema = z.strictObject({
-  bookId: fileId,
   boardId: fileId,
+  platformBookId: boundedText(40),
+  bookId: fileId.nullable(),
+  platformTitle: optionalText(120),
   periodType: z.enum(['day', 'month', 'unknown']),
   periodKey: z.string().regex(PERIOD_KEY_PATTERN).nullable(),
   rank: z.number().int().positive().nullable(),

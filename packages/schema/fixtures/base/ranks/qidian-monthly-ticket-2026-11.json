@@ -3,14 +3,16 @@
   "periodKey": "2026-11",
   "records": [
     {
-      "bookId": "demo-book",
       "boardId": "qidian-monthly-ticket",
+      "platformBookId": "1050460263",
+      "bookId": "demo-book",
+      "platformTitle": "示例书",
       "periodType": "month",
       "periodKey": "2026-11",
       "rank": 1,
       "rankBucket": null,
-      "metricKey": "monthly_votes",
-      "metricValue": 148670,
+      "metricKey": null,
+      "metricValue": null,
       "capturedAt": "2026-12-14T00:00:00Z",
       "sourceKind": "crawl",
       "sourceUrl": null

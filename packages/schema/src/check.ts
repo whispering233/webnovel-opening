@@ -355,6 +355,7 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
 
   const platformIds = new Set<string>();
   const boardIds = new Set<string>();
+  const boardPlatform = new Map<string, string>();
   if (platformsRaw !== null) {
     const parsed = platformsFileSchema.safeParse(platformsRaw);
     if (!parsed.success) {
@@ -363,6 +364,7 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
       for (const platform of parsed.data.platforms) platformIds.add(platform.id);
       for (const board of parsed.data.boards) {
         boardIds.add(board.id);
+        boardPlatform.set(board.id, board.platformId);
         if (!platformIds.has(board.platformId)) {
           issues.push({ severity: 'error', path: `${join(root, 'platforms.json')}#boards`, message: `悬空平台：${board.platformId}` });
         }
@@ -426,8 +428,41 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
 
   if (authorsRaw !== null) {
     const parsed = authorsFileSchema.safeParse(authorsRaw);
-    if (!parsed.success) issues.push(...describeZodIssues(join(root, 'authors.json'), parsed.error));
+    if (!parsed.success) {
+      issues.push(...describeZodIssues(join(root, 'authors.json'), parsed.error));
+    } else {
+      const nameOwners = new Map<string, string>();
+      const platformAuthorOwners = new Map<string, string>();
+      for (const author of parsed.data) {
+        const nameOwner = nameOwners.get(author.name);
+        if (nameOwner !== undefined && nameOwner !== author.id) {
+          issues.push({
+            severity: 'error',
+            path: `${join(root, 'authors.json')}#${author.id}.name`,
+            message: `作者名重复：「${author.name}」已属于 ${nameOwner}`,
+          });
+        } else {
+          nameOwners.set(author.name, author.id);
+        }
+        for (const [platformId, platformAuthorId] of Object.entries(author.platformAuthorIds)) {
+          const key = `${platformId}:${platformAuthorId}`;
+          const owner = platformAuthorOwners.get(key);
+          if (owner !== undefined && owner !== author.id) {
+            issues.push({
+              severity: 'error',
+              path: `${join(root, 'authors.json')}#${author.id}.platformAuthorIds`,
+              message: `平台作者 id 重复：${key} 同时属于 ${owner} 与 ${author.id}`,
+            });
+          } else {
+            platformAuthorOwners.set(key, author.id);
+          }
+        }
+      }
+    }
   }
+
+  const bookPlatform = new Map<string, { platformId: string; platformBookId: string }>();
+  const platformBookOwners = new Map<string, string>();
 
   const bookFiles = listJson(join(root, 'books'));
   const authorIds = new Set<string>();
@@ -446,10 +481,27 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
     scanReservedKeys(file, raw, '', issues);
     checkBookFile(root, file, raw, dims, paradigmIds, motifIds, platformIds, issues, counts);
     const parsed = bookFileSchema.safeParse(raw);
-    if (parsed.success && authorIds.size > 0) {
-      for (const [i, entry] of parsed.data.authors.entries()) {
-        if (!authorIds.has(entry.authorId)) {
-          issues.push({ severity: 'error', path: `${file}#authors[${i}].authorId`, message: `悬空作者：${entry.authorId}` });
+    if (parsed.success) {
+      const book = parsed.data.book;
+      bookPlatform.set(book.id, { platformId: book.platformId, platformBookId: book.platformBookId });
+      if (book.platformBookId !== '') {
+        const key = `${book.platformId}:${book.platformBookId}`;
+        const owner = platformBookOwners.get(key);
+        if (owner !== undefined && owner !== book.id) {
+          issues.push({
+            severity: 'error',
+            path: `${file}#book.platformBookId`,
+            message: `平台书籍 id 重复：${key} 同时属于 ${owner} 与 ${book.id}`,
+          });
+        } else {
+          platformBookOwners.set(key, book.id);
+        }
+      }
+      if (authorIds.size > 0) {
+        for (const [i, entry] of parsed.data.authors.entries()) {
+          if (!authorIds.has(entry.authorId)) {
+            issues.push({ severity: 'error', path: `${file}#authors[${i}].authorId`, message: `悬空作者：${entry.authorId}` });
+          }
         }
       }
     }
@@ -473,15 +525,46 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
     if (boardIds.size > 0 && !boardIds.has(parsed.data.boardId)) {
       issues.push({ severity: 'error', path: `${file}#boardId`, message: `悬空榜单：${parsed.data.boardId}` });
     }
+    const boardPlatformId = boardPlatform.get(parsed.data.boardId);
+    const seenRecords = new Set<string>();
     for (const [i, record] of parsed.data.records.entries()) {
+      const at = (suffix: string) => `${file}#records[${i}].${suffix}`;
+      const identity = `${record.platformBookId}|${record.capturedAt}|${record.sourceKind}`;
+      if (seenRecords.has(identity)) {
+        issues.push({ severity: 'error', path: at('platformBookId'), message: `重复记录：同一本书在同一采集时刻已出现（${identity}）` });
+      } else {
+        seenRecords.add(identity);
+      }
       if (record.boardId !== parsed.data.boardId) {
-        issues.push({ severity: 'error', path: `${file}#records[${i}].boardId`, message: '记录榜单与文件名不一致' });
+        issues.push({ severity: 'error', path: at('boardId'), message: '记录榜单与文件名不一致' });
       }
       if (record.periodKey !== null && record.periodKey !== parsed.data.periodKey) {
-        issues.push({ severity: 'error', path: `${file}#records[${i}].periodKey`, message: '记录期号与文件名不一致' });
+        issues.push({ severity: 'error', path: at('periodKey'), message: '记录期号与文件名不一致' });
       }
       if (record.rank === null && record.rankBucket === null) {
-        issues.push({ severity: 'error', path: `${file}#records[${i}].rank`, message: 'rank 与 rankBucket 至少一个非空' });
+        issues.push({ severity: 'error', path: at('rank'), message: 'rank 与 rankBucket 至少一个非空' });
+      }
+      if (record.bookId !== null) {
+        const book = bookPlatform.get(record.bookId);
+        if (book === undefined) {
+          issues.push({ severity: 'error', path: at('bookId'), message: `悬空书：${record.bookId}` });
+        } else {
+          if (boardPlatformId !== undefined && book.platformId !== boardPlatformId) {
+            issues.push({ severity: 'error', path: at('bookId'), message: `跨平台绑定：榜单属于 ${boardPlatformId}，书目属于 ${book.platformId}` });
+          }
+          if (book.platformBookId !== record.platformBookId) {
+            issues.push({
+              severity: 'error',
+              path: at('platformBookId'),
+              message: `平台书籍 id 不一致：记录 ${record.platformBookId}，书目 ${book.platformBookId}`,
+            });
+          }
+        }
+      } else if (boardPlatformId !== undefined) {
+        const owner = platformBookOwners.get(`${boardPlatformId}:${record.platformBookId}`);
+        if (owner !== undefined) {
+          issues.push({ severity: 'warning', path: at('bookId'), message: `可绑定但未绑定：应指向 ${owner}` });
+        }
       }
     }
   }

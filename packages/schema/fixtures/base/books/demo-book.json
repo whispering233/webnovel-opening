@@ -4,8 +4,10 @@
     "title": "示例书",
     "altTitles": [],
     "platformId": "qidian",
-    "platformBookId": "",
-    "platformCategory": ["玄幻"],
+    "platformBookId": "1050460263",
+    "platformCategory": [
+      "玄幻"
+    ],
     "platformTags": [],
     "status": "unknown",
     "genderChannel": "male",
@@ -13,13 +15,21 @@
     "publishStartYear": null,
     "synopsis": null,
     "importanceTier": "untiered",
-    "includedReason": ["测试样本"],
+    "includedReason": [
+      "测试样本"
+    ],
     "sourceKind": "manual",
     "createdAt": "2026-12-14",
     "updatedAt": "2026-12-14",
     "notes": null
   },
-  "authors": [{ "authorId": "demo-author", "role": "author", "order": 1 }],
+  "authors": [
+    {
+      "authorId": "demo-author",
+      "role": "author",
+      "order": 1
+    }
+  ],
   "novelSource": {
     "acquiredFrom": "fixture",
     "acquiredAt": "2026-12-14",
@@ -32,7 +42,11 @@
     "sampledCharCount": 2000,
     "droppedLineCount": 0,
     "splitRuleVersion": "fixture-v1",
-    "splitPolicy": { "dropLeadingLines": 0, "excludedLines": [], "manualBoundaries": [] },
+    "splitPolicy": {
+      "dropLeadingLines": 0,
+      "excludedLines": [],
+      "manualBoundaries": []
+    },
     "notes": null
   },
   "chapters": [

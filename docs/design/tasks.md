@@ -6,23 +6,11 @@
 
 ## 卡片清单
 
-### T01 rank_record 扩展与三条新校验
-
-- **目标**：榜单记录能表示「未入库的书」，且 `data:check` 能报出跨平台错绑、应绑未绑、作者重名
-- **改动范围**：`packages/schema/src/rank.ts`、`packages/schema/src/check.ts`、`packages/schema/src/library.ts`、`packages/schema/fixtures/**`；不改前端
-- **依赖**：无
-- **验收**：
-  1. `rankRecordSchema` 含 `platformBookId`（必填）与 `platformTitle`（可空），`bookId` 可空；`pnpm typecheck` 通过
-  2. 构造 5 个坏样本，`pnpm data:check` 分别报出：悬空 `bookId`、同 `(platformId, platformBookId)` 两条书、`rank_record` 绑到跨平台书、作者 `name` 重复、同平台作者 id 挂到两个 author
-  3. `pnpm data:check:test` 全绿，新用例覆盖上述 5 类
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/db/10-db-library.md`（`rank_record`）、`docs/design/10-pipeline.md` §8.5
-
 ### T02 无头浏览器抓取与榜单解析
 
 - **目标**：给定榜单 URL 能拿到渲染后 DOM；解析出记录；页面结构或期号对不上时明确失败，不产出半份数据
 - **改动范围**：`scripts/collect/browser.ts`、`scripts/collect/qidian-rank.ts`、`scripts/collect/fixtures/**`、`scripts/collect/self-test.ts`；不写盘
-- **依赖**：T01（记录结构）
+- **依赖**：无
 - **验收**：
   1. `pnpm data:collect:test` 全绿且**不联网**，至少覆盖：正常页解析、第 1 页无 page 后缀的 URL、`-pageN/` 的 URL、标题年月不符、`data-rid` 断号、第 1 页 0 条、非首页 0 条视为结束、浏览器路径全不存在时报错
   2. fixture 为裁剪后的结构子集（保留 `li[data-rid]`、`data-bid`、`h2`、`p.author` 锚点），单文件 < 10 KB
