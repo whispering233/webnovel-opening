@@ -7,6 +7,7 @@ import {
   motifsFileSchema,
   paradigmsFileSchema,
   platformsFileSchema,
+  rankFileSchema,
 } from '@webnovel/schema';
 
 const dictionary = <T extends Parameters<typeof defineCollection>[0]>(pattern: string, schema: T['schema']) =>
@@ -21,6 +22,10 @@ export const collections = {
   paradigms: dictionary('paradigms.json', paradigmsFileSchema),
   motifs: dictionary('motifs.json', motifsFileSchema),
   platforms: dictionary('platforms.json', platformsFileSchema),
+  ranks: defineCollection({
+    loader: glob({ pattern: '*.json', base: '../../data/library/ranks' }),
+    schema: rankFileSchema,
+  }),
   reviews: defineCollection({
     loader: glob({ pattern: '*.md', base: '../../data/library/review' }),
     schema: z.object({

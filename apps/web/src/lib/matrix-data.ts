@@ -1,16 +1,6 @@
 import type { BookFile, Dimension, Motif, Observation, Paradigm, Platform } from '@webnovel/schema';
-
-export const TIER_ORDER = ['head', 'waist', 'tail', 'untiered'] as const;
-
-export const LAYER_ORDER = ['position', 'form', 'plot', 'rhythm', 'paradigm'] as const;
-
-export const LAYER_LABELS: Record<string, string> = {
-  position: '位置',
-  form: '形态',
-  plot: '情节',
-  rhythm: '节奏',
-  paradigm: '范式',
-};
+import { LAYER_LABELS, LAYER_ORDER, TIER_ORDER } from './dimensions.ts';
+import { formatObservation, type Lookups } from './observation.ts';
 
 export type CellState = 'assessed' | 'absent' | 'na' | 'unknown';
 
@@ -68,54 +58,6 @@ const UNKNOWN_CELL: MatrixCell = {
   title: '未评估',
 };
 
-type Lookups = {
-  paradigms: Map<string, string>;
-  motifs: Map<string, string>;
-};
-
-type Formatted = {
-  primary: string;
-  secondary: string | null;
-  sortValue: number | null;
-  title: string;
-};
-
-const positionLabel = (chapter: number | null): string => (chapter === null ? '' : `第${chapter}章`);
-
-const formatObserved = (observation: Observation, dimension: Dimension, lookups: Lookups): Formatted => {
-  const value = observation.value;
-  switch (dimension.valueType) {
-    case 'position': {
-      const chapterLabel = positionLabel(observation.fromChapter);
-      const charStart = observation.fromChar;
-      const charLabel = charStart === null ? null : `第${charStart.toLocaleString('zh-CN')}字`;
-      return {
-        primary: chapterLabel,
-        secondary: charLabel,
-        sortValue: charStart,
-        title: `${chapterLabel || '章号缺失'} · 累计 ${charStart ?? '—'}–${observation.toChar ?? '—'} 字`,
-      };
-    }
-    case 'ref': {
-      const refId = typeof value === 'string' ? value : '';
-      const table = dimension.refTable === 'paradigm' ? lookups.paradigms : lookups.motifs;
-      const label = table.get(refId) ?? refId;
-      return { primary: label, secondary: null, sortValue: null, title: label };
-    }
-    case 'boolean':
-      return { primary: value === true ? '是' : '否', secondary: null, sortValue: value === true ? 1 : 0, title: dimension.label };
-    case 'number':
-    case 'ratio':
-    case 'scale': {
-      const numeric = typeof value === 'number' ? value : Number(value);
-      const finite = Number.isFinite(numeric);
-      return { primary: finite ? String(numeric) : String(value ?? ''), secondary: null, sortValue: finite ? numeric : null, title: dimension.label };
-    }
-    default:
-      return { primary: value === null ? '' : String(value), secondary: null, sortValue: null, title: dimension.label };
-  }
-};
-
 const buildCell = (observations: Observation[], dimension: Dimension, lookups: Lookups): MatrixCell => {
   if (observations.length === 0) return UNKNOWN_CELL;
 
@@ -128,7 +70,7 @@ const buildCell = (observations: Observation[], dimension: Dimension, lookups: L
       : { ...UNKNOWN_CELL, state: 'absent', primary: '无', title: first.note ?? '评估过但不存在' };
   }
 
-  const formatted = assessed.map((observation) => formatObserved(observation, dimension, lookups));
+  const formatted = assessed.map((observation) => formatObservation(observation, dimension, lookups));
   const head = formatted[0];
   if (!head) return UNKNOWN_CELL;
 

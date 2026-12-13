@@ -1,0 +1,369 @@
+---
+import { getCollection, getEntry } from 'astro:content';
+import type { BookFile } from '@webnovel/schema';
+import RankChart from '../../components/chart/RankChart.astro';
+import DataLayout from '../../layouts/DataLayout.astro';
+import { LAYER_LABELS, LAYER_ORDER, TIER_LABELS } from '../../lib/dimensions.ts';
+import { formatObservation, observationStateLabel, type Lookups } from '../../lib/observation.ts';
+import { matrixUrl } from '../../lib/urls';
+
+type Props = {
+  book: BookFile | null;
+};
+
+export async function getStaticPaths() {
+  const books = await getCollection('books');
+  if (books.length === 0) {
+    return [{ params: { id: 'placeholder' }, props: { book: null } }];
+  }
+  return books.map((entry) => ({ params: { id: entry.data.book.id }, props: { book: entry.data } }));
+}
+
+const { book } = Astro.props;
+
+const [dimensionEntry, paradigmEntry, motifEntry, rankFiles] = await Promise.all([
+  getEntry('dimensions', 'dimensions'),
+  getEntry('paradigms', 'paradigms'),
+  getEntry('motifs', 'motifs'),
+  getCollection('ranks'),
+]);
+
+const dimensionList = dimensionEntry?.data ?? [];
+const dimensionById = new Map(dimensionList.map((dimension) => [dimension.id, dimension]));
+const lookups: Lookups = {
+  paradigms: new Map((paradigmEntry?.data ?? []).map((item) => [item.id, item.label])),
+  motifs: new Map((motifEntry?.data ?? []).map((item) => [item.id, item.label])),
+};
+
+type EvidenceView = { text: string; locator: string; within: string };
+type ObservationView = {
+  id: string;
+  dimensionLabel: string;
+  dimensionNotes: string;
+  stateLabel: string;
+  value: string;
+  secondary: string | null;
+  quote: EvidenceView | null;
+};
+
+const chapterByIndex = new Map((book?.chapters ?? []).map((chapter) => [chapter.index, chapter]));
+const evidenceByObservation = new Map<string, EvidenceView>();
+
+if (book) {
+  const problems: string[] = [];
+  for (const evidence of book.evidences) {
+    const chapter = chapterByIndex.get(evidence.locatorChapter);
+    if (!chapter) {
+      problems.push(`证据 ${evidence.id} 指向不存在的第 ${evidence.locatorChapter} 章`);
+      continue;
+    }
+    if (evidence.locatorCharEnd <= evidence.locatorCharStart) {
+      problems.push(`证据 ${evidence.id} 的偏移区间 ${evidence.locatorCharStart}–${evidence.locatorCharEnd} 不合法`);
+    }
+    if (evidence.locatorCharEnd > chapter.charLength) {
+      problems.push(`证据 ${evidence.id} 的末偏移 ${evidence.locatorCharEnd} 超出第 ${chapter.index} 章长度 ${chapter.charLength}`);
+    }
+    if (chapter.sha256 !== evidence.chapterSha256) {
+      problems.push(`证据 ${evidence.id} 的章指纹与第 ${chapter.index} 章不一致`);
+    }
+    evidenceByObservation.set(evidence.observationId, {
+      text: evidence.quoteText,
+      locator: `第 ${evidence.locatorChapter} 章 · 字符 ${evidence.locatorCharStart}–${evidence.locatorCharEnd}`,
+      within: `共 ${chapter.charLength} 字`,
+    });
+  }
+  if (problems.length > 0) {
+    throw new Error(`《${book.book.title}》证据定位不合法：\n  - ${problems.join('\n  - ')}`);
+  }
+}
+
+const observations: ObservationView[] = (book?.observations ?? [])
+  .map((observation) => {
+    const dimension = dimensionById.get(observation.dimensionId);
+    const formatted = dimension
+      ? formatObservation(observation, dimension, lookups)
+      : { primary: String(observation.value ?? ''), secondary: null };
+    return {
+      id: observation.id,
+      dimensionLabel: dimension?.label ?? observation.dimensionId,
+      dimensionNotes: dimension?.notes ?? '',
+      stateLabel: observationStateLabel(observation.state),
+      value: observation.state === 'assessed' ? formatted.primary : observationStateLabel(observation.state),
+      secondary: observation.state === 'assessed' ? formatted.secondary : null,
+      quote: evidenceByObservation.get(observation.id) ?? null,
+      layer: dimension?.layer ?? 'position',
+    };
+  })
+  .sort((left, right) => LAYER_ORDER.indexOf(left.layer as (typeof LAYER_ORDER)[number]) - LAYER_ORDER.indexOf(right.layer as (typeof LAYER_ORDER)[number]));
+
+const groups = LAYER_ORDER.map((layer) => ({
+  layer,
+  label: LAYER_LABELS[layer] ?? layer,
+  items: observations.filter((observation) => observation.layer === layer),
+})).filter((group) => group.items.length > 0);
+
+const bookId = book?.book.id ?? '';
+const rankPoints = rankFiles
+  .flatMap((file) => file.data.records)
+  .filter((record) => record.bookId === bookId && record.rank !== null && record.periodKey !== null)
+  .sort((left, right) => (left.periodKey ?? '').localeCompare(right.periodKey ?? ''))
+  .map((record) => ({ label: record.periodKey ?? '', rank: record.rank as number }));
+
+const meta = book?.book;
+const metadataRows: Array<[string, string]> = meta
+  ? [
+      ['平台', meta.platformId],
+      ['连载状态', meta.status],
+      ['频道', meta.genderChannel],
+      ['分类', meta.platformCategory.length > 0 ? meta.platformCategory.join(' / ') : '—'],
+      ['全书字数', meta.wordCount === null ? '—' : String(meta.wordCount)],
+      ['重要性分层', TIER_LABELS[meta.importanceTier] ?? meta.importanceTier],
+      ['入选理由', meta.includedReason.length > 0 ? meta.includedReason.join('；') : '—'],
+    ]
+  : [];
+
+const source = book?.novelSource ?? null;
+const sourceRows: Array<[string, string]> = source
+  ? [
+      ['切章章数', String(source.chapterCount)],
+      ['全书字数', String(source.totalCharCount)],
+      ['采样章数', String(source.sampledChapterCount)],
+      ['采样字数', String(source.sampledCharCount)],
+      ['文本编码', source.encoding],
+      ['切章规则', source.splitRuleVersion],
+      ['文本指纹', source.rawSha256.slice(0, 12)],
+    ]
+  : [];
+---
+
+<DataLayout title={meta ? meta.title : '版式占位'}>
+  <p class="crumb"><a href={matrixUrl()}>矩阵</a> / 单书详情</p>
+  <h1 class="book-title">{meta ? meta.title : '版式占位'}</h1>
+  {meta ? null : <p class="placeholder-note">这是版式占位页：书目入库后，本页地址改为 /books/&lt;id&gt;/。</p>}
+
+  <section class="block">
+    <h2 class="block-title">1 元数据</h2>
+    <table class="detail-table">
+      <caption>书目元数据</caption>
+      <tbody>
+        {metadataRows.map(([label, value]) => (
+          <tr><th scope="row">{label}</th><td>{value}</td></tr>
+        ))}
+      </tbody>
+    </table>
+    {meta ? null : <p class="empty-state">暂无书目元数据。</p>}
+  </section>
+
+  <section class="block">
+    <h2 class="block-title">2 观测</h2>
+    {groups.length === 0 ? (
+      <p class="empty-state">该书暂无观测记录。</p>
+    ) : (
+      groups.map((group) => (
+        <div class="layer-group">
+          <h3 class="layer-title">{group.label}</h3>
+          <ul class="obs-list">
+            {group.items.map((item) => (
+              <li class="obs">
+                <div class="obs-head">
+                  <span class="obs-dim">{item.dimensionLabel}</span>
+                  <span class="obs-state">{item.stateLabel}</span>
+                  <span class="obs-value">
+                    {item.value}
+                    {item.secondary ? <span class="obs-sub"> {item.secondary}</span> : null}
+                  </span>
+                </div>
+                {item.dimensionNotes ? <p class="obs-notes">{item.dimensionNotes}</p> : null}
+                {item.quote ? (
+                  <details class="obs-quote">
+                    <summary>引文 · {item.quote.locator}<span class="obs-within">（{item.quote.within}）</span></summary>
+                    <blockquote>{item.quote.text}</blockquote>
+                  </details>
+                ) : (
+                  <p class="obs-no-quote">未挂证据</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))
+    )}
+  </section>
+
+  <section class="block">
+    <h2 class="block-title">3 名次曲线</h2>
+    {rankPoints.length === 0 ? (
+      <p class="empty-state">无榜单数据。</p>
+    ) : (
+      <RankChart points={rankPoints} />
+    )}
+  </section>
+
+  <section class="block">
+    <h2 class="block-title">4 出处与可复现性</h2>
+    <table class="detail-table">
+      <caption>文本源信息</caption>
+      <tbody>
+        {sourceRows.map(([label, value]) => (
+          <tr><th scope="row">{label}</th><td>{value}</td></tr>
+        ))}
+      </tbody>
+    </table>
+    {source ? null : <p class="empty-state">尚无切章结果。</p>}
+  </section>
+</DataLayout>
+
+<style>
+  .crumb {
+    margin: 0;
+    font-size: var(--text-label);
+    letter-spacing: var(--text-label--letter-spacing);
+    color: var(--color-muted);
+  }
+
+  .book-title {
+    margin-block: var(--layout-element-gap) 24px;
+    font-size: var(--text-heading);
+    line-height: var(--text-heading--line-height);
+  }
+
+  .placeholder-note {
+    margin-block: 0 var(--layout-block-gap);
+    padding: 8px 12px;
+    border: 1px solid var(--color-rule);
+    font-size: var(--text-small);
+    color: var(--color-muted);
+  }
+
+  .block {
+    padding-block-end: var(--layout-block-gap);
+  }
+
+  .block-title {
+    margin: 0 0 var(--layout-element-gap);
+    padding-block-end: 4px;
+    border-bottom: 2px solid var(--color-ink);
+    font-size: var(--text-subheading);
+  }
+
+  .detail-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-small);
+  }
+
+  .detail-table caption {
+    padding-block-end: 4px;
+    text-align: start;
+    font-size: var(--text-label);
+    color: var(--color-muted);
+  }
+
+  .detail-table th,
+  .detail-table td {
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--color-rule);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .detail-table th {
+    width: 140px;
+    font-weight: 700;
+  }
+
+  .layer-group {
+    margin-block-end: 24px;
+  }
+
+  .layer-title {
+    margin: 0 0 var(--layout-element-gap);
+    font-size: var(--text-body);
+    color: var(--color-muted);
+    letter-spacing: var(--text-label--letter-spacing);
+  }
+
+  .obs-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .obs {
+    padding: 8px 12px;
+    border-inline-start: 1px solid var(--color-rule);
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  .obs-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 12px;
+  }
+
+  .obs-dim {
+    min-width: 160px;
+    font-weight: 700;
+    font-size: var(--text-small);
+  }
+
+  .obs-state {
+    padding: 0 4px;
+    border: 1px solid var(--color-rule);
+    font-size: var(--text-label);
+    color: var(--color-muted);
+  }
+
+  .obs-value {
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-small);
+  }
+
+  .obs-sub {
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .obs-notes {
+    margin: 4px 0 0;
+    font-size: var(--text-label);
+    color: var(--color-muted);
+  }
+
+  .obs-quote {
+    margin-block-start: 4px;
+  }
+
+  .obs-quote > summary {
+    cursor: pointer;
+    font-size: var(--text-label);
+    color: var(--color-hyperref-blue);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .obs-within {
+    color: var(--color-muted);
+  }
+
+  .obs-quote > blockquote {
+    margin: 8px 0 0;
+    padding: 8px 12px;
+    border-inline-start: 2px solid var(--color-ink);
+    background-color: var(--color-theorem-ground);
+    font-size: var(--text-small);
+  }
+
+  .obs-no-quote {
+    margin: 4px 0 0;
+    font-size: var(--text-label);
+    color: var(--color-muted);
+  }
+
+  .empty-state {
+    margin: 0;
+    padding-block: var(--layout-element-gap);
+    font-size: var(--text-small);
+    color: var(--color-muted);
+  }
+</style>

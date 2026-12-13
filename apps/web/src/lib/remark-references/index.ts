@@ -35,11 +35,11 @@ const resolveReference = (kind: string, id: string, context: TransformContext): 
 
   if (kind === 'book') {
     const book = context.sources.books.get(id) ?? fail(`引用 {{book:${id}}} 指向不存在的书目`);
-    return `<a class="ref-book" href="/book/${book.id}/">《${escapeHtml(book.title)}》</a><span class="ref-book-meta">${escapeHtml(book.platformLabel)} · ${escapeHtml(book.tier)}</span>`;
+    return `<a class="ref-book" href="/books/${book.id}/">《${escapeHtml(book.title)}》</a><span class="ref-book-meta">${escapeHtml(book.platformLabel)} · ${escapeHtml(book.tier)}</span>`;
   }
 
   const observation = context.sources.observations.get(id) ?? fail(`引用 {{obs:${id}}} 指向不存在的观测`);
-  const link = `<a class="ref-obs" href="/book/${observation.bookId}/#obs-${id}">${escapeHtml(observation.display)}</a>`;
+  const link = `<a class="ref-obs" href="/books/${observation.bookId}/#obs-${id}">${escapeHtml(observation.display)}</a>`;
   return observation.evidence ? `${link}${buildQuote(observation.evidence.quote, observation.evidence.locator)}` : link;
 };
 

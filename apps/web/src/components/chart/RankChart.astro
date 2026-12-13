@@ -1,0 +1,108 @@
+---
+type Point = {
+  label: string;
+  rank: number;
+};
+
+type Props = {
+  points: Point[];
+};
+
+const { points } = Astro.props;
+
+const WIDTH = 640;
+const HEIGHT = 200;
+const PAD_LEFT = 44;
+const PAD_RIGHT = 16;
+const PAD_TOP = 16;
+const PAD_BOTTOM = 32;
+
+const innerWidth = WIDTH - PAD_LEFT - PAD_RIGHT;
+const innerHeight = HEIGHT - PAD_TOP - PAD_BOTTOM;
+
+const ranks = points.map((point) => point.rank);
+const topRank = Math.min(...ranks);
+const bottomRank = Math.max(...ranks);
+const rankSpan = Math.max(1, bottomRank - topRank);
+
+const xAt = (index: number): number =>
+  points.length === 1 ? PAD_LEFT + innerWidth / 2 : PAD_LEFT + (index / (points.length - 1)) * innerWidth;
+
+const yAt = (rank: number): number => PAD_TOP + ((rank - topRank) / rankSpan) * innerHeight;
+
+const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${xAt(index).toFixed(1)},${yAt(point.rank).toFixed(1)}`).join(' ');
+
+const firstLabel = points[0]?.label ?? '';
+const lastLabel = points[points.length - 1]?.label ?? '';
+const description = `名次曲线：${points.length} 个榜单周期，名次从第 ${topRank} 名到第 ${bottomRank} 名`;
+---
+
+<figure class="rank-chart">
+  <figcaption class="rank-chart-caption">
+    名次曲线（{points.length} 个周期，纵轴为名次，越靠上名次越好）
+  </figcaption>
+
+  <svg class="rank-chart-svg" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={description}>
+    <line class="chart-axis" x1={PAD_LEFT} y1={PAD_TOP} x2={PAD_LEFT} y2={PAD_TOP + innerHeight} />
+    <line class="chart-axis" x1={PAD_LEFT} y1={PAD_TOP + innerHeight} x2={PAD_LEFT + innerWidth} y2={PAD_TOP + innerHeight} />
+
+    <text class="chart-tick" x={PAD_LEFT - 8} y={PAD_TOP + 4} text-anchor="end">{topRank}</text>
+    <text class="chart-tick" x={PAD_LEFT - 8} y={PAD_TOP + innerHeight + 4} text-anchor="end">{bottomRank}</text>
+
+    <path class="chart-line" d={path} />
+
+    {points.map((point, index) => (
+      <circle class="chart-dot" cx={xAt(index)} cy={yAt(point.rank)} r="3">
+        <title>{`${point.label} · 第 ${point.rank} 名`}</title>
+      </circle>
+    ))}
+
+    <text class="chart-tick" x={PAD_LEFT} y={HEIGHT - 8} text-anchor="start">{firstLabel}</text>
+    <text class="chart-tick" x={PAD_LEFT + innerWidth} y={HEIGHT - 8} text-anchor="end">{lastLabel}</text>
+  </svg>
+</figure>
+
+<style>
+  .rank-chart {
+    margin: 0;
+    padding-block: var(--layout-element-gap);
+  }
+
+  .rank-chart-caption {
+    margin-block-end: var(--layout-element-gap);
+    font-size: var(--text-label);
+    letter-spacing: var(--text-label--letter-spacing);
+    color: var(--color-muted);
+  }
+
+  .rank-chart-svg {
+    display: block;
+    width: 100%;
+    max-width: 640px;
+    height: auto;
+  }
+
+  .chart-axis {
+    stroke: var(--color-rule);
+    stroke-width: 1;
+  }
+
+  .chart-line {
+    fill: none;
+    stroke: var(--color-scale-1);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .chart-dot {
+    fill: var(--color-scale-1);
+  }
+
+  .chart-tick {
+    fill: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+</style>

@@ -1,18 +1,12 @@
 ---
 import type { MatrixData } from '../../lib/matrix-data';
+import { TIER_LABELS } from '../../lib/dimensions.ts';
 
 type Props = {
   data: MatrixData;
 };
 
 const { data } = Astro.props;
-
-const TIER_LABELS: Record<string, string> = {
-  head: '头部',
-  waist: '腰部',
-  tail: '尾部',
-  untiered: '未分层',
-};
 ---
 
 <div class="matrix-filters" data-matrix-controls>

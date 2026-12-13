@@ -7,4 +7,4 @@ const withBase = (path: string): string => {
 export const homeUrl = (): string => withBase('/');
 export const matrixUrl = (): string => withBase('/matrix/');
 export const reviewUrl = (): string => withBase('/review/');
-export const bookUrl = (bookId: string): string => withBase(`/book/${bookId}/`);
+export const bookUrl = (bookId: string): string => withBase(`/books/${bookId}/`);
