@@ -23,6 +23,7 @@ apps/
 packages/
 ├── schema/   Zod schema + TS 类型 + data:check 校验
 └── ui/       无状态展示组件 + tokens.css
+scripts/      命令行入口（切章、校验、采集、泄露自查）
 ```
 
 ## 依赖链
