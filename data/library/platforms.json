@@ -4,17 +4,178 @@
       "id": "qidian",
       "name": "起点中文网",
       "chargeModel": "paid",
-      "metricKeys": [],
-      "syncedAt": null,
+      "metricKeys": [
+        "monthly_votes",
+        "collections",
+        "recommendation_votes",
+        "fans"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
       "notes": "榜单历史可按 yearYYYY-monthMM 寻址；元数据待 DaoSearch 密钥可用后补齐。"
     },
     {
       "id": "fanqie",
       "name": "番茄小说",
       "chargeModel": "free",
-      "metricKeys": [],
-      "syncedAt": null,
+      "metricKeys": [
+        "reads",
+        "reads_all_time",
+        "shelves",
+        "score",
+        "listens"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
       "notes": "作为算法压力更强的对照样本。"
+    },
+    {
+      "id": "jjwxc",
+      "name": "晋江文学城",
+      "chargeModel": "unknown",
+      "metricKeys": [
+        "favorites",
+        "clicks_per_chapter",
+        "score",
+        "nutrient_gifts",
+        "comments"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
+      "notes": null
+    },
+    {
+      "id": "faloo",
+      "name": "飞卢小说网",
+      "chargeModel": "unknown",
+      "metricKeys": [
+        "reads",
+        "monthly_reads",
+        "score",
+        "flowers",
+        "monthly_flowers",
+        "monthly_tickets",
+        "reward",
+        "weekly_reads",
+        "weekly_flowers",
+        "weekly_reward",
+        "monthly_reward"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
+      "notes": null
+    },
+    {
+      "id": "qimao",
+      "name": "七猫免费小说",
+      "chargeModel": "unknown",
+      "metricKeys": [
+        "popularity",
+        "readers",
+        "score",
+        "must_read_votes",
+        "ratings",
+        "heat",
+        "must_read_index",
+        "craft_score",
+        "influence",
+        "new_readers",
+        "rated_good_percent",
+        "searches",
+        "gift_value",
+        "votes",
+        "fans"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
+      "notes": null
+    },
+    {
+      "id": "zongheng",
+      "name": "纵横中文网",
+      "chargeModel": "unknown",
+      "metricKeys": [
+        "monthly_tickets",
+        "clicks",
+        "favorites",
+        "recommendations",
+        "fans"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
+      "notes": null
+    },
+    {
+      "id": "seventeenk",
+      "name": "17K小说网",
+      "chargeModel": "unknown",
+      "metricKeys": [
+        "clicks",
+        "favorites",
+        "recommendations",
+        "comments",
+        "fans",
+        "sales",
+        "tips",
+        "new_comments",
+        "words_added"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
+      "notes": null
+    },
+    {
+      "id": "sfacg",
+      "name": "SF轻小说",
+      "chargeModel": "unknown",
+      "metricKeys": [
+        "monthly_tickets",
+        "clicks",
+        "favorites",
+        "score",
+        "likes"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
+      "notes": null
+    },
+    {
+      "id": "ciweimao",
+      "name": "刺猬猫",
+      "chargeModel": "unknown",
+      "metricKeys": [
+        "monthly_tickets",
+        "clicks",
+        "favorites",
+        "recommendations",
+        "fans",
+        "reviews",
+        "blades"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
+      "notes": null
+    },
+    {
+      "id": "changpei",
+      "name": "长佩文学",
+      "chargeModel": "unknown",
+      "metricKeys": [
+        "popularity",
+        "starfish",
+        "readers",
+        "comments"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
+      "notes": null
+    },
+    {
+      "id": "shuqi",
+      "name": "书旗小说",
+      "chargeModel": "unknown",
+      "metricKeys": [
+        "heat",
+        "clicks",
+        "readers",
+        "score",
+        "month_tickets",
+        "rewards",
+        "recommend_tickets",
+        "gold_votes"
+      ],
+      "syncedAt": "2026-12-14T22:23:33.931Z",
+      "notes": null
     }
   ],
   "boards": [

@@ -4,23 +4,11 @@
 
 ## 卡片清单
 
-### T03 DaoSearch 来源同步、元数据补齐与标题/作者归属
-
-- **目标**：提供 `pnpm data:sources` 与 `pnpm data:enrich`，同步 DaoSearch `/sources` 到 `platforms.json`，按 `/books/{source}/{id}`（含批量）补齐书目的元数据、`book_metric` 与归因链接，并落实书名冲突优先级与作者平台 ID 归属规则；起点官方页作交叉校验/兜底；不接入 `rank-history`/`history`/`details`/评论/书单。
-- **改动范围**：`scripts/collect/**`、根 `package.json`（新增 scripts）、`data/library/platforms.json`；不改 schema、下载、切章、后台与静态站。
-- **依赖**：无
-- **验收**：
-  1. `pnpm data:collect:test` 全绿，离线覆盖：`/sources` 缓存与 `platforms.json` 映射（metricKeys/syncedAt/24h）、`/books` 映射（`ongoing→serializing`、`completed→completed`、period `month/week/current/all_time/null→point_in_time`）、归因链接非空、`latest_chapter` 不作进度、标题不静默覆盖与 `altTitles`、作者四步匹配（`platformAuthorIds` 命中 → 同名回填 → `{platformId}-a{platformAuthorId}` 新建 → 无 ID 人工补录）、番茄只用 `page.authorId`。
-  2. 使用本机 `.env.local` 的 `DAO_SEARCH_API_KEY` 运行 `pnpm data:sources`：`data/library/platforms.json` 写入 11 个平台、非空 `metricKeys` 与 `syncedAt`，且 `pnpm data:check --ci` 通过；密钥不出现在任何仓库文件与输出日志。
-  3. 用至少一个临时书目/现有 slug 执行 `pnpm data:enrich --book <slug>`，验证生成/补全书目与 `book_metric`、`sourceUrl`、作者归属，已有 `book.title` 不被覆盖；完成后清理临时书目或保留经评审的事实源 diff。
-- **回滚**：`git revert <sha>`；无 schema 迁移，榜单/平台事实源按 git 回退。
-- **参考**：`docs/research/10-data-sources.md`（DaoSearch、作者/书名来源）、`docs/design/10-pipeline.md`（§8、§9）、`docs/design/config.md`（环境变量）。
-
 ### T04 免费章节获取器与本地状态文件
 
 - **目标**：提供 `pnpm data:download`：起点官方免费卷内从第 1 章起逐章连续的无锁免费正文章、qishuxia 适配、人工 `--from` 兜底；公告/感言等非正文排除且不占名额；遇付费/断档/卷尾即停；VIP/锁定章节永不请求/解析/落盘；写入 `data/raw-novel/{slug}.meta.json` 并支持原子重抓/失败保留旧 raw。
 - **改动范围**：`scripts/download/**`、`scripts/acquisition-meta.ts`、根 `package.json`（新增 scripts）；不改 schema、split、后台与静态站。
-- **依赖**：T03（根 `package.json` 改动串行；复用采集浏览器与限速模块）
+- **依赖**：无
 - **验收**：
   1. `pnpm data:download:test` 全绿（离线 fixture）：起点免费卷与逐章锁判定（VIP 卷内未锁不可越过免费卷；免费卷公告/感言排除不计 30 章）、断档/卷尾即停、锁定章节零请求、qishuxia GBK 解码/广告清洗/搜索 30 秒间隔、人工导入、meta 的 `qualified/unqualified` 与 `attempts` 六字段、原子替换失败不覆盖上一版 raw、重抓幂等。
   2. 用本地构造的连续章节 txt 运行 `pnpm data:download --book demo --from <file>`，写出 raw + meta（待切章 `unqualified` 且原因正确）；再传失败路径不覆盖已有 raw/meta。
@@ -56,7 +44,7 @@
 
 - **目标**：提供 `pnpm data:annotate:import` 与校验模块：外部 agent CLI 生成的草稿经 schema、维度、引文长度/单本配额、章节 sha256、文件偏移与累计坐标公式校验后只写入 `.data/annotation-drafts/`（不入库、不写事实源）；项目不内置 LLM。
 - **改动范围**：`scripts/annotate/**`、根 `package.json`（新增 scripts）；不改 schema、`scripts/split`、后台与静态站。
-- **依赖**：T05（依赖链含 T03–T04，根 `package.json` 改动串行）
+- **依赖**：T05（依赖链含 T04，根 `package.json` 改动串行）
 - **验收**：
   1. `pnpm data:annotate:test` 全绿：合法草稿接受并保存 pending 草稿（含 `producer`/`draftId`）；未知维度、非法 state/value、引文 >100 字、单本累计 >3000 字或 >正文 3%、文件偏移越界、累计坐标与公式不符、`chapterSha256` 不匹配均被拒绝并指出位置。
   2. 运行 `pnpm data:annotate:import --book <id> --file <draft.json>`：成功只写 `.data/annotation-drafts/`，不修改 `data/library/books/{id}.json`；校验失败返回非零且不写草稿；本机缺章节样本时返回可执行提示。
@@ -68,7 +56,7 @@
 
 - **目标**：搭建绑定 `127.0.0.1` 的后台 Hono 服务（原子写入、校验、错误码），实现管道 API：书目读写与校验、本机章节读取、获取状态与重抓/上传、切章报告/触发/排除、标注草稿列表/导入、数据体检；不内置 LLM。
 - **改动范围**：`apps/admin/package.json`、`apps/admin/tsconfig.json`、`apps/admin/src/server/**`；不改 schema、`apps/web`、`scripts/`。
-- **依赖**：T04、T05、T07（依赖链已含 T03）
+- **依赖**：T04、T05、T07
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck` 与服务端集成测试（`pnpm --filter ./apps/admin test`）全绿：`GET /books`、`GET/PUT /books/{id}`（schema、六位置字段、引文、偏移/累计坐标、mtime 冲突）、`GET /novels/{id}/acquisition`、`POST /novels/{id}/download|raw|split`、`GET .../split/report`、`PUT .../split/exclusions`、`GET/POST .../annotation-drafts`、`GET /check`；错误码 1003/1004/1006/1007/1008 按文档返回。
   2. 测试使用临时目录/副本，不改动真实 `data/library`；服务仅监听 `127.0.0.1`，写入均为临时文件 + rename，未确认草稿不进入事实源。
@@ -102,9 +90,9 @@
 
 ### T11 CI 自测接入与管线联调
 
-- **目标**：把 T03–T10 新增的测试接入 `.github/workflows/ci.yml` 的 `check` job，并同步 `docs/design/build.md` / `test.md` 的命令口径，跑通全管线（不触发真实网络采集/浏览器）。
+- **目标**：把 T04–T10 新增的测试接入 `.github/workflows/ci.yml` 的 `check` job，并同步 `docs/design/build.md` / `test.md` 的命令口径，跑通全管线（不触发真实网络采集/浏览器）。
 - **改动范围**：`.github/workflows/ci.yml`、`docs/design/build.md`（本地命令/CI 表）、`docs/design/test.md`（自测命令）；不改业务代码与根 `package.json` scripts。
-- **依赖**：T03、T04、T05、T06、T07、T08、T09、T10
+- **依赖**：T04、T05、T06、T07、T08、T09、T10
 - **验收**：
   1. CI `check` job 包含所有已实现的离线自测（现有 `data:check:test`、`data:split:test`、`data:collect:test`、`gate:test` 与新增 `data:download:test`、`data:annotate:test`、`web test`、`admin test` 等实际存在的脚本），不引用不存在或已延后的命令。
   2. 本地等价全量命令全绿：`pnpm typecheck && pnpm lint && pnpm data:check --ci` 加上述全部自测与 `gate:test`；不访问网络、不启动真实浏览器。

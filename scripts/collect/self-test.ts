@@ -4,8 +4,28 @@ import { resolveBrowser, fetchDom, type SpawnFn } from './browser.ts';
 import { buildRankUrl, expandPeriods, PageStructureError, parseRankPage } from './qidian-rank.ts';
 import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
 import { collectBoard, type CollectDeps } from './collect.ts';
-import type { RankRecord } from '../../packages/schema/src/index.ts';
+import {
+  bookFileSchema,
+  platformsFileSchema,
+  type Author,
+  type BookFile,
+  type RankRecord,
+} from '../../packages/schema/src/index.ts';
 import { createBookFromRank, type BookDraftDeps } from './book-draft.ts';
+import {
+  createDaoSearchClient,
+  mapDaoSearchPeriod,
+  mapDaoSearchStatus,
+  parseDotEnv,
+  resolveDaoSearchConfig,
+  type DaoSearchBookData,
+  type DaoSearchSourceData,
+  type HttpGet,
+} from './daosearch.ts';
+import { mergePlatformsFromSources, runSourcesSync, type SourcesSyncDeps } from './sources-sync.ts';
+import { parseOfficialBookMeta } from './official-page.ts';
+import { enrichBook, runEnrich } from './book-enrich.ts';
+import { matchAuthor } from './author-match.ts';
 
 const here = dirname(new URL(import.meta.url).pathname).replace(/^\/(?:[A-Za-z]:)/, (match) => match.slice(1));
 const fixturePath = join(here, 'fixtures', 'qidian-rank-page.html');
@@ -462,6 +482,298 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     const result = createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps);
     check('选源：api 优先于 crawl', result.authorId === 'qidian-a222', result.authorId);
   }
+}
+
+
+// 14) DaoSearch：环境解析、客户端与映射
+{
+  const parsedEnv = parseDotEnv(`# comment\nDAO_SEARCH_API_KEY="abc"\nexport DAO_SEARCH_USER_AGENT='my-tool/1.0'\nBAD LINE\nEMPTY=\n`);
+  check('env：解析注释/引号/export', parsedEnv.DAO_SEARCH_API_KEY === 'abc' && parsedEnv.DAO_SEARCH_USER_AGENT === 'my-tool/1.0' && parsedEnv.EMPTY === '', JSON.stringify(parsedEnv));
+  const config = resolveDaoSearchConfig({ env: {}, fileEnv: { DAO_SEARCH_API_KEY: 'k' } });
+  check(
+    'env：默认 Base 与 UA',
+    config.baseUrl === 'https://daosearch.io/api/v1' && config.userAgent === 'webnovel-opening-research/0.1' && config.apiKey === 'k',
+    JSON.stringify({ ...config, apiKey: '***' }),
+  );
+  const missingKey = throwsWith(() => resolveDaoSearchConfig({ env: {}, fileEnv: {} }), /DAO_SEARCH_API_KEY/);
+  check('env：缺密钥报错', missingKey === 'ok', missingKey);
+
+  const statusMap = [mapDaoSearchStatus('ongoing'), mapDaoSearchStatus('completed'), mapDaoSearchStatus('paused'), mapDaoSearchStatus(null)];
+  check('status 映射', statusMap.join(',') === 'serializing,completed,unknown,', statusMap.join(','));
+  const periods = [
+    mapDaoSearchPeriod('month'),
+    mapDaoSearchPeriod('week'),
+    mapDaoSearchPeriod('current'),
+    mapDaoSearchPeriod('all_time'),
+    mapDaoSearchPeriod(null),
+  ];
+  check('period 映射', periods.join(',') === 'month,week,current,all_time,point_in_time', periods.join(','));
+  const badPeriod = throwsWith(() => mapDaoSearchPeriod('day'), /未知 DaoSearch period/);
+  check('period 未知值报错', badPeriod === 'ok', badPeriod);
+
+  let capturedUrl = '';
+  let capturedHeaders: Record<string, string> = {};
+  const fakeHttp: HttpGet = async (url, headers) => {
+    capturedUrl = url;
+    capturedHeaders = headers;
+    return {
+      status: 200,
+      headers: { get: () => null },
+      text: async () => JSON.stringify({ data: [{ id: 'qidian:1', status: 'found', book: { source: 'qidian', source_book_id: '1', url: 'u', refreshed_at: '2026-12-14T00:00:00Z' } }] }),
+    };
+  };
+  const client = createDaoSearchClient({ baseUrl: 'https://daosearch.test/api/v1', apiKey: 'secret-token', userAgent: 'tool/1.0' }, { httpGet: fakeHttp });
+  const batch = await client.getBooksBatch([{ source: 'qidian', id: '1' }]);
+  check('client：批量 URL 与鉴权头', capturedUrl === 'https://daosearch.test/api/v1/books?ids=qidian:1' && capturedHeaders.Authorization === 'Bearer secret-token' && capturedHeaders['User-Agent'] === 'tool/1.0', `${capturedUrl} / ${JSON.stringify(capturedHeaders)}`);
+  check('client：批量解析 found', batch.get('qidian:1')?.source_book_id === '1', String(batch.size));
+}
+
+// 15) /sources 合并与 24h 缓存
+{
+  const existing = platformsFileSchema.parse({
+    platforms: [
+      { id: 'qidian', name: '起点中文网', chargeModel: 'paid', metricKeys: [], syncedAt: null, notes: '保留备注' },
+      { id: 'fanqie', name: '番茄小说', chargeModel: 'free', metricKeys: [], syncedAt: null, notes: null },
+    ],
+    boards: [
+      {
+        id: 'qidian-monthly-ticket',
+        platformId: 'qidian',
+        name: '月票榜',
+        boardKind: 'monthly_ticket',
+        genderChannel: 'male',
+        periodType: 'month',
+        categoryScope: 'all',
+        sourceUrlTemplate: 'https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/',
+        notes: null,
+      },
+    ],
+  });
+  const sources: DaoSearchSourceData[] = [
+    { source: 'qidian', name_zh: '起点中文网', metrics: [{ key: 'monthly_votes', period: 'month' }, { key: 'monthly_votes', period: 'month' }, { key: 'fans', period: 'all_time' }] },
+    { source: 'fanqie', name_zh: '番茄小说', metrics: [{ key: 'reads', period: 'current' }, { key: 'score', period: null }] },
+    { source: 'jjwxc', label: 'JJWXC', name_zh: '晋江文学城', metrics: [{ key: 'favorites', period: 'all_time' }] },
+  ];
+  const merged = mergePlatformsFromSources({ existing, sources, syncedAt: '2026-12-15T00:00:00Z' });
+  const qidian = merged.platforms.find((p) => p.id === 'qidian');
+  const jjwxc = merged.platforms.find((p) => p.id === 'jjwxc');
+  check('sources：metricKeys 去重并保留原字段', qidian?.metricKeys.join(',') === 'monthly_votes,fans' && qidian?.notes === '保留备注' && qidian?.syncedAt === '2026-12-15T00:00:00Z', JSON.stringify(qidian));
+  check('sources：新增平台默认 chargeModel unknown', jjwxc?.chargeModel === 'unknown' && jjwxc?.metricKeys[0] === 'favorites', JSON.stringify(jjwxc));
+  check('sources：boards 保留', merged.boards.length === 1 && merged.boards[0]?.id === 'qidian-monthly-ticket', String(merged.boards.length));
+
+  const cachePath = 'C:/mem/.data/daosearch/sources.json';
+  const libRoot = 'C:/mem/library';
+  const makeSourcesWorld = () => {
+    const files = new Map<string, string>([[join(libRoot, 'platforms.json'), JSON.stringify(existing)]]);
+    let calls = 0;
+    let lastHeaders: Record<string, string> = {};
+    const deps: SourcesSyncDeps = {
+      libraryRoot: libRoot,
+      cachePath,
+      config: { baseUrl: 'https://daosearch.test/api/v1', apiKey: 'k', userAgent: 'tool/1.0' },
+      readFile: (path) => files.get(path) ?? null,
+      writeFile: (path, content) => { files.set(path, content); },
+      httpGet: async (_url, headers) => {
+        calls += 1;
+        lastHeaders = headers;
+        return {
+          status: 200,
+          headers: { get: (name) => (name.toLowerCase() === 'etag' ? '"etag-1"' : null) },
+          text: async () => JSON.stringify({ data: sources }),
+        };
+      },
+      now: () => '2026-12-15T00:00:00Z',
+      log: () => {},
+    };
+    return { deps, files, calls: () => calls, lastHeaders: () => lastHeaders };
+  };
+  const world = makeSourcesWorld();
+  const first = await runSourcesSync(world.deps);
+  check('sources 同步：首次拉取并写 platforms 与缓存', first.written && !first.fromCache && world.calls() === 1 && world.files.has(cachePath) && world.files.get(join(libRoot, 'platforms.json'))?.includes('jjwxc') === true, JSON.stringify(first));
+  const second = await runSourcesSync({
+    ...world.deps,
+    now: () => '2026-12-15T01:00:00Z',
+  });
+  check('sources 同步：24h 内命中缓存不再请求', second.fromCache && world.calls() === 1 && !second.written, JSON.stringify(second));
+  let staleHeaders: Record<string, string> = {};
+  const stale = await runSourcesSync({
+    ...world.deps,
+    now: () => '2026-12-16T02:00:00Z',
+    httpGet: async (_url, headers) => {
+      staleHeaders = headers;
+      return { status: 304, headers: { get: () => null }, text: async () => '' };
+    },
+  });
+  check('sources 同步：过期带 If-None-Match，304 沿用缓存', staleHeaders['If-None-Match'] === '"etag-1"' && stale.platformCount === 3, JSON.stringify(staleHeaders));
+}
+
+// 16) 官方页解析：起点作者 ID / 番茄 page.authorId
+{
+  const qidianHtml = `<!doctype html><html><head>
+<meta property="og:novel:book_name" content="神宠供应商">
+<meta property="og:novel:author" content="轻泉流响">
+<meta property="og:novel:author_link" content="https://my.qidian.com/author/400116550/">
+<meta property="og:novel:status" content="连载">
+<meta property="og:novel:category" content="原生幻想">
+<meta property="og:description" content="官方简介">
+<meta property="og:url" content="https://www.qidian.com/book/1050460263/">
+<script type="application/ld+json">{"@type":"Book","datePublished":"2026-08-31T10:07:50+08:00"}</script>
+</head><body><p class="count"><em>110.18万</em><cite>字</cite></p></body></html>`;
+  const qidianMeta = parseOfficialBookMeta('qidian', qidianHtml);
+  check(
+    '起点官方页解析',
+    qidianMeta.title === '神宠供应商' && qidianMeta.authorName === '轻泉流响' && qidianMeta.authorPlatformId === '400116550' && qidianMeta.status === 'serializing' && qidianMeta.wordCount === 1101800 && qidianMeta.publishStartYear === 2026,
+    JSON.stringify(qidianMeta),
+  );
+  const fanqieHtml = `<html><body><script>(function(){ window.__INITIAL_STATE__={"page":{"author":"杀虫队队员","authorId":"66292947550","bookName":"十日终焉"},"originalAuthors":"[{\\"AuthorId\\":6914903776998462727,\\"AuthorName\\":\\"杀虫队队员\\"}]"};})();</script></body></html>`;
+  const fanqieMeta = parseOfficialBookMeta('fanqie', fanqieHtml);
+  check(
+    '番茄官方页只用 page.authorId',
+    fanqieMeta.title === '十日终焉' && fanqieMeta.authorName === '杀虫队队员' && fanqieMeta.authorPlatformId === '66292947550',
+    JSON.stringify(fanqieMeta),
+  );
+}
+
+// 17) 作者归属四步与冲突
+{
+  const baseAuthor = (over: Partial<Author>): Author => ({ id: 'a1', name: '轻泉流响', aliases: [], platformAuthorIds: {}, notes: null, ...over });
+  const byId = matchAuthor({ authors: [baseAuthor({ platformAuthorIds: { qidian: '400116550' } })], platformId: 'qidian', platformAuthorId: '400116550', name: '轻泉流响' });
+  check('作者：platformAuthorIds 命中', !byId.created && !byId.changed && byId.author.id === 'a1', JSON.stringify(byId));
+  const byName = matchAuthor({ authors: [baseAuthor({ id: 'light-spring' })], platformId: 'qidian', platformAuthorId: '400116550', name: '轻泉流响' });
+  check('作者：同名回填平台 ID', !byName.created && byName.changed && byName.author.platformAuthorIds.qidian === '400116550', JSON.stringify(byName));
+  const createdAuthors: Author[] = [];
+  const created = matchAuthor({ authors: createdAuthors, platformId: 'qidian', platformAuthorId: '400116550', name: '轻泉流响' });
+  check('作者：新建 {platformId}-a{platformAuthorId}', created.created && created.author.id === 'qidian-a400116550' && createdAuthors.length === 1, JSON.stringify(created));
+  const noId = throwsWith(() => matchAuthor({ authors: [], platformId: 'qidian', platformAuthorId: null, name: '新作者' }), /缺少平台作者 id/);
+  check('作者：无 ID 不自动新建', noId === 'ok', noId);
+  const conflict = throwsWith(
+    () => matchAuthor({ authors: [baseAuthor({ platformAuthorIds: { qidian: '400116550' } })], platformId: 'qidian', platformAuthorId: '400116550', name: '别人的笔名' }),
+    /已属于/,
+  );
+  check('作者：同 ID 不同名报错', conflict === 'ok', conflict);
+}
+
+// 18) enrichBook：元数据、metric 映射、标题保留与作者归属
+{
+  const sampleBook = (): BookFile => bookFileSchema.parse({
+    book: {
+      id: 'shen-chong',
+      title: '旧书名',
+      altTitles: ['旧别名'],
+      platformId: 'qidian',
+      platformBookId: '1050460263',
+      platformCategory: [],
+      platformTags: [],
+      status: 'unknown',
+      genderChannel: 'unknown',
+      wordCount: null,
+      publishStartYear: null,
+      synopsis: null,
+      importanceTier: 'untiered',
+      includedReason: ['测试'],
+      sourceKind: 'crawl',
+      sourceUrl: null,
+      createdAt: '2026-12-14',
+      updatedAt: '2026-12-14',
+      notes: null,
+    },
+    authors: [{ authorId: 'qidian-a400116550', role: 'author', order: 1 }],
+    novelSource: null,
+    chapters: [],
+    observations: [],
+    evidences: [],
+    metrics: [
+      { metricKey: 'legacy_manual', value: 1, unit: null, period: 'point_in_time', observedAt: '2026-12-14T00:00:00Z', sourceKind: 'manual', sourceUrl: null },
+    ],
+  });
+  const sampleAuthors: Author[] = [
+    { id: 'qidian-a400116550', name: '轻泉流响', aliases: [], platformAuthorIds: { qidian: '400116550' }, notes: null },
+  ];
+  const apiBook: DaoSearchBookData = {
+    source: 'qidian',
+    source_book_id: '1050460263',
+    url: 'https://daosearch.io/qidian/book/1050460263/divine-pet-supplier',
+    source_url: 'https://www.qidian.com/book/1050460263/',
+    title: { zh: '新书名' },
+    author: { zh: '轻泉流响' },
+    synopsis_zh: '长'.repeat(250),
+    genre: { zh: '轻小说' },
+    subgenre: { zh: '原生幻想' },
+    tags: [{ zh: '御兽流' }, { zh: '轻松' }],
+    facets: [{ key: 'audience', value: 'male' }],
+    status: 'ongoing',
+    word_count: 1089486,
+    chapter_count: 317,
+    latest_chapter: '第六十八章：镜月大鳄！',
+    refreshed_at: '2026-12-14T09:15:05Z',
+    released: { date: '2026-08-31' },
+    metrics: [
+      { key: 'monthly_votes', value: 30898, period: 'month' },
+      { key: 'recommendation_votes', value: 425902, period: 'all_time' },
+      { key: 'reads', value: 100, period: 'current' },
+      { key: 'weekly', value: 5, period: 'week' },
+      { key: 'score', value: 9.1, period: null },
+    ],
+    other_names: ['旧别名', '别名二'],
+  };
+  const official = parseOfficialBookMeta('qidian', `<meta property="og:novel:book_name" content="神宠供应商"><meta property="og:novel:author" content="轻泉流响"><meta property="og:novel:author_link" content="https://my.qidian.com/author/400116550/">`);
+  const result = enrichBook({ bookFile: sampleBook(), authors: sampleAuthors, apiBook, official, today: '2026-12-15' });
+  const book = result.bookFile.book;
+  check('enrich：不覆盖已有书名并补 altTitles', book.title === '旧书名' && book.altTitles.includes('新书名') && book.altTitles.includes('神宠供应商') && book.altTitles.includes('别名二'), JSON.stringify(book.altTitles));
+  check('enrich：状态/分类/标签/受众/字数/年份', book.status === 'serializing' && JSON.stringify(book.platformCategory) === JSON.stringify(['轻小说', '原生幻想']) && JSON.stringify(book.platformTags) === JSON.stringify(['御兽流', '轻松']) && book.genderChannel === 'male' && book.wordCount === 1089486 && book.publishStartYear === 2026, JSON.stringify(book));
+  check('enrich：简介截断 200 字', book.synopsis?.length === 200, String(book.synopsis?.length));
+  check('enrich：归因链接设为 DaoSearch url', book.sourceKind === 'api' && book.sourceUrl === apiBook.url, String(book.sourceUrl));
+  const metrics = result.bookFile.metrics;
+  const byKey = (key: string) => metrics.find((m) => m.metricKey === key);
+  check('enrich：metrics 映射与保留手工指标', metrics.length === 6 && metrics.filter((m) => m.sourceKind === 'manual').length === 1 && byKey('monthly_votes')?.period === 'month' && byKey('reads')?.period === 'current' && byKey('weekly')?.period === 'week' && byKey('score')?.period === 'point_in_time', JSON.stringify(metrics));
+  check('enrich：metric observedAt/sourceUrl', byKey('monthly_votes')?.observedAt === '2026-12-14T09:15:05Z' && byKey('monthly_votes')?.sourceUrl === apiBook.url, JSON.stringify(byKey('monthly_votes')));
+  check('enrich：作者不变、标题冲突记 warning', !result.authorsChanged && result.warnings.some((w) => w.includes('标题不一致')), JSON.stringify(result.warnings));
+  const again = enrichBook({ bookFile: result.bookFile, authors: result.authors, apiBook, official, today: '2026-12-15' });
+  check('enrich：重跑幂等', !again.bookChanged && !again.authorsChanged, `${again.bookChanged}/${again.authorsChanged}`);
+
+  const wrongAuthor = parseOfficialBookMeta('qidian', `<meta property="og:novel:author" content="别的作者"><meta property="og:novel:author_link" content="https://my.qidian.com/author/400116550/">`);
+  const authorConflict = throwsWith(
+    () => enrichBook({ bookFile: sampleBook(), authors: sampleAuthors, apiBook, official: wrongAuthor, today: '2026-12-15' }),
+    /作者名冲突/,
+  );
+  check('enrich：来源作者名冲突报错', authorConflict === 'ok', authorConflict);
+  const wrongBook = structuredClone(apiBook);
+  wrongBook.source_book_id = '999';
+  const mismatch = throwsWith(
+    () => enrichBook({ bookFile: sampleBook(), authors: sampleAuthors, apiBook: wrongBook, official: null, today: '2026-12-15' }),
+    /不一致/,
+  );
+  check('enrich：平台书 id 不符报错', mismatch === 'ok', mismatch);
+
+  const files = new Map<string, string>();
+  const bookPath = join('C:/mem/enrich', 'books', 'shen-chong.json');
+  const authorsPath = join('C:/mem/enrich', 'authors.json');
+  files.set(bookPath, JSON.stringify(sampleBook()));
+  files.set(authorsPath, JSON.stringify(sampleAuthors));
+  let writes = 0;
+  const outcome = await runEnrich({
+    libraryRoot: 'C:/mem/enrich',
+    slug: 'shen-chong',
+    readFile: (path) => files.get(path) ?? null,
+    writeFile: (path, content) => { files.set(path, content); writes += 1; },
+    fetchBook: async () => apiBook,
+    fetchOfficial: async () => '<meta property="og:novel:author" content="轻泉流响"><meta property="og:novel:author_link" content="https://my.qidian.com/author/400116550/">',
+    today: () => '2026-12-15',
+    log: () => {},
+  });
+  const writtenBook = JSON.parse(files.get(bookPath) ?? '{}') as { book?: { title?: string; sourceUrl?: string } };
+  check('runEnrich：写盘并保留已有书名', outcome.changed && writes === 1 && writtenBook.book?.title === '旧书名' && writtenBook.book?.sourceUrl === apiBook.url, `${writes} ${JSON.stringify(outcome)}`);
+  const secondOutcome = await runEnrich({
+    libraryRoot: 'C:/mem/enrich',
+    slug: 'shen-chong',
+    readFile: (path) => files.get(path) ?? null,
+    writeFile: (path, content) => { files.set(path, content); writes += 1; },
+    fetchBook: async () => apiBook,
+    fetchOfficial: async () => '<meta property="og:novel:author" content="轻泉流响"><meta property="og:novel:author_link" content="https://my.qidian.com/author/400116550/">',
+    today: () => '2026-12-15',
+    log: () => {},
+  });
+  check('runEnrich：二次运行不写盘', !secondOutcome.changed && writes === 1, `${writes} ${JSON.stringify(secondOutcome)}`);
 }
 
 const failed = results.filter((item) => !item.ok);
