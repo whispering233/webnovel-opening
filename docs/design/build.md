@@ -103,6 +103,13 @@ Pages 产物**公开可访问，即使仓库是私有的**。所以"静态产物
 
 数据变更不 bump 版本号：语料新增写在 `### Highlights`，数据本身的差异由 `data/library/` 的 diff 承载。
 
+## 许可
+
+- 项目采用 **MPL-2.0**（Mozilla Public License 2.0）。
+- 根目录放置 `LICENSE`（MPL-2.0 全文）；根 `package.json` 与各 workspace `package.json` 的 `license` 字段统一为 `"MPL-2.0"`；`README.md` 增加许可说明与指向 `LICENSE` 的链接。
+- 不逐文件添加许可证头注释（MPL-2.0 不要求，避免噪音）。
+- 外部 AGPL/GPL 项目（如 so-novel）只作架构参考，不复制其代码/规则/模板；引入新依赖前需核对其许可证与本项目兼容性。
+
 ## 约定
 
 | 约定 | 理由 |

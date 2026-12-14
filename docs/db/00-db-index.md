@@ -6,7 +6,7 @@
 
 - 无迁移脚本，无 ORM，无 DDL。表结构由 `packages/schema` 的 Zod 定义表达，校验命令为 `pnpm data:check`。
 - 本文档描述的是**逻辑模型**。物理上是文件，关系约束由校验脚本承担，不由数据库承担。
-- 未入库的数据（原始文本、切章产物、切章报告、派生索引）**不属于事实源**，可随时删除重建。
+- 未入库的数据（原始文本、`data/raw-novel/{slug}.meta.json` 抓取/样本状态、切章产物、切章报告、派生索引、`annotation-drafts` 草稿）**不属于事实源**，可随时删除重建。事实源只收录 `qualified` 且切章判据通过的书的 `novelSource`/`chapters`；不合格样本的状态留在本地 meta，不写事实源。
 - SQLite 若将来引入，只能作为可重建的派生出口，不得成为第二个事实源。后台写路径只写文件，永不写派生层。
 
 ## 存储布局
@@ -22,10 +22,11 @@
 | `data/library/motifs.json` | 情节词表 | 是 |
 | `data/library/platforms.json` | 平台字典 + 榜单类型字典（`platform` 与 `platform_board`） | 是 |
 | `data/library/ranks/{boardId}-{periodKey}.json` | 一次榜单快照的全部记录 | 是 |
-| `data/raw-novel/{bookId}.txt` | 原始文本 | 否 |
-| `data/preprocess-novel/{bookId}/{NN}.txt` | 切章产物 | 否 |
+| `data/raw-novel/{bookId}.txt` | 连续免费正文章摘录（raw 文本，不一定是平台全书） | 否 |
+| `data/raw-novel/{bookId}.meta.json` | 每次抓取/切章状态（qualified/unqualified、原因、来源与审计；不入库） | 否 |
+| `data/preprocess-novel/{bookId}/{NN}.txt` | 切章样本产物（≤30 章、≤112000 非空白字符） | 否 |
 | `data/preprocess-novel/{bookId}/_report.json` | 切章报告（候选行、置信度、判据结果） | 否 |
-| `.data/` | 派生索引入口，v1 不实现 | 否 |
+| `.data/` | 派生索引入口与本地标注草稿（`annotation-drafts/`；不入库） | 否 |
 
 ## 表清单
 
@@ -58,8 +59,8 @@
 | 缺失 | 用 `null`，不用 `undefined`，不用空字符串表示"没有" |
 | 数组 | 空数组用 `[]`，不用 `null` |
 | 枚举 | 字符串枚举，取值在表内列明；不接受自由字符串 |
-| 位置 | `fromChapter` / `fromChar` / `toChapter` / `toChar` 四个字段，字符偏移相对落盘后的 `NN.txt` |
-| 来源 | 一切来自外部的记录必须带 `sourceKind`（`api` / `crawl` / `manual`）与 `observedAt` 或 `capturedAt` |
+| 位置 | 两套坐标并存：① `fromChapter`/`toChapter` + `fromChar`/`toChar`，字符偏移相对落盘后的 `NN.txt`（含空白与换行）；② `fromCumulativeChar`/`toCumulativeChar`，非空白累计字符坐标，用于跨书比较（`state∈{absent,na}` 时两套均为空；**累计坐标两字段为设计新增，待实现，schema 暂未更新**） |
+| 来源 | 一切来自外部的记录必须带 `sourceKind`（`api` / `crawl` / `manual`）与 `observedAt` 或 `capturedAt`；来自 DaoSearch 的书目保存其 `url` 作为归因链接（`book.sourceUrl`），展示时必须可见 |
 | 冲突 | 同键多源时不覆盖，保留多条，读取方按时间或来源优先级选取 |
 
 ## 表级关系图
@@ -90,8 +91,8 @@ motif 1─N observation           （经 ref 值）
 | 分期 | 表 |
 | :--- | :--- |
 | v1 必须 | `book` `platform` `book_chapter` `dimension` `paradigm` `motif` `observation` `evidence` `novel_source` |
-| v1 随后 | `author` `book_author` `book_metric` |
-| 有数据再建 | `platform_board` `rank_record` `book_chapter_metrics` |
+| v1 随后 | `author` `book_author` `book_metric` `book_chapter_metrics` |
+| 有数据再建 | `platform_board` `rank_record` |
 
 `paradigm` 与 `motif` 在 v1 必须：维度清单里的 `paradigmMembership`、`openingTrigger`、`openingEvent` 都是 `ref` 类型，缺这两张字典表就无法落盘。
 

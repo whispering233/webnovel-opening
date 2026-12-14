@@ -9,29 +9,32 @@
 | 字段 | 数据类型 | 是否必选 | 默认值 | 说明 |
 | :--- | :------- | :------- | :----- | :--- |
 | id | string | 是 | 无 | 主键，即 slug：小写字母 / 数字 / 连字符，≤40 字符；同时是 `books/{id}.json` 与 `books/{id}.md` 的文件名 |
-| title | string | 是 | 无 | 书名 |
-| altTitles | string[] | 是 | [] | 别名、曾用名、简体/繁体差异写法 |
+| title | string | 是 | 无 | 当前书名唯一权威值；自动脚本只补空缺，不静默覆盖已有标题 |
+| altTitles | string[] | 是 | [] | 别名、曾用名、简体/繁体差异写法；其他来源与 canonical 不同的书名去重后放这里 |
 | platformId | string | 是 | 无 | 引用 `platform.id` |
 | platformBookId | string | 是 | "" | 平台内部 id；纯手工录入的书为空字符串 |
 | platformCategory | string[] | 是 | [] | 平台原样分类，如 `["玄幻","东方玄幻"]`；**不做跨平台归一** |
 | platformTags | string[] | 是 | [] | 平台原样标签；不做归一 |
 | status | enum | 是 | unknown | `serializing` / `completed` / `unknown` |
 | genderChannel | enum | 是 | unknown | `male` / `female` / `unknown` |
-| wordCount | integer | 否 | null | 平台给出的全书字数；缺数据时为 null，不估算 |
+| wordCount | integer | 否 | null | 平台给出的全书字数（起点/DaoSearch 口径可能差几万，按来源保留；缺数据时为 null，不估算） |
 | publishStartYear | integer | 否 | null | 首次发布年份，供年代分层与局限说明使用 |
 | synopsis | string | 否 | null | 简介，≤200 字；不占引文配额，但同样受长度约束 |
 | importanceTier | enum | 是 | untiered | 人工分层：`head` / `waist` / `tail` / `untiered`；**这是人工判断，不与其他指标合成** |
 | includedReason | string[] | 是 | [] | 样本入选理由，如 `["头部","代表作","反例","混用"]` |
 | sourceKind | enum | 是 | manual | 元数据主要来源：`api` / `crawl` / `manual` |
+| sourceUrl | string | 否 | null | 元数据主来源/归因链接；来自 DaoSearch 时填其书目 `url`，展示 DaoSearch 数据时必须给出；≤300 字；**（新字段，待实现，schema 暂未更新）** |
 | createdAt | string | 是 | 无 | ISO 日期 |
 | updatedAt | string | 是 | 无 | ISO 日期 |
 | notes | string | 否 | null | 自由备注，≤500 字 |
 
-- 索引/约束：`id` 唯一；`(platformId, platformBookId)` 在 `platformBookId` 非空时唯一；`importanceTier` 与 `includedReason` 必填，避免"未说明为什么入选"
+- 索引/约束：`id` 唯一；`(platformId, platformBookId)` 在 `platformBookId` 非空时唯一；`importanceTier` 与 `includedReason` 必填，避免"未说明为什么入选"；`title` 不单独做全局唯一（同名/改名由 `altTitles` 与人工确认处理）
 - 关系：`book` N─1 `platform`；`book` N─M `author`（经 `book_author`）；`book` 1─N `book_chapter`
 - 待下线：无
 
 两种键不互相替代：`id` 是本项目的**存储主键**（同时是文件名），`(platformId, platformBookId)` 是**外部唯一键**，用于把同一本书在 API、榜单页面、手工录入三处对齐。数据源调研文档里「ID 以 `{source}:{source_book_id}` 为主键」指的是跨源去重键，不是存储主键；两者共存，不合并。
+
+`status` 映射：DaoSearch `ongoing` → `serializing`、`completed` → `completed`、其他/缺失 → `unknown`；起点页面「连载/完本」同此映射。`book.title` 冲突优先级：人工确认 > 官方平台当前书籍页 > DaoSearch `title.zh` > qishuxia > 榜单快照；榜单/历史记录的 `rank_record.platformTitle` 保留采集时原值，永不用于覆盖当前标题。不单独维护 `book_id → book_name` 映射表，`book.title` 即唯一权威当前书名。
 
 ### `author` 作者
 
@@ -43,7 +46,8 @@
 | platformAuthorIds | object | 是 | {} | `{ [platformId]: string }`，各平台的作者 id |
 | notes | string | 否 | null | ≤300 字 |
 
-- 索引/约束：`id` 唯一；`name` 在项目内唯一
+- 索引/约束：`id` 唯一；`name` 在项目内唯一；`platformAuthorIds` 中同一 `platformId` 的 ID 值全库唯一（不能把同一平台作者 ID 挂到两个 author）；`id` 新建时按 `{platformId}-a{platformAuthorId}` 生成（如 `qidian-a400116550`），无 ID 的人工补录另定
+- 作者身份规则：起点榜单/书籍页作者链接与番茄官方书籍页 `page.authorId` 是平台作者 ID 来源；番茄 `originalAuthors[].AuthorId` 是内部 ID，不得当平台作者 ID；DaoSearch/qishuxia 只有作者名，仅用于名称核对/回填；不采作者简介、粉丝数、等级等扩展数据
 - 关系：`author` N─M `book`（经 `book_author`）
 - 待下线：无
 
@@ -67,8 +71,8 @@
 | id | string | 是 | 无 | 主键，slug；**取值必须与数据源 `source` 字符串一致**，启动时从 `/sources` 校验，不在代码中硬编码 |
 | name | string | 是 | 无 | 平台中文名 |
 | chargeModel | enum | 是 | unknown | `paid` / `free` / `mixed` / `unknown`；供 H3 平台分层使用 |
-| metricKeys | string[] | 是 | [] | 该平台可取的指标键，来自 `/sources`，缓存一天 |
-| syncedAt | string | 否 | null | `metricKeys` 最近一次同步时刻 |
+| metricKeys | string[] | 是 | [] | 该平台可取的指标键，来自 DaoSearch `/sources`（同步到 `platforms.json`），缓存至少一天（24h）；不硬编码 |
+| syncedAt | string | 否 | null | `metricKeys` 最近一次同步时刻（ISO）；展示数据来源时保留 |
 | notes | string | 否 | null | ≤300 字 |
 
 - 索引/约束：`id` 唯一
@@ -134,7 +138,7 @@
 | title | string | 是 | 无 | 标题体前 40 字（标题体 = 去掉「第X章」后的部分）；切章报告保留原始整行，两者不一致是刻意的 |
 | charCount | integer | 是 | 无 | 非空白字符数（含汉字、标点、字母数字，去空白）；仅用于统计字数，**不作偏移上界** |
 | charLength | integer | 是 | 无 | 文件内字符数（含空白与换行）；`fromChar` / `toChar` 的合法上界 |
-| cumulativeCharCount | integer | 是 | 无 | 含本章在内的累计字符数；跨书比较的主坐标 |
+| cumulativeCharCount | integer | 是 | 无 | 含本章在内的累计**非空白**字符数；跨书比较的主坐标，与 `observation.fromCumulativeChar`/`toCumulativeChar` 对齐 |
 | sha256 | string | 是 | 无 | 规范化内容的 SHA-256（hex） |
 | fileName | string | 是 | 无 | `01.txt` 形式 |
 | droppedLines | integer | 是 | 0 | 清洗时整行丢弃的数量，用于守恒校验 |
@@ -161,23 +165,23 @@
 - 关系：`book_chapter_metrics` 1─1 `book_chapter`
 - 待下线：`sceneCount` —— 启发式准确率未经验证，可能整体移除
 
-本表全部由切章脚本自动生成，不占人工标注预算，也不写入 `observation`。
+本表由切章/派生步骤自动计算并写入事实源（不占人工标注预算，也不写入 `observation`）。`sceneCount` 为启发式估算且可为 null，待准确率验证后决定是否保留。
 
 ### `novel_source` 语料来源登记
 
 | 字段 | 数据类型 | 是否必选 | 默认值 | 说明 |
 | :--- | :------- | :------- | :----- | :--- |
 | bookId | string | 是 | 无 | 引用 `book.id`，一书记一次 |
-| acquiredFrom | string | 是 | 无 | 获取渠道的可读标识（站点、下载器、人工录入） |
+| acquiredFrom | string | 是 | 无 | 获取渠道的可读标识（如 `qidian`/`qishuxia`/`manual`；只取免费章节，原始文件为连续免费正文章摘录） |
 | acquiredAt | string | 是 | 无 | ISO 日期 |
 | rawFileName | string | 是 | 无 | 原始文件名 |
 | rawSha256 | string | 是 | 无 | 原始文件字节的 SHA-256 |
 | encoding | enum | 是 | 无 | `utf-8` / `gb18030` / `utf-16le`；探测结果 |
-| chapterCount | integer | 是 | 无 | 全书切章得到的章数 |
-| totalCharCount | integer | 是 | 无 | **全书**非空白字符总数（不是样本范围）；守恒判据的比较基准 |
-| sampledChapterCount | integer | 是 | 无 | 实际落盘的样本章数（≤30） |
-| sampledCharCount | integer | 是 | 无 | 样本范围内的非空白字符总数（≤100000） |
-| droppedLineCount | integer | 是 | 0 | 全书清洗丢弃行数 |
+| chapterCount | integer | 是 | 无 | 整份 raw 文本切章得到的章数（raw 是连续免费正文章摘录，不一定是平台全书） |
+| totalCharCount | integer | 是 | 无 | 整份 raw 文本的非空白字符总数（不是样本范围）；守恒判据的比较基准；不代表平台全书字数 |
+| sampledChapterCount | integer | 是 | 无 | 实际落盘的样本章数（≤30；短章书满 30 章即停时可能不足 100000 字） |
+| sampledCharCount | integer | 是 | 无 | 样本范围内的非空白字符总数；合格判据 `30 章 OR ≥100000 字`，总硬上限 ≤112000（100000 + 单章超长阈值 12000）；**（新判据/上限，待实现，schema 当前仍为 ≤100000）** |
+| droppedLineCount | integer | 是 | 0 | 整份 raw 文本清洗丢弃行数 |
 | splitRuleVersion | string | 是 | 无 | 切章规则集版本标识，用于复现 |
 | splitPolicy | object | 是 | 见下 | 人工介入的持久化：`{ dropLeadingLines, excludedLines[], manualBoundaries[] }` |
 | notes | string | 否 | null | ≤300 字；记录异常与人工介入原因 |
@@ -199,10 +203,10 @@
 | metricKey | string | 是 | 无 | 如 `monthly_votes` / `recommendation_votes` / `followers` / `citation_count` |
 | value | number | 是 | 无 | 数值 |
 | unit | string | 否 | null | 如 `vote` / `person` / `count` |
-| period | enum | 是 | 无 | `month` / `all_time` / `point_in_time` |
-| observedAt | string | 是 | 无 | ISO 时间；平台声明的统计截止时刻优先于抓取时刻 |
+| period | enum | 是 | 无 | `month` / `week` / `current` / `all_time` / `point_in_time`；`current` 表示平台当前/滚动口径，`point_in_time` 表示无周期快照（如 `score`）；**（`week`/`current` 为新增枚举，待实现，schema 暂未更新）** |
+| observedAt | string | 是 | 无 | ISO 时间；DaoSearch 核心接入取 `refreshed_at`；平台声明的统计截止时刻优先于抓取时刻 |
 | sourceKind | enum | 是 | 无 | `api` / `crawl` / `manual` |
-| sourceUrl | string | 否 | null | 来源地址 |
+| sourceUrl | string | 否 | null | 来源地址；DaoSearch 书目的 `url`（归因链接） |
 
 - 索引/约束：复合主键 `(bookId, metricKey, period, observedAt, sourceKind)`
 - 关系：`book_metric` N─1 `book`
@@ -210,4 +214,4 @@
 
 **不设单一合成分。** 榜单名次、在读人数、人工分层三者的口径不可比，加权求和会把差异掩盖成一个无法辩护的数字。多源并置、逐条标注来源，是本表的立表理由。
 
-**字段暂定。** `metricKey` 的合法取值依赖 `/sources` 的返回，密钥可用前不锁定；`period` 的枚举也可能需要扩展。数据源调研把「完整响应字段」列为阻塞项，因此本表允许在密钥验证后调整字段名，不影响其他表。
+**字段口径。** `metricKey` 的合法取值依赖 `/sources` 的返回（同步到 `platform.metricKeys`），不硬编码；`period` 映射：DaoSearch `month → month`、`all_time → all_time`、`week → week`、`current → current`、`null`（如番茄 `score`）`→ point_in_time`。Q8=A 核心接入仅使用 `/sources` 与 `/books/{source}/{id}`（含批量），不接 `/details`、评论、书单等；`book_metric` 保留来源与时间，不合成单一分数。`latest_chapter` 不采作章节进度。

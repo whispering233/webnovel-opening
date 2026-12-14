@@ -11,7 +11,7 @@
 | 鉴权 | 无。信任边界由"仅本机"承担，不提供跨机访问能力 |
 | 传输 | JSON（`Content-Type: application/json`）；章节正文接口返回 `text/plain; charset=utf-8` |
 | 方法 | `GET` 只读；`PUT` 覆盖写；`POST` 触发动作 |
-| 写入落点 | 一律写 `data/library/**`，atomic write（临时文件 + rename） |
+| 写入落点 | 事实源写 `data/library/**`；本机语料/状态写 `data/raw-novel/**`、`data/preprocess-novel/**`；标注草稿写 `.data/annotation-drafts/**`（均不入库）；全部采用 atomic write（临时文件 + rename） |
 
 ## 公共响应体
 
@@ -54,8 +54,12 @@
 | PUT | `/books/{id}` | 覆盖写单书 | 10-api-admin |
 | GET | `/dictionaries/{name}` | 读字典 | 10-api-admin |
 | PUT | `/dictionaries/{name}` | 写字典 | 10-api-admin |
+| GET | `/novels/{id}/acquisition` | 读取本机抓取/样本状态 | 10-api-admin |
+| POST | `/novels/{id}/download` | 重新抓取免费章节或导入本地 txt | 10-api-admin |
 | GET | `/novels/{id}/chapter/{no}` | 读本机章节正文 | 10-api-admin |
-| POST | `/novels/{id}/raw` | 上传原始 txt | 10-api-admin |
+| POST | `/novels/{id}/raw` | 上传原始 txt 摘录 | 10-api-admin |
+| GET | `/novels/{id}/annotation-drafts` | 列出本地标注草稿 | 10-api-admin |
+| POST | `/novels/{id}/annotation-drafts` | 导入/校验标注草稿（不写事实源） | 10-api-admin |
 | GET | `/novels/{id}/split/report` | 切章报告 | 10-api-admin |
 | POST | `/novels/{id}/split` | 触发切章 | 10-api-admin |
 | PUT | `/novels/{id}/split/exclusions` | 保存排除清单 | 10-api-admin |

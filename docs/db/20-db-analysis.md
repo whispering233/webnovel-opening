@@ -74,9 +74,11 @@
 | bookId | string | 是 | 无 | 引用 `book.id` |
 | dimensionId | string | 是 | 无 | 引用 `dimension.id` |
 | fromChapter | integer | 否 | null | 起始章号 |
-| fromChar | integer | 否 | null | 章内字符偏移，相对落盘后的 `NN.txt` |
+| fromChar | integer | 否 | null | 起点的章内字符偏移，相对落盘后的 `NN.txt`（含空白与换行） |
 | toChapter | integer | 否 | null | 结束章号 |
-| toChar | integer | 否 | null | 结束章内偏移 |
+| toChar | integer | 否 | null | 终点的章内字符偏移，相对落盘后的 `NN.txt`（含空白与换行） |
+| fromCumulativeChar | integer | 否 | null | 起点的累计非空白字符坐标（样本累计范围内，上界 `novel_source.sampledCharCount`，与 `book_chapter.cumulativeCharCount` 对齐）；标注/导入时结合本机正文计算；**（新字段，待实现，schema 暂未更新）** |
+| toCumulativeChar | integer | 否 | null | 终点的累计非空白字符坐标；**单点观测与 `toChar`/`toChapter` 一样为空，仅区间观测填写**；**（新字段，待实现，schema 暂未更新）** |
 | value | any | 是 | 无 | 判定值；`state=absent` 或 `state=na` 时为 null。各 `valueType` 的形态见下表 |
 | state | enum | 是 | assessed | `assessed`（有判定）/ `absent`（评估过，未出现或未闭合）/ `na`（该维度对此书不适用） |
 | note | string | 否 | null | 判定理由，≤200 字 |
@@ -84,7 +86,7 @@
 | annotator | string | 是 | 无 | 标注者标识 |
 | annotatedAt | string | 是 | 无 | ISO 日期 |
 
-- 索引/约束：`id` 唯一；`cardinality=single` 的维度在同一 `bookId` 下只能有一条（`state=na` 也算一条）；`state=assessed` 且 `valueType=position` 时 `fromChapter` 必填；`state∈{absent,na}` 时 `value` 为 null 且四个位置字段全空；**不写这条观测 = 未评估**，与 `absent` / `na` 是三件不同的事
+- 索引/约束：`id` 唯一；`cardinality=single` 的维度在同一 `bookId` 下只能有一条（`state=na` 也算一条）；`state=assessed` 且 `valueType=position` 时 `fromChapter` 必填；`state∈{absent,na}` 时 `value` 为 null 且六个位置字段（`fromChapter`/`fromChar`/`fromCumulativeChar`/`toChapter`/`toChar`/`toCumulativeChar`）全空；**单点**观测只填 `from*`，`toChapter`/`toChar`/`toCumulativeChar` 均为空；**区间**观测两套坐标的 from 与 to 均单调且不超出样本范围（累计上界 `novel_source.sampledCharCount`，文件偏移上界 `book_chapter.charLength`）；**不写这条观测 = 未评估**，与 `absent` / `na` 是三件不同的事
 - 关系：`observation` N─1 `book`、`observation` N─1 `dimension`；`observation` 1─N `evidence`
 - 待下线：无
 
@@ -92,11 +94,26 @@
 
 | 填法 | 含义 | 用例 |
 | :--- | :--- | :--- |
-| 只填 `from*` | 单点 | 「金手指首次出现位置」 |
+| 只填 `from*`（两套坐标同时填起点；`to*` 全空） | 单点 | 「金手指首次出现位置」 |
 | `from*` 与 `to*` 都填 | 区间 | 逐章深读、跨章现象 |
 | 全空且 `state=absent` | 评估过但未出现 | 「`suspenseClose`：30 章内未闭合」 |
 | 全空且 `state=na` | 该维度不适用 | 无金手指设定的书 |
 | 全空且 `state=assessed` | 全书级判定 | 「范式归属」这类不需要位置的维度 |
+
+**两套坐标的分工**：
+
+- `fromChapter`/`toChapter` + `fromChar`/`toChar`：定位原文位置，偏移相对落盘后的 `NN.txt`（含空白与换行，上界是 `book_chapter.charLength`）；`evidence.locatorCharStart/End` 采用同一口径。
+- `fromCumulativeChar`/`toCumulativeChar`：跨书比较坐标，按**非空白字符**累计（与 `book_chapter.charCount`/`cumulativeCharCount` 同口径），由标注工作台/草稿导入时结合本机正文计算并写入事实源；`state=absent|na` 时为空。H1/H2 等统计只读该字段，构建期不需要原文。
+- 非位置型观测（enum/number/ratio/boolean/ref）按需可空；`data:check --strict` 在本机有语料时复核两套坐标与原文/引文的一致性（`--ci` 不依赖语料，只校验 schema、单调性、范围与引文上限）。
+
+**换算公式**（`fromChar` 是相对 `NN.txt` 的字符串偏移，含空白与换行；累计坐标是非空白字符）：
+
+```text
+fromCumulativeChar = 第 fromChapter-1 章末的 cumulativeCharCount
+                   + countNonWhitespace(chapterText.slice(0, fromChar))
+```
+
+区间观测的 `toCumulativeChar` 同理，用 `toChapter`/`toChar` 计算；单点观测不填 `to*`。标注工作台与草稿导入在保存时用本机 `NN.txt` + `book_chapter.cumulativeCharCount` 计算并校验；构建期只读事实源字段。
 
 `value` 的形态按 `valueType` 固定，不允许自由解释：
 
@@ -129,13 +146,13 @@
 - 关系：`evidence` N─1 `observation`
 - 待下线：无
 
-**引文只存在于本表**。综述页与书评述里引用观测必须走 `{{obs:N}}` 语法，构建期解析，**不得在 Markdown 里粘贴第二份引文文本**。否则长度上限的校验覆盖不全，且两份副本会漂移。
+**引文只存在于本表**。综述页与书评述里引用观测必须走 `{{obs:N}}` 语法，构建期解析，**不得在 Markdown 里粘贴第二份引文文本**。否则长度上限的校验覆盖不全，且两份副本会漂移。`locatorChapter`/`locatorCharStart`/`locatorCharEnd` 与 `observation.fromChar/toChar` 同为 `NN.txt` 文件偏移（含空白）；`chapterSha256` 用于判断切章变化后定位是否失效。
 
 引文「自包含」而不是「指针」，是因为原文不入库：只有定位坐标的读者（有原文的人）能验证，只有引文的读者（没原文的人）能读懂，两者缺一不可。
 
 ## 附录：v1 维度清单
 
-共 18 条。位置层用 `position`，界面呈现时显示为「第 N 章 + 偏移」，跨书统计时折算为累计字数。
+共 18 条。位置层用 `position`，界面呈现时显示为「第 N 章 + 偏移」，跨书统计时使用 `observation.fromCumulativeChar`/`toCumulativeChar`（非空白累计字符），不依赖原文。
 
 | # | id | label | 层 | valueType | 基数 | 来源 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -166,7 +183,7 @@
 - `first300HookType`：`suspense` / `conflict` / `anomaly` / `empathy` / `informationGap`
 - `counterExampleFlags`：`slowBurn`（慢热）/ `emotionalCompensation`（情绪代偿）/ `delayedGratification`（延迟满足）/ `unfulfilledSuspense`（悬念未兑现）
 
-`suspenseClose` 的「30 章内未闭合」用 `state=absent` 表达（`value` 为 null、四个位置字段全空），不是「不写观测」（那表示未评估），也不是 `na`（那表示维度不适用）。
+`suspenseClose` 的「30 章内未闭合」用 `state=absent` 表达（`value` 为 null、六个位置字段全空），不是「不写观测」（那表示未评估），也不是 `na`（那表示维度不适用）。
 
 标注总量：18 条 × 50 本 ≈ 900 条，是本项目唯一的人工瓶颈。其中 1–6 与 13–16 为位置/数值型，可由双栏工作台的「选中即定位」直接产出，同时生成 `evidence`。
 

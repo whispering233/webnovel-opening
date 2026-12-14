@@ -4,9 +4,10 @@
 
 | 层 | 对象 | 数量上限 | 说明 |
 | :--- | :--- | :--- | :--- |
-| 单元 | 编码探测、清洗、标题候选打分、中文数字解析、字数统计、引文限长 | 每模块 ≤15 例 | 纯函数，输入输出确定 |
-| 数据校验 | `data/library/**` 全量 | 每次跑一次 | `pnpm data:check --ci` |
-| 切章回归 | 合成 fixture（内存构造文本） | 内联字面量 ≤1 KB/个；允许构造器在内存里生成大文本 | 断言章数、标题、指纹、目录块与卷边界 |
+| 单元 | 编码探测、清洗、标题候选打分、中文数字解析、字数统计、引文限长、免费章节判定/状态映射/坐标换算 | 每模块 ≤15 例 | 纯函数，输入输出确定 |
+| 数据校验 | `data/library/**` 全量 | 每次跑一次 | `pnpm data:check --ci` / `--strict` |
+| 切章回归 | 合成 fixture（内存构造文本） | 内联字面量 ≤1 KB/个；允许构造器在内存里生成大文本 | 断言章数、标题、指纹、目录块、卷边界、样本判据与派生指标 |
+| 采集/下载/元数据回归 | 离线 fixture（假浏览器/假 HTTP 响应） | 每模块 ≤10 例 | 断言免费/锁定边界、状态文件、DaoSearch 映射、作者/书名冲突规则 |
 | 门禁自测 | `scripts/gate/self-test.ts` 的合成 fixture | 每门禁 ≤6 例 | 反例必命中、干净样本不得误报 |
 | 构建 | 静态站产物 | 1 次 | 门禁 |
 | 手工验收 | 三变体版式 | 每变体 ≤5 屏 | 不做视觉快照 |
@@ -25,15 +26,31 @@
 | 短章 | `<300` 字章占比 ≤5%，且每个短章标题均须命中 `感言\|请假\|公告\|求票` |
 | 超长章 | `>12000` 字章数为 0 |
 | 归一化标题重复次数 | ≤2 |
-| 守恒误差 | `Σ章节字数 + 丢弃字数 + 行内删除字数` 对比全书非空白字数，±0.5%（不含章节区间外字符） |
+| 守恒误差 | `Σ章节字数 + 丢弃字数 + 行内删除字数` 对比整份 raw 非空白字数，±0.5%（不含章节区间外字符） |
 | 章末残留 | 末 200 字内不得出现「本章未完」「下一章」 |
-| 样本上限 | 落盘样本 ≤100000 非空白字符 |
+| 样本合格判据 | `样本章数 === 30 || 样本非空白字符数 >= 100000`（OR；两者都不满足即不合格） |
+| 样本总上限 | 落盘样本 ≤112000 非空白字符（=100000 + 单章超长阈值 12000）；超过即 `sample-cap` 失败 |
 
-字数口径统一为**非空白字符数**（汉字、标点、字母数字，去空白）。
+字数口径统一为**非空白字符数**（汉字、标点、字母数字，去空白）。「全书」在本节均指整份 raw 文本（连续免费正文章摘录，不是平台全书）。
 
-切章自测命令：`pnpm data:split:test`（编码探测、清洗、目录块、标题体长短、卷边界、中文数字解析、重跑指纹、CRLF 一致性、策略生效、上限拦截）。全部在内存里构造文本，不落盘。中文数字解析至少包含 `parseChineseNumber('廿三') === 23` 与 `parseChineseNumber('卅五') === 35` 这类断言。
+样本边界用例必须覆盖：
+- 30 章、每章 2000 字（约 6 万字）→ 合格（章数先到）；
+- raw 有 20 章且累计 ≥100000 字 → 样本在累计达到 100000 时停止（可少于 30 章）→ 合格（字数先到）；
+- 恰好 30 章且累计 <100000 → 合格；恰好 30 章且累计 ≥100000 → 合格；
+- 累计达到 100000 的跨线最后一章完整保留（此前最多 99999、单章 ≤12000，故 ≤111999）→ 合格；
+- 30 章先到时累计 >112000（每章均 ≤12000，如 30×4000=120000）→ 失败（`sample-cap`），不截断章内；`sample-cap` 是防御性判据，测试也可通过阈值注入单独触发；
+- 样本 <30 章且 <100000 → 失败。
+
+切章自测命令：`pnpm data:split:test`（编码探测、清洗、目录块、标题体长短、卷边界、中文数字解析、重跑指纹、CRLF 一致性、策略生效、样本 OR 判据/上限拦截、派生指标计算、样本不合格时不写事实源/不覆盖旧样本）。全部在内存里构造文本，不落盘。中文数字解析至少包含 `parseChineseNumber('廿三') === 23` 与 `parseChineseNumber('卅五') === 35` 这类断言。
 
 采集自测命令：`pnpm data:collect:test`（全离线：fixture 解析、URL 形态、期号不符、行号与名次双校验、区间展开、合并三态、收缩保护、书目草稿作者匹配），不启动真浏览器。
+
+新增自测（名称随任务卡定型）：
+
+- 下载/状态：起点免费卷与逐章锁判定（含「VIP 卷内未锁条目仍不可越过免费卷」「免费卷含公告/感言排除」；被锁定/付费章节不得触发请求）、断档/卷尾即停、qishuxia GBK 解码与广告清洗、人工导入、`meta.json` qualified/unqualified 原因与原子替换（失败不覆盖上一版 raw）、重抓入口幂等。
+- DaoSearch 元数据：`/sources` → `platforms.json` 的 metricKeys/syncedAt（缓存 24h 语义）；`/books` → `book`/`book_metric`/`sourceUrl` 映射（`ongoing→serializing`、`completed→completed`；period 映射 `month→month`、`week→week`、`current→current`、`all_time→all_time`、`null→point_in_time`）；归因链接非空约束；不把 `latest_chapter` 当章节进度。
+- 标题/作者归属：`book.title` 冲突优先级与不静默覆盖；`altTitles` 去重；`platformTitle` 不改写；作者按 `platformAuthorIds` 命中 → 同名回填 → `{platformId}-a{platformAuthorId}` 新建 → 无 ID 人工补录；冲突报错不猜；番茄只用 `page.authorId` 不用 `originalAuthors[].AuthorId`。
+- 坐标：`fromChar/toChar` 相对 `NN.txt` 含空白偏移；`fromCumulativeChar/toCumulativeChar` 为非空白累计坐标（单点只填 `from*`、`to*` 为空；区间 from≤to 且上界 `novel_source.sampledCharCount`）；`absent/na` 时六个位置字段全为空；`data:check --strict` 在有语料时复核偏移/引文/累计坐标，`--ci` 无原文也能校验字段/单调性/引文上限。
 
 门禁自测命令：`pnpm gate:test`（源码扫描 / `dist` 完整性 / Markdown 引文三条门禁各自的正例与反例，全部在临时目录里构造后再删除）。
 
@@ -43,8 +60,8 @@
 
 1. 记基线：现有 `data/preprocess-novel/{book}/NN.txt` 的逐章 SHA-256（**必须在重跑前做**）
 2. 造草稿书目：`--book-file` 指向 `data/preprocess-novel/{book}/_book-draft.json`（该目录不入库），避免回写事实源
-3. 跑新代码：`--out` 指向 `{book}-after`，保留旧报告作对照
-4. 比对：通过的语料要求**逐章指纹全等**且 `failures` 为 0；合订本要求失败项减少，且报告里出现「疑似 N 卷」与卷边界行号
+3. 跑新代码：`--out` 指向 `{book}-after`，保留旧报告作对照；raw 是连续免费章节摘录时，基线样本判据按 `30 章 OR ≥100000 字` 与 112000 上限核对
+4. 比对：通过的语料要求质量判据全通过，合法样本的逐章指纹全等（未改切章规则时）且 `failures` 为 0；合订本要求失败项减少，且报告里出现「疑似 N 卷」与卷边界行号；本地 `meta.json` 的 qualified/unqualified 与报告一致
 5. 清理草稿与 `-after` 目录
 
 原文不在手上时跳过，并记为已知缺口：合订本形态只有合成 fixture 覆盖，无真语料回归。
@@ -62,13 +79,17 @@
 | 引用完整性 | `bookId` / `dimensionId` / `paradigmId` / `motif.id` 不得悬空 |
 | 基数 | `cardinality=single` 的维度在同一书内只能一条 |
 | 父子深度 | `motif` 层级 ≤2；`aliases` 全局唯一 |
-| 位置合法 | `fromChapter` ≤ `toChapter`；字符偏移不超出该章 `charLength`（文件内字符数，含空白与换行） |
-| 状态一致 | `state∈{absent,na}` 时 `value` 为 null 且四个位置字段全空；`state=assessed` 且 `valueType=position` 时 `fromChapter` 必填 |
+| 位置合法 | 单点观测只填 `from*`（`toChapter`/`toChar`/`toCumulativeChar` 为空）；区间观测 `fromChapter` ≤ `toChapter`、`fromChar` ≤ `toChar`；`fromChar`/`toChar` 不超出该章 `charLength`（文件内字符数，含空白与换行）；`fromCumulativeChar`/`toCumulativeChar` 区间单调且落在样本累计范围（上界 `novel_source.sampledCharCount`） |
+| 状态一致 | `state∈{absent,na}` 时 `value` 为 null 且六个位置字段（章/章、文件偏移×2、累计×2）全空；`state=assessed` 且 `valueType=position` 时 `fromChapter` 必填；`fromCumulativeChar` 由标注/导入时结合正文计算 |
 | ref 指向 | `valueType=ref` 时 `value` 必须在 `refTable` 中存在 |
 | 引文上限 | 事实源 JSON：单条 ≤100 字；单本累计 ≤3000 字且 ≤正文 3% |
 | 引文上限（Markdown） | `review/*.md` 与 `books/*.md`：不得出现 ≥40 字的连续引号内文本；有语料时再用原文对比对 |
-| 指纹完备 | `book_chapter` 章号 1..N 连续、N ≤30；`sha256` 齐全 |
+| 指纹完备 | `book_chapter` 章号 1..N 连续、N ≤30；`sha256` 齐全；派生指标字段合法 |
+| 样本/来源 | 落盘样本满足 `30 章 OR ≥100000 字` 且总字数 ≤112000；`book.sourceUrl`（DaoSearch 归因链接）非空（来自 DaoSearch 元数据的书） |
 | 数值范围 | `dialogueRatio`、`pushEventRatio` ∈ [0,1]；`confidence` 在枚举内 |
+| 坐标严格复核 | `--strict` 且有本地语料时：`fromChar/toChar` 与 `NN.txt` 偏移匹配、`fromCumulativeChar/toCumulativeChar` 与非空白累计匹配、`evidence.quoteText` 能在位置命中；`--ci` 不依赖语料 |
+
+**fixture 同步口径**：`packages/schema/fixtures/base/books/demo-book.json` 当前是 `chapterCount: 1 / sampledCharCount: 2000` 的合法最小样本，`data:check:test` 期望它在 CI 下通过。落地「样本/来源」检查时必须同步更新合法 fixture 使其满足 `30 章 OR ≥100000 字` 与 `≤112000`（或仅对 `acquiredFrom === 'fixture'` 明确豁免测试夹具，但不能放宽真实书的判据），并同步 `packages/schema/fixtures/base/**` 与 `scripts/data-check/self-test.ts`，确保 `pnpm data:check:test` 全绿。
 
 ## 构建门禁
 
@@ -90,8 +111,9 @@
 1. 矩阵：一次排序 + 一次筛选，URL 可回退，未评估与不适用视觉可分辨
 2. 详情页：引文可展开，定位坐标与章号一致
 3. 综述页：禁用 JS 后正文、目录、脚注仍完整
-4. 后台标注台：选中文本 → 标记 → 偏移与 `sha256` 对应关系正确
-5. 后台切章：勾选排除后重跑，产物指纹变化可解释
+4. 后台标注台：选中文本 → 标记 → `fromChar`/`toChar` 与 `sha256` 对应关系正确，`fromCumulativeChar`/`toCumulativeChar` 显示正确；导入一份外部草稿（含被拒草稿）→ 草稿不出现在事实源，人工确认后才入库并记录来源；草稿被修改越界/引文超限时拒绝
+5. 后台正文获取/切章：`unqualified` 状态及原因可见 → 重新抓取/上传 txt 成功原子替换；勾选排除后重跑，产物质量与指纹变化可解释；全部为不合格时不写事实源
+6. 排行榜/元数据：刷新后 DaoSearch 归因链接可见；起点与 DaoSearch 指标按来源/时间戳并置，不互相覆盖
 
 ## 样本
 

@@ -1,24 +1,39 @@
 # 10 管线
 
-从原始 txt 到可标注的数据，中间每一步都可重跑、可复现、可回归。
+从外部数据源到可标注、可分析的数据，中间每一步都可重跑、可复现、可回归。正文红线：**只取免费章节，付费/订阅（VIP）章节永不请求、不解析、不落盘**。
 
 ## 总览
 
 ```text
-data/raw-novel/{bookId}.txt
-   │ 1 编码探测 → 2 归一化 → 3 清洗 → 4 标题候选竞争 → 5 校对（人工）
-   │ 6 全书切章并校验守恒 → 7 截取样本章（≤30 章且≤10 万字）
-   ▼
-data/preprocess-novel/{bookId}/{01..30}.txt + _report.json
-   │ 8 指纹与派生指标
-   ▼
-book_chapter / book_chapter_metrics / novel_source
-   │ 7 采集（平台元数据、榜单）
-   ▼
-data/library/**
+[来源同步/元数据]
+  DaoSearch /sources → platforms.json（平台字典 / metricKeys / syncedAt，缓存 24h）
+  起点榜单页 → data/library/ranks/*.json
+  DaoSearch /books/{source}/{id} + 起点官方书籍页 → 书目元数据、metrics、归因链接
+        │
+        ▼
+data/library/books/{slug}.json · authors.json · platforms.json · ranks/*.json   ← 唯一事实源（入库）
+        │
+[正文获取（不入库）]
+  起点：官方免费卷内、逐章连续的免费正文章（真实无头浏览器）
+  非起点：qishuxia 适配器（真实无头浏览器）；人工 --from 导入兜底
+        → data/raw-novel/{slug}.txt（连续免费正文章摘录，尽量覆盖以留切章余量）
+        → data/raw-novel/{slug}.meta.json（qualified / unqualified 状态与审计）
+        │
+[切章与派生]
+  gb18030/UTF-8 探测 → 归一化 → 清洗 → 标题候选 → 校对策略
+  → 整份 raw 切章与守恒 → 样本截取（30 章 OR ≥100000 字，硬上限 112000）→ 指纹
+  → book_chapter_metrics 派生指标（对话占比/段落数/平均句长/章末钩子等）
+        → data/preprocess-novel/{slug}/01..30.txt + _report.json（不入库）
+        → book.novelSource + chapters(+metrics) 写回事实源（仅合格样本）
+        │
+[标注]
+  人工双栏工作台 + 外部 agent CLI 草稿导入（项目不内置 LLM）
+  → observation（含累计字数坐标）+ evidence（引文 + 文件偏移 + 章节 sha256）
+        │
+[分析与发布]
+  H1/H2/H3 构建期从事实源计算；data:check --strict 本地复核语料相关约束
+  → apps/web 静态产物（不读语料、不含原文）
 ```
-
-每一步的产物都带源与版本，`novel_source.splitRuleVersion` 记录规则集标识，使同一份原文在任一时刻可被重跑出同一结果。
 
 ## 1 编码探测
 
@@ -28,7 +43,7 @@ data/library/**
 2. `TextDecoder('utf-8', { fatal: true })` 试探 —— 抛错即非 UTF-8
 3. `gb18030` 兜底
 
-WHATWG Encoding 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此解 GBK 文件直接用 `gb18030` 即可，并能顺带解 4 字节区。`chardet` 一类库只作日志参考，不作判定依据；不要按 chunk 检测，多字节字符被切断会产生乱码。
+WHATWG Encoding 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此解 GBK 文件直接用 `gb18030` 即可，并能顺带解 4 字节区。qishuxia 页面与 TXT 已实测为 GBK（尽管 TXT 响应头误写 `charset=UTF-8`），可由此链处理。`chardet` 一类库只作日志参考，不作判定依据；不要按 chunk 检测，多字节字符被切断会产生乱码。
 
 ## 2 归一化
 
@@ -37,6 +52,7 @@ WHATWG Encoding 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此解 GB
 - 删除 `U+FEFF`（尤其行首残留 —— 它会让 `^第` 全部匹配失败，整本切出 0 章）
 - 删除零宽字符 `U+200B` / `U+200C` / `U+200D`
 - 段首全角空格 `U+3000`、`U+00A0` 统一处理
+- 从浏览器 DOM 提取的正文先转纯文本（段落以换行分隔），去掉站点导航/广告容器；保留原始章节标题用于候选标题识别
 
 ## 3 清洗
 
@@ -48,6 +64,8 @@ WHATWG Encoding 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此解 GB
 | 行内替换 | 固定话术（「本章未完，请点击下一页继续阅读」「天才一秒记住本站地址」等） | 定点替换为空 |
 
 **禁止宽匹配跨行清洗。** `本章未完.+?继续阅读` 在 DOTALL 下会吃掉正文；宽匹配「请记住本书首发域名」可能误删整段。
+
+qishuxia 正文存在站内广告注入（如句尾插入其他书名），清洗规则只做定点、可审计的短串替换，不做会伤及正文的宽匹配。起点免费章节正文来自页面状态中的 HTML 段落，转纯文本后进入同一清洗管线。
 
 ## 4 标题候选竞争
 
@@ -113,203 +131,330 @@ WHATWG Encoding 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此解 GB
 | 短章 | `<300` 字章占比 ≤5%，且每个短章标题均须命中 `感言\|请假\|公告\|求票` |
 | 超长章 | `>12000` 字章数为 0 |
 | 归一化标题重复次数 | ≤2（卷首目录 + 正文各一次） |
-| 全书守恒 | `Σ全书章节字数 + 丢弃字数 + 行内删除字数` 对比全书非空白字数，±0.5% |
+| 整份 raw 守恒 | `Σ章节字数 + 丢弃字数 + 行内删除字数` 对比 raw 非空白字数，±0.5% |
 | 章末残留 | 末 200 字内不得出现「本章未完」「下一章」 |
-| 样本上限 | 落盘样本 ≤100000 非空白字符（与 `novel_source.sampledCharCount` 上限同口径） |
+| 样本合格判据 | `样本章数 === 30 || 样本非空白字符数 >= 100000`（OR） |
+| 样本总上限 | 样本非空白字符数 ≤ `112000`（= 100000 + 单章超长阈值 12000） |
 
 判据口径全部以**非空白字符数**计（汉字、标点、字母数字，去空白），与网文平台的日更口径一致。
 
-**守恒判据只在全书尺度成立。** 切章先跑全书，再截取前 N 章落盘：若用样本章字数去比全书字数，任何超过 30 章的书都会恒定失败。书字数、章数分布、重复标题数这些判据同样在全书中算，报告里同时给出全书值与样本值。
+**采样算法**：按章顺序累加，加入下一章后若满足「满 30 章」或「累计 ≥100000 字」即停止；最后一个跨线章节完整保留。若 30 章先到（短章书），样本可少于 100000 字；若 100000 字先到（长章书），样本可少于 30 章；两者均为合格样本。样本不得超出 112000 字，单章仍受 12000 字超长判据约束。
+
+**守恒判据只在整份 raw 尺度成立。** 切章先对整份 raw 切章，再截取样本落盘：若用样本章字数去比 raw 字数，任何超过 30 章的书都会恒定失败。书字数、章数分布、重复标题数这些判据同样在整份 raw 上算，报告里同时给出 raw 值与样本值。
 
 **守恒等式不能包含「章节区间外的字符」。** 若把区间外字符也计入等式左边，等式对任何输入都恒成立，判据就抓不到最需要抓的失败：卷首若干章被误判为目录而整段吞掉。区间外字符单独报为 `chars.unassignedNonWhitespace`：`>0` 一律 warning；超过 `split.unassignedTolerance`（默认 0.5%）时额外列出区间外的候选行（行号与内容），由人工用 `splitPolicy.dropLeadingLines` / `excludedLines` 排除（前言、设定注属此类）。这个阈值**独立于守恒容差** —— 两者量的是不同东西，只是默认值相同。它不参与守恒等式，也不单列为判据，否则任何自带前言的文件都会恒失败。
+
+`data:split` 失败时不写样本、不回写事实源；但抓取/切章状态要写入本地 `data/raw-novel/{slug}.meta.json`，标记 `unqualified` 与原因。重新抓取/导入入口可重复执行；仅当样本合格且全部判据通过才标记 `qualified` 并写入切章事实字段（`novelSource`/`chapters`）。
 
 ## 7 指纹与派生指标
 
 - 指纹：对落盘后的 `NN.txt` 取 SHA-256，输入为规范化内容（UTF-8、LF、无 BOM、末尾单个换行）
-- 派生指标：每章字数、累计字数、对话占比、段落数、平均句长、章末是否有钩子句
+- 派生指标（`book_chapter.metrics`，切章/派生步骤自动计算并写入事实源）：
+  - `dialogueRatio`：引号内字符占非空白字符比例（0–1，保留 3 位小数）
+  - `paragraphCount`：非空段落数
+  - `avgSentenceLength`：平均句长（保留 1 位小数）
+  - `endsWithHook`：末段是否以疑问、省略、悬置句式结束
+  - `sceneCount`：场景切换估算，启发式，可为 `null`（准确率未验证，待定/可能移除）
 - 派生指标全部自动生成，不占人工标注预算
+- 句/词切分优先使用 Node 内置 `Intl.Segmenter('zh-CN', ...)`；不引入额外分词依赖，除非后续验证需要
+- 派生指标与指纹一起受版本/规则标识约束；重跑同一输入应得到同一结果
 
 累计字数是跨书比较的主坐标：`cumulativeCharCount` 让「第 3 章末」这类表述可以折算成「累计第 N 字」，从而排除章长差异（单章 2000–6000 字，三章对应的文本量相差可达三倍）。
 
-## 8 采集
+## 8 来源同步与元数据
+
+### 8.1 DaoSearch 核心接入（Q8=A）
+
+- `GET /sources`（1 点，9 小时刷新）：同步 11 个平台、`metricKeys`、排序/筛选档位；本地缓存至少 24 小时（`collect.sourcesCacheTtlHours`）；写入 `data/library/platforms.json` 的 `platforms[].metricKeys` 与 `syncedAt`；平台 id 必须来自 `/sources`，不得写死。
+- `GET /books/{source}/{source_book_id}`（1 点，6 小时）：补全书目元数据与 `book_metric`；批量 `GET /books?ids=...`（最多 50 本，按本计点）。
+- 字段映射（详见 `docs/db/10-db-library.md`）：
+  - `title.zh` → `book.title`（冲突优先级见 §9）；`author.zh` → 作者名候选；`genre/subgenre` → `platformCategory`；`tags[].zh` → `platformTags`；`synopsis_zh` → `synopsis`；`released.date` → `publishStartYear`；`word_count` → `wordCount`；`facets` 中 `audience` → `genderChannel`；`status`：`ongoing → serializing`、`completed → completed`、其余 `unknown`；
+  - `metrics[]` → `book_metric`：保留 `key/value/period`，`observedAt` 取 `refreshed_at`，`sourceKind = api`，`sourceUrl` 取 DaoSearch 书的 `url`；period 映射见 `docs/db/10-db-library.md`；
+  - 保存 DaoSearch 归因链接（每本书的 `url`）到书目（`book.sourceUrl`）；展示 DaoSearch 数据处必须可见链接；
+  - 不采 `latest_chapter` 作为章节进度（实测存在质量问题）；不接 `rank-history`、`/history`、`/details`、评论、书单（后续扩展）；
+  - `chapter_count` 等无落点字段不强行入库（YAGNI）；`availability.state` 仅记录到来源状态/备注或导入元数据。
+- 起点页面作为交叉校验与缺失兜底；冲突不覆盖，保留时间戳/原值；指标多源并置（`book_metric` 可按复合键保留多条来源）。
+- 请求头：`Authorization: Bearer <DAO_SEARCH_API_KEY>` + 工具名 `User-Agent`；`/limits/me` 免费检查额度；遵守 60 次/分、账号日额度与 8 并发；使用 ETag；密钥不进仓库/URL/公共页面。
+
+### 8.2 起点榜单页面采集（现有实现）
 
 两源分工，写同一张 `rank_record`：
 
 | 要什么 | 来源 | 形态 | 状态 |
 | :--- | :--- | :--- | :--- |
-| 历史月榜 top100 | 起点榜单页面 `year{YYYY}-month{MM}-` | 按榜抓，`sourceKind=crawl` | 本批次实现 |
-| 名次逐日历史（≥ 2026-10-15） | DaoSearch `rank-history` | 按书抓，`sourceKind=api` | 待密钥，本批次不实现 |
-| 书目元数据 | DaoSearch `/books/{source}/{id}` | 按书抓，`sourceKind=api` | 待密钥 |
+| 历史月榜 top100 | 起点榜单页面 `year{YYYY}-month{MM}-` | 按榜抓，`sourceKind=crawl` | 已实现 |
+| 名次逐日历史（≥ 2026-10-15） | DaoSearch `/rank-history` | 按书抓，`sourceKind=api` | 延后，不在 Q8=A 范围 |
+| 书目元数据 | DaoSearch `/books/{source}/{id}` + 起点官方书籍页 | 按书抓，`sourceKind=api/crawl` | Q8=A 接入 |
 | 零散「曾上榜」 | 人工录入 | `sourceKind=manual` | 保留 |
 
 触发方式为**手动单次**，不做定时任务：两个数据源都保留历史，不存在「不持续采集就会丢」的数据，而自动 commit 会污染事实源的 diff 质量。
 
-### 8.1 起点页面必须经真实浏览器
+#### 8.2.1 起点页面必须经真实浏览器
 
-起点对非浏览器请求返回 `202` 与一个约 200 字节的挑战页（`probe.js`），`robots.txt` 同样被这条策略挡住，拿不到真实规则。实测结论：
+起点对非浏览器请求返回 `202` 与约 200 字节挑战页（`probe.js`），实测榜单、书籍、目录、章节页均如此；`robots.txt` 同样被挡住。因此采集只能经真实浏览器，且**不做**：伪造 UA 硬闯、解析挑战脚本、维护 cookie 池、引入 Playwright。浏览器可执行文件路径来自 `collect.browserPath`（环境变量 `COLLECT_BROWSER_PATH` 优先），找不到时报错并给出候选路径，不自动下载浏览器。
 
-| 方式 | 结果 |
-| :--- | :--- |
-| `curl` / `fetch` + 浏览器 UA | `202`，209 字节挑战页，无榜单内容 |
-| 无头 Chromium `--headless --dump-dom` | 正常渲染，约 92 KB DOM，20 条书目齐全 |
-
-因此采集只能经真实浏览器，且**不做**：伪造 UA 硬闯、解析挑战脚本、维护 cookie 池。浏览器可执行文件路径来自 `collect.browserPath`（环境变量 `COLLECT_BROWSER_PATH` 优先），找不到时报错并给出候选路径，不自动下载浏览器。
-
-采集是本地命令，不进 CI：CI 只读 git，事实源全在仓库里。
-
-### 8.2 页面结构与解析口径
+#### 8.2.2 榜单解析口径
 
 | 项 | 实测值 |
 | :--- | :--- |
 | 条目容器 | `<li data-rid="{页内行号}">`，行号每页从 1 重新计数 |
 | 名次 | 条目内 `rank-tag` 的文本（第 2 页实测 21–25）；`data-rid` **不是**名次 |
-| 平台书籍 id | 条目内 `data-bid`（如 `1050460263`） |
+| 平台书籍 id | 条目内 `data-bid` |
 | 书名 | 条目内 `<h2>` 首个链接文本 |
 | 作者 | `p.author` 内 `a.name`，其 `href` 含平台作者 id（`/author/400116550/`） |
 | 分类 / 状态 | 分类链接文本；「连载」/「完本」 |
+| 简介/最新章节/更新时间 | `p.intro`；`p.update`（当前解析器提取了更新时间但 rank schema 未落盘；是否扩字段另定） |
 | 每页条数 | 20 |
-| 分页 | `year{YYYY}-month{MM}-page{N}/`，实测存在到 `page25` |
-| 月票数 | **字体混淆**：`<span class="{随机字体类}">𘠎𘠔…</span>`，字体每次请求随机，数字是私用区字形 |
+| 分页 | `year{YYYY}-month{MM}-page{N}/`，`--top` 上限 500 |
+| 月票数 | **字体混淆**：每次请求随机，本项目不采；`metricKey/metricValue` 恒为 null |
 
-月票数不采：还原它需要下载每次请求的 woff 并解码 cmap，成本与收益不成比例，而本研究需要的是名次，不是票数。`metricKey` / `metricValue` 恒为 null，此限制记录在数据模型文档的字段说明里。
+**URL 形态**：第 1 页用不带 page 后缀的模板，第 2 页起用 `year{YYYY}-month{MM}-page{N}/`；`-page1/` 从未实测，不得假定等价。
 
-**URL 形态**：第 1 页用不带 page 后缀的模板（`year{YYYY}-month{MM}-/`），第 2 页起用 `year{YYYY}-month{MM}-page{N}/`。`-page1/` 从未实测，不得假定它与无后缀等同。
+**期号自证**：页面 `<title>` 必须含期望「{YYYY}年{MM}月」。不匹配即终止。
 
-**期号自证**：页面 `<title>` 实测含「{YYYY}年{MM}月」字样（如「小说月票排行榜单_2026年11月起点小说月票排行」）。每页解析后必须先断言标题里出现了期望年月，不匹配即终止——这是唯一能拦住「请求被重定向到另一期」的信号，而那种快照结构完整、名次照样连续，光看列表根本看不出来。
+**解析完整性校验**：首页 0 条视为结构变化整期失败；后续页 0 条记警告停止；页内 `data-rid` 必须为 `1…n` 连续；`rank-tag` 必须等于 `(page-1)*20 + 行号`；末页不足 20 条正常；宁可失败，不写半份快照。
 
-**解析完整性校验**：
+#### 8.2.3 落盘、幂等与失败
 
-| 情况 | 处理 |
-| :--- | :--- |
-| 第 1 页 0 条 | 结构已变，整期失败 |
-| 第 1 页以后 0 条 | 榜单提前结束，记警告并停止翻页（不是结构破坏） |
-| 页内 `data-rid` 不等于 `1…n` 的连续序列 | 结构已变，整期失败 |
-| `rank-tag` 名次 ≠ `(page-1)*20 + 行号` | 结构已变，整期失败 |
-| 条目数与 `--top` 推算的期望数不符（末页除外） | 榜单提前结束，记警告并停止翻页 |
-| 末页（按 `--top` 推算）条目数少于 20 | 正常 |
+一期一个文件：`data/library/ranks/{boardId}-{periodKey}.json`，整体校验 schema 后原子写入。
 
-`--top` 不是 20 的整数倍时，末页本就少于 20 条，不得当成截断。宁可失败，不可写入半份快照。
+- **同源替换**：重采只替换 `sourceKind=crawl` 记录；`capturedAt` 按**期级常量**；同一期重跑若除 `capturedAt` 外逐字段相同，沿用旧值、不写盘（零 diff）。
+- **收缩保护**：新集合真子集、名次缺号、同排名换人 → 拒绝并退出码 1，需显式 `--force-shrink`；不提供泛化 `--force`。
+- **bookId 回填**：合并时按 `(platformId, platformBookId)` 查书目，命中写 `bookId`，否则 null；`data:check` 对「应绑未绑」警告。
+- **失败策略**：单页失败重试 1 次，仍失败则该期失败；区间采集停止后续期；已完成的期保留。
+- **限速**：默认 20 次/分（3 秒一笔）。
+- **bookId 与书名**：不维护单独 `book_id → book_name` 映射表；`book.title` 是当前书名权威值，`book.altTitles` 收别名/曾用名，`rank_record.platformTitle` 保留采集时原值。
 
-### 8.3 命令
+### 8.3 由榜单快照生成书目草稿（现有实现 + 扩展）
 
-```bash
-# 采一期或一段区间（区间按自然月逐期展开，含两端）
-pnpm data:ranks --board qidian-monthly-ticket --period 2026-11
-pnpm data:ranks --board qidian-monthly-ticket --period 2026-06..2026-11
+`pnpm data:books --from-rank <书名>` 在已采快照中按书名精确匹配，取最新一期记录，生成书目与作者草稿；`--slug` 必填（不自动音译）；不覆盖已有书目。
 
-# 只演算不落盘
-pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --dry-run
+- 字段来源：`book.title`、`platformId`、`platformBookId`、`platformCategory`、`status` 取自快照；`platformTags`/`wordCount`/`publishStartYear`/`synopsis`/`sourceUrl` 后续由 DaoSearch/官方页补齐；`importanceTier=untiered`；`includedReason=["由榜单快照生成，待确认"]`；作者按 §9 规则匹配。
+- `data:check` 约束：`authors.json` 内 `name` 唯一；`platformAuthorIds` 值反转后全库唯一；悬空 authorId/bookId 报错。
+- 选期与选源：先按 `periodKey` 最大值（非 `capturedAt`），再按 `sourceKind` 优先级（`api > crawl > manual`）去重，最后按书名匹配；书名命中 0 条或多条（不同 `platformBookId`）报错退出，不猜。
+- 生成结果先通过 `bookFileSchema` 与 `authorsFileSchema`，两个文件要么都写、要么都不写。
 
-# 从已采到的榜单快照生成书目草稿
-pnpm data:books --from-rank "从姑获鸟开始" --slug cong-gu-huo-niao
+## 9 标题与作者归属
+
+### 9.1 `book.title` 与别名
+
+- 不单独维护 `book_id → book_name` 映射表；当前书名的权威字段是 `book.title`，`book.altTitles` 存别名、曾用名、简繁差异。
+- 冲突优先级：
+  1. 人工确认的 `book.title`（自动脚本只补空缺，**不静默覆盖**已有标题）；
+  2. 官方平台当前书籍页中文标题（起点/番茄官方页）；
+  3. DaoSearch `title.zh`；
+  4. qishuxia 标题（仅匹配/第三方来源记录）；
+  5. 榜单快照 `platformTitle`（历史原值，永不用于覆盖当前标题）。
+- 其他来源出现且不等于 canonical 的书名，去重后写入 `book.altTitles`；无法自动判定的冲突记录待确认（本地抓取/补全报告或 book notes），不猜。
+- 版本/扫描器解析 `bookId` 时直接读 `book.title`；未绑定 `bookId` 的榜单记录显示 `platformTitle` 快照原值；绑定后 `platformTitle` 仍保留不改写。
+
+### 9.2 作者信息来源
+
+| 来源 | 作者名 | 平台作者 ID | 说明 |
+| :--- | :--- | :--- | :--- |
+| 起点榜单页 | ✅ | ✅ `/author/{id}/` | `platformAuthorId` 已落盘 |
+| 起点官方书籍页 | ✅ `og:novel:author`、JSON-LD、页面 | ✅ `/author/{id}/` | 下载时复用它 |
+| 番茄官方书籍页 | ✅ `page.author` / JSON-LD | ✅ `page.authorId`（JSON-LD `/author-page/{id}`）；内部 `originalAuthors` ID 不用 | 只读元数据，不访问锁定章节 |
+| DaoSearch `/books` | ✅ `author.zh/en` | ❌ | 仅名称核对/补全；`details.author_card` 也无平台作者 ID 且不接入 |
+| qishuxia | ✅ 作者名 | ❌ | 仅名称匹配/交叉核对，不作身份主键 |
+| 人工录入 | ✅ | 可选 | 无 ID/冲突兜底 |
+
+### 9.3 作者匹配规则
+
+写入 `data/library/authors.json`，书目通过 `authors[]`（`book_author`，`role/order`）引用：
+
+1. 已有作者 `platformAuthorIds[platformId] === 平台作者 ID` → 直接使用；若同名冲突/不同名 → 报错并由人工确认，不覆盖；
+2. 否则已有作者 `name` 精确匹配且缺少此平台 ID → 回填 `platformAuthorIds`；若已有不同 ID → 冲突报错；
+3. 否则平台作者 ID 存在 → 新建 `{platformId}-a{platformAuthorId}`；
+4. 无平台作者 ID 且无法精确匹配 → 不自动新建，要求人工补录或先补抓官方书籍页元数据。
+
+补充：`name` 全库唯一、`platformAuthorIds` 同一平台 ID 只能归属一个 author；别名/曾用名进 `aliases`；同一平台 ID 名称变化需人工确认；多作者按平台页面实际写入多条 `book_author`，不臆造；仅使用身份字段（id/name/aliases/platformAuthorIds/notes），不采集作者简介/粉丝/等级等。
+
+## 10 正文下载
+
+### 10.1 红线与范围（Q1/Q2/Q4/Q5 定稿）
+
+- **起点样本**：只接受起点官方**免费卷**内、从第 1 章开始**逐章连续**的免费正文章；公告、感言、欢迎收藏、请假、总结等非正文条目**不进入下载范围**，也不计入 30 章；一旦遇到付费/订阅章节、免费卷结束或正文章号断档立即停止；不跳卷、不跳章、不补抓 VIP 卷中的免费条目。
+- **VIP 红线**：付费/订阅章节永不请求（不发 HTTP 请求）、不解析、不落盘、不留临时 HTML；浏览器临时 profile 用后清理；异常响应（锁定/付费/无正文）直接丢弃只记原因。
+- **raw 范围**：从第 1 章起尽可能下载免费卷内全部连续免费正文章，为清洗/短章/公告排除留切章余量；不对 raw 固定截断 30 章。若实际连续免费正文章只有 N 章：N < 30 但累计非空白字符 ≥100000 仍属合格（OR 判据）；**只有 N < 30 且累计 <100000** 才标记不足/不合格；任何情况都不越过免费卷/付费边界，不触碰 VIP。
+- **切章样本**：仍按 §6 截取（最多 30 章、`30 章 OR ≥100000 字`、总上限 112000）；raw 可多于样本。
+- **非起点样本**：番茄官方匿名网页实测仅前 10 章解锁（`isChapterLock:false`，第 11 章起 true），不登录、不绕过；非起点样本以 **qishuxia 适配器**抓取为主，找不到/不足/质量不合格时人工 `--from` 导入兜底；来源差异写入状态与文档。
+- **不集成 so-novel/外部下载器**：仅参考其规则化/清洗思路；不复制 AGPL 代码/规则，不引入其遥测与随机 UA/cf-bypass。
+
+### 10.2 起点免费章节判定与提取
+
+- 通过真实无头浏览器访问书籍页/目录页；不从猜测的 URL 构造章节请求。
+- 目录页卷头标记 `免费` / `VIP`；逐章条目有锁图标（`<em class="iconfont ...">`）。**必须按逐章锁图标判断**，不能只看卷头（VIP 卷内可能混有未锁定条目；本项目范围更严格：只有免费卷内的无锁条目可选）。
+- 只取免费卷内、从第 1 章起逐章连续、且无锁标记的正文章；公告/感言按固定可审查规则排除（标题/内容特征，跳过项记录在 meta）；遇付费标记/章号断档/卷尾停止。
+- 实测示例：`神宠供应商` 第一卷 68 章免费、第二卷 250 章 VIP；`请勿高考时渡劫` 免费卷含「欢迎收藏」30 字与「上架感言加月票抽奖」875 字；`诡秘之主` 免费卷含「上架感言」，VIP 卷内有未锁定条目（仍不跨越免费卷边界）。
+- 章节页正文从页面状态（`chapterInfo.content`）与渲染 DOM 提取；请求前检查白名单、请求后检查正文非空且无锁定/付费标记；失败重试 1 次后停止该来源尝试。
+- 页面限速默认 20 次/分（3 秒一笔）；手动单次运行；不做验证码/挑战绕过。
+
+### 10.3 qishuxia 适配器与人工兜底
+
+- 只经真实无头浏览器访问；搜索表单间隔 ≥30 秒（实测）；页面/章节请求按保守限速；推荐直接接受用户提供的 qishuxia 书籍页 URL（`--url`）避免反复搜索。
+- qishuxia 页面与 TXT 实际为 GBK（TXT 响应头 charset 误标 UTF-8）；正文从 `#content` 提取或整本 TXT 解码，但**优先按书籍页目录逐章取所需连续章节**，不下载整本。
+- 已知质量风险：转载滞后、分类错标、正文广告注入、缺章；清洗后仍不合格则 `unqualified`，可人工导入替换。
+- 人工 `--from <file>`：文本同样只放连续章节（建议前 30+ 章），进入同一编码检测/切章/状态流程；来源记为 manual。
+
+### 10.4 raw 结构与下载状态
+
+`data/raw-novel/{slug}.txt` 保存“连续免费正文章摘录”（不入库）：
+
+- 由下载器按章节顺序拼接：章节标题行 + 正文段落；使用平台章节标题，保留原有章号格式（中文/阿拉伯数字）供切章候选识别；
+- 下载阶段不丢正文；广告/非正文排除/行内替换在构建 raw 前或切章清洗阶段完成，过滤项记录可追溯；
+- 编码保持原始字节或统一 UTF-8 均可，但必须记录实际编码并让 `data:split` 可探测/复现（qishuxia GBK 文本可原样保存由 gb18030 分支解码）。
+
+`data/raw-novel/{slug}.meta.json`（不入库，随 raw 清理）：
+
+```json
+{
+  "bookId": "cong-gu-huo-niao",
+  "source": "qidian | qishuxia | manual",
+  "sourceUrl": "https://...",
+  "fetchedAt": "2026-12-15T00:00:00Z",
+  "rawSha256": "...",
+  "rawFileName": "cong-gu-huo-niao.txt",
+  "range": {
+    "freeVolume": "第一卷 ...",
+    "startedAt": "第1章 ...",
+    "stoppedAt": "付费章节 / 卷尾 / 章号断档",
+    "downloadedChapters": 68,
+    "downloadedCharCount": 180000,
+    "excludedNotices": ["欢迎收藏", "上架感言"],
+    "skippedChapters": []
+  },
+  "status": "qualified | unqualified",
+  "reason": "样本合格或失败原因（不足 30 章且不足 100000 字 / 切章判据失败 / 下载失败等）",
+  "attempts": [
+    {
+      "at": "2026-12-15T00:00:00Z",
+      "action": "download | import | split",
+      "source": "qidian | qishuxia | manual",
+      "outcome": "success | failed",
+      "status": "qualified | unqualified",
+      "reason": "本次尝试的结果/原因"
+    }
+  ]
+}
 ```
 
-参数与默认值：
+- 每次抓取/切章尝试追加到 `attempts`（元素固定六字段：`at`/`action`/`source`/`outcome`/`status`/`reason`），当前状态以顶层 `status/reason` 为准；
+- 只有 `qualified` 且切章判据通过的书写入**切章相关事实字段**：`novelSource`、`chapters`（含派生 metrics，写入对应书目文件）；`book`/`author` 元数据可先由榜单或 DaoSearch 入库为书目草稿（此时没有 `novelSource`/`chapters` 块）。`unqualified` 不写 `novelSource`/`chapters`（也不写样本），但状态与原因保留在本地 meta，供后台展示和重新抓取；
+- 重新抓取入口：CLI 可重复执行 `data:download` / `data:split`（或后台等价按钮/API）；成功才原子替换 raw 与 meta，失败不覆盖上一版可用 raw；
+- 切章判据失败时 `_report.json` 照常落盘供诊断；raw 与 meta 不被删除。
 
-| 参数 | 默认 | 说明 |
+### 10.5 采集命令形态（设计目标）
+
+```bash
+# DaoSearch 来源同步与元数据（新增）
+pnpm data:sources
+pnpm data:enrich --book <slug>
+
+# 正文下载（新增）
+pnpm data:download --book <slug> --source qidian --url <bookUrl>
+pnpm data:download --book <slug> --source qishuxia --url <bookUrl>
+pnpm data:download --book <slug> --from <local.txt>
+
+# 现有
+pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
+pnpm data:books --from-rank "书名" --slug <slug>
+pnpm data:split --book <slug>
+```
+
+- 具体 CLI 名称/参数在任务卡中定格；不提供跳过免费/付费红线的 `--force` 类开关；
+- 重新抓取是同一命令的平常重跑，不是第二套入口；后台/agent 走等价 API/CLI。
+
+## 11 标注
+
+### 11.1 数据模型与坐标
+
+- 标注写入事实源书目的 `observations` / `evidences`（schema 见 `docs/db/20-db-analysis.md`）；一张表一条观测 = 书 × 维度 × 区间 × 判定；证据存自包含引文 + 定位坐标 + `chapterSha256`。
+- **两套位置坐标**：
+  - `fromChar` / `toChar`：相对落盘 `NN.txt` 的字符偏移，用于引文定位与校验（保持原定义不变）；
+  - `fromCumulativeChar` / `toCumulativeChar`（新增）：样本内非空白累计字符坐标，用于跨书比较与 H1/H2；由标注保存或草稿导入时结合本机章节正文计算；`state=absent|na` 时为空；单点观测只填 `from*`，区间才填 `to*`；
+- `state` 四态不可混淆：没有观测行 = 未评估；`assessed` 有值；`absent` 评估过但未出现；`na` 不适用；
+- 引文硬约束：单条 ≤100 字；单本累计 ≤3000 字且 ≤正文 3%；`sourceRef` 不可为空；引文只存在于 `evidence`，Markdown 只能通过 `{{obs:...}}` 引用。
+
+### 11.2 人工工作台与 agent CLI 草稿
+
+- **项目不内置 LLM 调用**、不配置模型 API key；不引入 Label Studio/Argilla/doccano 等外部服务作为事实源；
+- 人工双栏工作台（`apps/admin`，后续任务实现）：
+  - 左侧只读本机 `data/preprocess-novel/{slug}/NN.txt`，支持选中文本；
+  - 右侧按 18 个维度分组表单；选中即填入 `fromChapter`/`fromChar` 并生成 `evidence`，同时计算 `fromCumulativeChar`；
+  - 支持单值/多值维度、四态、置信度、备注、引文预览与删除；
+  - 保存走原子写入 + schema/引文/偏移校验；写后由 `data:check --strict` 本地复核。
+- **外部草稿导入（agent CLI 等）**：
+  - 项目预留草稿格式与导入接口，供 agent CLI 把本项目当工程直接阅读本机语料、生成候选标注 JSON；
+  - 草稿存在本地不入库目录（建议 `.data/annotation-drafts/{bookId}.json` 或等价路径，打包/提交时忽略）；草稿不是事实源；
+  - 导入时逐条校验：维度存在、state/value 组合、引文长度/累计配额、`fromChar`/`toChar` 范围、`chapterSha256` 与当前章节匹配、累计坐标与正文一致；
+  - 校验通过的草稿在后台人工审核中展示（接受/修改/拒绝）；人工确认后才写入 `observations` / `evidences`；`annotator` 记录最终标注者/来源（如人工或 agent-cli 草稿经人工确认），保留审计信息；
+  - 未确认草稿不得出现在静态站/事实源。
+
+### 11.3 标注流程与门槛
+
+1. 前提：该书样本 `qualified`，`novelSource` 与 `chapters` 已写入事实源，本机存在 `preprocess` 样本；
+2. 按 18 个维度完成或标记 `absent`/`na`；单值维度只能一条；
+3. 每条位置/引用型观测检查证据引文与坐标；
+4. 完成度 = 已评估维度 / 18；后台列表可筛选未完成书；
+5. 修改已确认观测需重新过校验并更新 `annotatedAt`；不做手工合并/拆分章节（通过切章策略+重跑处理）。
+
+## 12 分析
+
+- H1：单书四项（`coreSettingFirst`、`goldenFingerFirst`、`strongConflictFirst`、`firstPayoffLoop`）首现位置的累计字数均不超过该书第 3 章末的 `cumulativeCharCount`；遵守率 = 命中书数 / 样本数；
+- H2：四项首现位置的累计字数均 ≤1000（非空白字符）；跨书比较使用 `fromCumulativeChar`；敏感性分析另算 ≤300 与 ≤3000，仅作参考；
+- H3：起点（付费）vs 番茄（免费）在相同累计字数阈值下的完成率差异；样本需两平台同时具备；H3 只做平台分层，不下性别结论（v1 只取男频）；
+- 所有位置→累计字数换算依赖 `fromCumulativeChar`（事实源字段），**构建期/CI 不读取原文**即可计算 H1/H2/H3；
+- 派生指标（章节级）由切章/派生步骤写入 `book_chapter.metrics`，不占标注预算，不写入 `observation`；
+- `data:check --strict` 在本地有语料时复核：`fromChar`/`toChar` 与原文一致、`fromCumulativeChar` 与正文非空白前缀一致、证据引文与偏移匹配；`--ci` 只做 schema/引用/引文长度/指纹等无原文检查；
+- 观察渲染与 H1/H2/H3 统一读 `fromCumulativeChar`/`toCumulativeChar`（非空白累计字符；单点观测只填 `from*`，区间才填 `to*`）；当前 `apps/web/src/lib/observation.ts` 把 `fromChar`/`toChar` 当累计字数的逻辑必须改为读累计字段，`fromChar`/`toChar` 只用于文件偏移定位/引文校验；
+- 分析结果按现有设计用于综述页/详情页/矩阵；不引入新的统计阈值，不根据数据调整 H2 的 50%/1000 字等预注册阈值；
+- 章号只作表述单位，不作跨书统计轴；分析脚本/构建代码只读事实源，不读 `data/raw-novel`、`data/preprocess-novel`。
+
+## 13 冷启动与命令
+
+密钥已就绪，不再阻塞。冷启动顺序：
+
+1. `pnpm data:sources`（同步平台字典）→ `pnpm data:ranks ...`（采榜单）→ `pnpm data:books --from-rank ... --slug ...`（建书目草稿）；
+2. `pnpm data:enrich --book <slug>`（DaoSearch 元数据/metrics/归因链接，官方页校验）；
+3. `pnpm data:download --book <slug> ...`（正文；或 `--from`）→ 本地 meta 状态；
+4. `pnpm data:split --book <slug>`（切章+派生指标；合格写事实源，不合格写 meta 状态/报告）；
+5. 人工/agent CLI 草稿导入 → 人工确认标注 → `data:check --strict`；
+6. `apps/web` 构建静态站。
+
+现有命令表：
+
+| 命令 | 作用 | 状态 |
 | :--- | :--- | :--- |
-| `--board` | 无（必填） | 必须在 `platforms.json` 中已登记、`periodType = month` 且 `sourceUrlTemplate` 非空 |
-| `--period` | 无（必填） | `YYYY-MM` 或 `YYYY-MM..YYYY-MM`；入口严格校验 `^(\d{4})-(0[1-9]\|1[0-2])$`，拒绝 `2026-6`、`2026-13` 与日粒度；区间要求起 ≤ 迄 |
-| `--top` | `100` | 决定翻几页；上限 500（页面最多 25 页），超过直接拒绝 |
-| `--dry-run` | false | 照常抓取但不写盘，打印将写入的记录数与文件名；不提供“离线演算”模式 |
-| `--force-shrink` | false | **唯一**的强制开关：允许新采集集合比既有集合小或名次归属改写。不绕过任何完整性校验与 schema 校验 |
+| `pnpm data:split --book <id>` | 切章并产出 `_report.json` + 样本 + 写回事实源（仅判据通过） | 已实现（需按本设计更新样本判据/派生指标/累计字段） |
+| `pnpm data:check` | 全量校验事实源 | 已实现（需补新检查） |
+| `pnpm data:ranks ...` | 采起点历史月榜 | 已实现 |
+| `pnpm data:books --from-rank <书名> --slug <id>` | 由榜快照生成书目草稿 | 已实现（作者规则延续） |
+| `pnpm data:sources` / `data:enrich` | DaoSearch 平台字典/核心元数据 | 待实现 |
+| `pnpm data:download ...` | 免费章节正文获取/人工导入/状态记录 | 待实现 |
+| `pnpm data:annotate:import ...` | 外部草稿导入校验 | 待实现（名称以任务卡为准） |
+| `pnpm data:leak` | 本地泄露自查 | 延后 |
 
-刻意不提供泛化的 `--force`：能跳过校验的开关最终一定会被用来跳校验，而这里被跳掉的正好是“历史事实没被改写”的证据。
+`data:split` 的参数：`--raw`（默认 `data/raw-novel/{book}.txt`）、`--out`（默认 `data/preprocess-novel/{book}`）、`--book-file`、`--encoding`（只接受 `utf-8` / `gb18030` / `utf-16le`）。
 
-`--book` / `--days` 的 DaoSearch 形态**本批次不实现**：密钥未就绪，且 `rank-history` 覆盖范围仍是未验证项，提前写命令等于照文档抄接口形状。
+**`data:split` 不提供 `--force`。** 判据失败即不写样本、不回写事实源；`_report.json` 与本地 meta 照常记录，供诊断与重抓。输出目录上一轮 `NN.txt` 只在判据通过之后清理；失败的一轮不碰旧样本。
 
-### 8.4 落盘、幂等与失败
+## 14 语料准备要求
 
-一期一个文件：`data/library/ranks/{boardId}-{periodKey}.json`，写入前整体校验 schema。写文件采用「内存组装 → schema 校验 → 整文件写入」，不产生半份文件。
-
-**同源替换**：重采只替换 `sourceKind=crawl` 的记录，其他来源原样保留。`capturedAt` 按**期级常量**取时（本期本次运行一个值），不逐条取时。
-
-**幂等重跑零 diff**：若新采集集合除 `capturedAt` 外与既有集合逐字段相同（同 `platformBookId`、同 `rank`、同 `platformTitle`），沿用旧 `capturedAt`、不写盘，退出码 0。
-
-**收缩保护**（不提供旁路）：重采集合相对既有集出现以下任一情形，拒绝写盘并以退出码 1 列出差异，需显式 `--force-shrink`：
-
-- 新集合是旧集合的真子集（例如先用 `--top 100` 后用 `--top 50`）；
-- 名次区间 `[1, max(old, new)]` 内出现缺号；
-- 同一名次对应的 `platformBookId` 变了（页面漂移改写了历史，需要人看见）。
-
-这三条防的是同一件事：**“某期 top100 里有谁”是不可再生的历史事实**，重抓补不回来。范围缩小或页面改写都必须是人主动确认过的动作。
-
-**bookId 回填**：合并时按 `(榜的 platformId, platformBookId)` 现查 `data/library/books`，命中则写入 `bookId`，否则写 null。同一期重采会把新入库的书自动绑定上，不需额外命令。`data:check` 另增一条：存在 `platformBookId` 能匹配到书目、但 `bookId` 仍为 null 的记录时报警告——让“应绑未绑”在数据层就能看见，而不是等页面空白才被发现。
-
-**失败策略**：单页抓取失败重试 1 次，仍失败则该期整体失败；区间采集时**停止后续期**（连续失败大概率是被反爬盯上了，继续只会扩大代价），已完成的期保留、未完成的期不产生文件，退出码 1。
-
-**限速**：页与页之间按 `collect.rateLimitPerMinute` 间隔，默认 20 次/分（3 秒一笔）。起点无公开限额，取保守值。
-
-### 8.5 由榜单快照生成书目草稿
-
-`pnpm data:books --from-rank <书名>` 在已采快照里按书名精确匹配，取最新一期那条记录，生成：
-
-| 字段 | 取值 |
-| :--- | :--- |
-| `book.id` | `--slug` 传入，缺失即报错（不自动音译） |
-| `book.title` / `platformBookId` / `platformCategory` / `status` | 取自快照 |
-| `book.platformId` | 快照所属榜的平台 |
-| `book.wordCount` / `publishStartYear` / `synopsis` | null（页面不提供） |
-| `book.importanceTier` | `untiered`，由人工分层 |
-| `book.includedReason` | `["由榜单快照生成，待确认"]` |
-| `authors[].authorId` | 按下面四条匹配规则得出 |
-| `authors.json` 条目 | 新建时 `name` 取页面作者名，`platformAuthorIds` 记 `{platformId: 平台作者 id}` |
-
-**作者匹配顺序**（每条都必须命中同一人，不得新造同人异形 id）：
-
-1. 已有条目的 `platformAuthorIds[platformId]` 等于页面作者 id → 直接用；
-2. 否则已有条目的 `name` 精确等于页面作者名且该条目缺此平台 id → 回填 `platformAuthorIds`，不新建；
-3. 都不命中 → 新建 `{platformId}-a{平台作者 id}`；
-4. 任一环节出现「同 id 不同名」或「同名不同 id」→ 报错退出，不猜。
-
-`data:check` 同步补两条：`authors.json` 内 `name` 唯一；`platformAuthorIds` 的值反转后全库唯一（一个平台作者 id 只能属于一个 author）。原文档已声明 `name` 唯一，但此前无任何地方校验。
-
-**选期与选源**：先按 `periodKey` 取最大值（不是按 `capturedAt`），再在 `(periodKey, platformBookId)` 上按 `sourceKind` 优先级（`api` > `crawl` > `manual`）去重，最后才按书名匹配。不加这一步，等 DaoSearch 接上，同一本书恒为“多条命中”，命令立刻不可用。
-
-书名精确匹配 0 条或多条（不同 `platformBookId`）一律报错退出，不猜。
-
-生成结果必须通过 `bookFileSchema` 与 `authorsFileSchema` 校验，且两个文件要么都写、要么都不写。
-
-### 8.6 范围声明
-
-本批次只产出起点一侧的榜单数据。它支撑的是「头部定位」「入选理由」「抽样框说明」，**不支撑任何比例结论**：H1/H2 的样本仍是人工选定的书目前 30 章，H3 是免费与付费平台的组间比较，没有番茄一侧的数据之前不得引用名次作证。这条写在这里，是为了防止日后把榜单数据当成论证证据。
-
-## 9 冷启动路径
-
-平台元数据依赖 DaoSearch，而密钥需注册满一天才能创建。这不阻塞开工：
-
-- 起点榜单页面已提供书名、作者、主类·子类、完本状态、月票数，足以建立书目
-- 全书字数仅用于展示，v1 不需要
-- 跨书比较用的累计字数来自本地章节，不依赖平台
-
-因此密钥到手前可以跑通「上传 → 切章 → 标注 → 构建」全链路，密钥到位后再补元数据与名次历史。
-
-## 10 命令
-
-| 命令 | 作用 |
-| :--- | :--- |
-| `pnpm data:split --book <id>` | 切章并产出 `_report.json` |
-| `pnpm data:check` | 全量校验事实源（schema / 引用完整性 / 引文上限 / 指纹完备） |
-| `pnpm data:ranks ...` | 采集名次 |
-| `pnpm data:books --from-rank <书名> --slug <id>` | 由榜快照生成书目草稿 |
-| `pnpm data:leak` | 本地构建前的泄露自查（需要语料，只在本地跑）——**尚未实现，延后到首批观测落地** |
-
-`data:split` 的参数：`--raw`（默认 `data/raw-novel/{book}.txt`）、`--out`（默认 `data/preprocess-novel/{book}`）、`--book-file`、`--encoding`（覆盖编码探测，只接受 `utf-8` / `gb18030` / `utf-16le`）。
-
-**`data:split` 不提供 `--force`。** 判据失败即不写样本、不回写事实源；`_report.json` 照常落盘，证据不丢。需要「先看一眼切坏的样本」时用 `runSplit()` 的返回值，不靠绕过判据的开关。
-
-输出目录里上一轮的 `NN.txt` 在**判据通过之后**才清理：失败的一轮不碰旧样本，避免「重跑一次把基线弄丢」。
-
-## 11 语料准备要求
-
-切章脚本假定**一个 txt 文件就是一本可供本研究采样的单本小说**。不符合时会被判据拒绝，这是预期行为：
+切章脚本假定一个 txt 是**一本可研究小说的连续正文文本**，现在通常是免费卷内逐章连续的免费正文章摘录（可能多于 30 章，由切章截取样本）：
 
 | 情形 | 表现 | 处理 |
 | :--- | :--- | :--- |
-| 多卷合订（如「全套」） | 每卷章号从 1 重启，出现大量重名标题、序号非单调、超长章；报告会给出「疑似 N 卷合订」与卷边界行号 | 按报告提示把文件拆成多本，逐本重跑。工具不自动拆卷，也不为拆出的卷派生 `bookId` |
-| Big5 编码文本 | UTF-8 探测失败后回落到 gb18030，解出成片错字，最终以「只识别到 0 章」失败 | 先转成 UTF-8 再切章；`novel_source.rawSha256` 记录转码后字节，原始编码写进 `novelSource.notes` |
-| 单章超 12000 字 | 超长章判据失败 | 若不是合订，就是漏识别标题，回切章校对补规则 |
-| 全书无章节号 | 只用空行分隔 | 走 `splitPolicy.manualBoundaries` 兜底 |
-| 章节本身就很长（纸质出版物常见） | 中位数与 P90 超阈 | 不属于本项目采样范围（单章 2000–4000 字），要么换样本，要么在综述里声明口径差异 |
+| 公告/感言混入（如「欢迎收藏」30 字） | 短章标题不命中闲话词 → 判据失败；或挤占前 30 章 | 下载阶段排除并记录 `excludedNotices`；人工导入由 `splitPolicy.excludedLines` 排除 |
+| 多卷合订本 | 每卷章号从 1 重启，重名、超长章、守恒失败 | 工具不自动拆卷；按报告拆成多本逐本跑 |
+| Big5 编码 | UTF-8 探测失败回落 gb18030 成错字，0 章失败 | 先转 UTF-8 再切；原始编码记入 novelSource.notes |
+| 单章 >12000 字 | 超长章判据失败 | 非合订则补规则/校对 |
+| 无章节号 | 只用空行分隔 | 走 `splitPolicy.manualBoundaries` 兜底 |
+| 章节本身很长（纸质出版物） | 中位数/P90 超阈 | 不属本项目采样范围；换样本或声明口径差异 |
+| raw 不足 30 章且不足 100000 字 | 样本不合格 | 标记 unqualified；重新抓取/换书/人工导入；不触碰 VIP |
 
-实测两本语料的表现差异印证了上表：一本常规网文（759 章、中位数 2305 字、未归属 0.16%）通过；一本七卷合订（248 章、中位数 23 字、重复标题 17 个、全书守恒误差 11.56%）被判据拒绝。后者不是脚本缺陷，是语料形态不符。
+实测参考：常规网文 759 章（中位数 2305 字，未归属 0.16%）通过；七卷合订 248 章（中位数 23 字，重复标题 17 个，守恒误差 11.56%）被判据拒绝，属语料形态不符。
+
+## 15 范围声明
+
+榜单数据支撑「头部定位」「入选理由」「抽样框说明」，**不支撑任何比例结论**：H1/H2 的样本是人工选定的书目前 30 章（或累计 10 万字先到），H3 是免费与付费平台的组间比较；没有番茄一侧的数据之前不得引用名次作证。正文获取仅限免费章节，原始文本与派生样本只在本机，不入库、不进 CI、不进静态产物。

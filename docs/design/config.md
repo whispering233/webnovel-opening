@@ -4,10 +4,10 @@
 
 | 键 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `paths.rawNovel` | `data/raw-novel` | 原始文本目录，不入库 |
+| `paths.rawNovel` | `data/raw-novel` | 原始文本目录，不入库；同目录下 `{slug}.meta.json` 保存抓取/样本状态 |
 | `paths.preprocessed` | `data/preprocess-novel` | 切章产物目录，不入库 |
 | `paths.library` | `data/library` | 唯一事实源目录，入库 |
-| `paths.derived` | `.data` | 派生索引入口，v1 未使用 |
+| `paths.derived` | `.data` | 派生索引入口，v1 未用于主要流程；草稿/分析缓存可用（不入库） |
 
 路径默认值目前由各命令自己给出，尚未抽成配置对象：`scripts/split/index.ts`（`--raw` / `--out` / `--book-file`）、`scripts/collect/ranks.ts` 与 `scripts/collect/books.ts`（`resolve('data','library')`）、`scripts/data-check/index.ts`（`--root` 默认 `data/library`）、`apps/web/src/content.config.ts` 与 `apps/web/src/lib/remark-references/load-sources.ts`（相对路径 `../../data/library`）。`scripts/collect/config.ts` 只放采集参数，不含路径。本表是这些默认值的口径声明；抽取集中常量是后续批次的事，当前只要求 `apps/web` 不出现指向语料目录的字面量，由构建门禁 2 强制。
 
@@ -15,11 +15,14 @@
 
 | 键 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `scope.maxChapters` | `30` | 采样章数上限 |
-| `scope.maxChars` | `100000` | 采样累计字数上限 |
-| `scope.truncate` | `wholeChapter` | 按整章截断，不切章内 |
+| `scope.maxChapters` | `30` | 采样章数上限；达到 30 章即满足样本判据 |
+| `scope.maxChars` | `100000` | 样本字数阈值；达到即满足样本判据 |
+| `scope.maxSampleChars` | `112000` | 样本非空白字符总硬上限（`100000 + 12000`）；超过即不合格 |
+| `scope.truncate` | `wholeChapter` | 按整章截断，不切章内；跨过 100000 字的最后一章完整保留 |
 
-采样上限取两者先到者。跨书比较用累计字数，不用章号。
+样本判据是 **OR**：`样本章数 === 30 || 样本非空白字符数 >= 100000`。按章顺序累加，满足任一条件即停止；最后一个跨线章节完整保留，因此样本可能略超 100000 字，但不得超过 `scope.maxSampleChars`（112000）。单章超长判据 `split.overlongChapter = 12000` 独立生效。跨书比较用累计字数（非空白字符），不用章号。
+
+**语义范围**：下载得到的 raw 是连续免费正文章摘录，不是平台全书；切章文档与报告中「全书」均指「整份 raw 文本」，`novel_source.chapterCount` / `totalCharCount` 也只描述这份摘录。
 
 ## 切章
 
@@ -27,10 +30,12 @@
 | :--- | :--- | :--- |
 | `split.encodings` | `["utf-8","gb18030","utf-16le"]` | 探测顺序，BOM 优先于试探 |
 | `split.titleMaxLength` | `40` | **标题体**最大长度（去掉「第X章」后的部分）；整行不受此限 |
-| `split.unassignedTolerance` | `0.005` | 章节区间外字符占全书非空白字符的比例阈值；`>0` 一律 warning，超过此值额外列出候选行 |
+| `split.unassignedTolerance` | `0.005` | 章节区间外字符占整份 raw 文本非空白字符的比例阈值；`>0` 一律 warning，超过此值额外列出候选行 |
 | `split.tocBodyMaxChars` | `20` | 目录块判定的「近空」阈值：相邻候选之间非空白字符数低于此值才算目录条目 |
 | `split.ruleVersion` | 见 `data/library` 记录 | 规则集标识，写入 `novel_source.splitRuleVersion` |
 | `split.dropLeadingLines` | `0` | 丢弃前 N 行，用于卷首目录 |
+| `split.shortChapter` | `300` | 短章阈值（非空白字符） |
+| `split.overlongChapter` | `12000` | 单章超长阈值（非空白字符）；也是样本 112000 上限的推导项 |
 
 标题体 41–60 字的行仍进候选表并被接受，置信度 0.35、报告中标记 `long-title`；超过 60 字的标题体不进候选。上限衡量的是标题体而非整行 —— 中英双语标题的标题体常在 40 字内，硬拒整行会把整章并进上一章。
 
@@ -68,21 +73,38 @@
 | `collect.pageSize` | `20` | 起点列表每页条数，用于校验解析完整性 |
 | `collect.retry` | `1` | 单页抓取失败重试次数 |
 | `collect.maxPeriodsPerRun` | `12` | 单次区间展开的期数上限，防止一气之下扫全部历史 |
+| `collect.maxPages` | `25` | 单次榜单抓取的页数上限（`topN` 之外的第二道保护，按 20 条/页约 500 名） |
 | `collect.browserPath` | 空（自动探测） | 无头浏览器可执行文件；空值时依次尝试 `COLLECT_BROWSER_PATH`、常见安装路径，找不到即报错并列出候选 |
 | `collect.sourcesCacheTtlHours` | `24` | 平台字典缓存时长（数据源文档要求缓存一天） |
 
 `collect.*` 的运行时定义在 `scripts/collect/config.ts`，本表与它同批对齐；不散写成命令里的字面量。
 
+## 正文下载
+
+| 键 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `download.rateLimitPerMinute` | `20` | 章节页/页面请求限速（3 秒一笔） |
+| `download.retry` | `1` | 单页失败重试次数；仍失败则记录并停止该来源尝试 |
+| `download.qishuxiaSearchIntervalSeconds` | `30` | qishuxia 搜索表单的最小间隔（站点实测限制） |
+| `download.qishuxiaRateLimitPerMinute` | `20` | qishuxia 书籍/章节页抓取限速 |
+| `download.browserPath` | 空（复用 `collect.browserPath` / `COLLECT_BROWSER_PATH`） | 真实无头浏览器路径，不自动下载浏览器 |
+
+- 下载范围只接受免费卷内、从第 1 章起逐章连续的无锁免费正文章；公告/感言/欢迎收藏等非正文不进入 raw，也不计入 30 章；遇付费/订阅/章号断档/免费卷结束即停；VIP 章节永不请求、不落盘。
+- 上述范围是**硬规则，不提供关闭开关**；不提供跳过锁定章节、跳过卷/章或抓取 VIP 的配置项。
+- 起点样本走起点官方免费章节；非起点样本以 qishuxia 适配器为主，失败/质量不合格走人工 `--from` 导入。
+- 原始文本为连续免费正文章摘录，尽量覆盖免费卷全部连续免费正文章以留切章余量；不对 raw 做固定 30 章截断。
+- 每次抓取/切章尝试写 `data/raw-novel/{slug}.meta.json`（不入库）：`status` 为 `qualified` / `unqualified`，附带原因、来源、时间、raw SHA、实际章数/字数、停止原因与跳过条目；只有合格且切章判据通过的书写入切章事实字段（`novelSource`/`chapters`），`book`/`author` 元数据可先入库为草稿。重新抓取原子替换，失败不覆盖上一版可用 raw。
+
 ## 环境变量
 
 | 变量 | 必填 | 说明 |
 | :--- | :--- | :--- |
-| `DAOSEARCH_KEY` | 采集时需要 | DaoSearch API 密钥。只在本地 `.env`，不进 git、不进 CI |
-| `DAOSEARCH_USER_AGENT` | 采集时需要 | 必须写明工具名，数据源要求 |
-| `DAOSEARCH_BASE_URL` | 否 | 默认 `https://daosearch.io/api/v1` |
-| `COLLECT_BROWSER_PATH` | 否 | 无头浏览器可执行文件路径，优先于 `collect.browserPath` |
+| `DAO_SEARCH_API_KEY` | 采集时需要 | DaoSearch API 密钥，放在 `Authorization: Bearer <key>`。只在本地 `.env.local`（或 `.env`），不进 git、不进 CI、不进 URL |
+| `DAO_SEARCH_USER_AGENT` | DaoSearch 采集时需要 | 必须写明工具名；本项目建议固定为 `webnovel-opening-research/0.1` 或正式标识 |
+| `DAO_SEARCH_BASE_URL` | 否 | 默认 `https://daosearch.io/api/v1` |
+| `COLLECT_BROWSER_PATH` | 否 | 无头浏览器可执行文件路径，优先于 `collect.browserPath` / `download.browserPath` |
 
-`.env` 与 `.env.*` 已被忽略，`.env.example` 入库。CI 不放这两个变量 —— **构建不采集**，事实源全在 git 里。
+`.env` 与 `.env.*` 已被 `.gitignore` 忽略；`.env.example` 应入库（只放占位名，不放真实密钥；当前仓库尚未创建）。CI 不放这些变量 —— **构建不采集**，事实源全在 git 里。
 
 ## 站点
 
@@ -108,3 +130,6 @@
 - 跨平台标签归一的映射表
 - 多用户与鉴权
 - 泛化 `--force`：切章与采集都不提供。采集只有 `--force-shrink`（允许集合收缩），切章判据失败即不写样本与事实源
+- 跳过付费/订阅章节的开关：硬规则，不提供任何配置或旁路
+- 内置 LLM 调用：项目不集成模型调用；标注草稿由外部 agent CLI 等工具生成后再导入
+- 单独的 `book_id → book_name` 映射表：由事实源 `book.title` / `book.altTitles` 派生，不维护第二份映射

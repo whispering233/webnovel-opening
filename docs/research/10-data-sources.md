@@ -2,336 +2,317 @@
 
 ## 1. 一句话摘要
 
-本项目的数据由四个互不重叠的来源拼成：起点月票榜页面（人工可访问的历史榜单快照）、DaoSearch 只读 API（结构化书目与 metric 指标）、本地私有语料（章节正文，不入库）、手工录入表（补零散无来源记录）。凡是正文，一律不落库、不进 git、不进静态产物。
+本项目的数据由六类来源拼成：起点榜单与书籍页面（历史月榜快照、官方元数据、免费章节正文）、DaoSearch 只读 API（结构化书目元数据与 metric 指标）、qishuxia.com（非起点样本与兜底的第三方正文来源）、番茄官方网页（仅元数据，匿名只能读前 10 章）、本地私有语料（正文，不入库）、手工录入（补零散无来源记录）。凡是正文，一律不落库、不进 git、不进静态产物；付费/订阅章节永不请求。
 
 ### 数据源总览
 
-| 数据源 | 覆盖数据 | 获取方式 | 鉴权 | 限额 | 验证状态 |
+| 数据源 | 覆盖数据 | 获取方式 | 鉴权 | 限额/节奏 | 验证状态 |
 | --- | --- | --- | --- | --- | --- |
-| 起点月票榜页面 | 历史月榜名次、书名、作者、主类·子类、简介片段、月票数、状态、更新时间 | 浏览器抓取 HTML，URL 模板 | 无鉴权 | 未注明（页面公开） | 部分实测（见 3.1） |
-| DaoSearch API | 书目元数据、各平台 metric 当前值、评论、相似书、名次历史 | HTTPS GET，JSON | `Authorization: Bearer <key>` + 工具名 User-Agent | 60 请求/分钟/账号；5,000 点/天/账号；1,000,000 点/天全 API；8 个并发请求 | 文档已抄录，接口未实跑 |
-| 本地语料 | 章节正文、章节指纹 | 本地文件读取 | 无 | 无（本地磁盘） | 格式约定已定，样书未落地 |
-| 手工录入 | 零散上榜记录、无可靠来源的名次 | 直接写表/文件 | 无 | 无 | 约定已定，表结构未定 |
+| 起点榜单页 | 历史月榜名次、书名、作者、主类·子类、简介片段、最新章节、更新时间、状态、封面；月票数被字体混淆 | 真实无头浏览器抓 HTML，URL 模板 | 无 | 页面无公开限额，保守 20 次/分 | 已实测（2026-12-14） |
+| 起点书籍/目录/章节页 | 官方元数据（字数、推荐、标签、简介、首发日期、章节数等）；免费/VIP 标记；免费章节正文 | 真实无头浏览器，逐页读取；非浏览器请求返回 202 挑战页 | 匿名可读免费内容；VIP 需订阅 | 同上；VIP 不请求 | 已实测免费章节；VIP 仅看元数据标记 |
+| DaoSearch API | 书目元数据、当前指标、每日指标历史、逐日名次、来源说明、分类标签、榜单、书单等 | HTTPS GET，JSON | `Authorization: Bearer <key>` + 工具名 User-Agent | 60 次/分/账号；新账号当前实测 2,000 点/天；默认 5,000 点/天；8 并发；API 全局 100 万点/天 | 已实跑（21 个接口文档与核心接口响应） |
+| qishuxia.com（奇书网） | 第三方转载书籍的目录、章节正文、整本 TXT | 真实无头浏览器；直接 curl 返回 403；搜索表单 POST | 无（公开站点） | 搜索间隔 ≥30 秒；页面未知，按保守节奏 | 已实测书籍页/章节页/TXT |
+| 番茄官方网页 | 书籍页元数据（书名、作者名与作者 ID、目录、章节锁定标记）；第 1 章正文 | 真实无头浏览器 | 匿名 | 未测试节流；仅元数据使用 | 已实测（2026-12-15） |
+| 本地语料 | 章节正文、章节指纹 | 本地文件读取 | 无 | 无（本地磁盘） | 格式约定已定，下载器设计中 |
+| 手工录入 | 零散上榜记录、无来源记录、人工导入正文 | 直接写文件/`--from` 导入 | 无 | 无 | 约定已定 |
 
 ## 2. 字段 × 数据源矩阵
 
-行 = 数据类别，列 = 数据源。`✅ 可取` 表示字段完整可得；`⚠️ 部分` 表示口径受限或只能间接推导；`— 不可取` 表示该源没有这项数据。
+行 = 数据类别，列 = 数据源。`✅ 可取`；`⚠️ 部分`；`— 不可取`。
 
-| 数据类别 | 起点月票榜页面 | DaoSearch API | 本地语料 | 手工录入 |
-| --- | --- | --- | --- | --- |
-| 书目元数据（书名/作者/状态/字数） | ⚠️ 书名、作者、完本或连载状态、最新更新时间可读；**无字数**；无平台内部 ID | ✅ `title.zh`/`title.en`、`author`、`status`、`word_count`、`source_book_id` | — | ⚠️ 只有录入人手写的那几列，口径不可控 |
-| 平台分类标签 | ⚠️ 只有「主类 · 子类」两级，如「都市 · 都市异能」；是页面展示分类，不是平台标签体系 | ⚠️ 目录中有「分类」「标签」接口，但参数与响应未抄录，字段口径未知 | — | — |
-| 各项 metric 当前值 | ⚠️ 仅月票数一项，且只在月票榜语境下有 | ✅ `metrics` 为数组，每项含 `key`/`label`/`value`/`period`，如 `monthly_votes` 配 `period: month`、`recommendation_votes` 配 `period: all_time` | — | — |
-| 名次历史 | ⚠️ 只能由「逐个历史月份页面」拼出月度名次序列，粒度是月榜快照，不是逐日名次 | ⚠️ `GET /books/{source}/{source_book_id}/rank-history` 提供，`days` 取 1–365，但覆盖哪些榜单类型未验证 | — | ✅ 可录，`rank` 允许为空 |
-| 历史月榜快照 | ✅ 核心能力。`year{YYYY}-month{MM}-` 模板指向历史期号页面 | ⚠️ 目录中有「榜单列表」「单个榜单」，是否为当前快照还是含历史未验证 | — | — |
-| 章节正文 | — | — | ✅ 唯一来源 | — |
-| 章节指纹 | — | — | ✅ 由正文计算，随切章产物一起生成 | — |
+| 数据类别 | 起点页面 | DaoSearch API | qishuxia | 番茄官方网页（匿名） | 本地语料 | 手工录入 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 书名（中文） | ✅ 榜单页/书籍页 | ✅ `title.zh` | ✅ 页面标题 | ✅ `bookName` | — | ⚠️ 人工录入 |
+| 曾用名/别名 | — | ✅ `other_names` | — | — | — | ⚠️ 可录 |
+| 作者名 | ✅ 榜单页/书籍页/目录页 | ✅ `author.zh` | ✅ 页面 | ✅ `authorName` | — | ⚠️ 人工录入 |
+| 平台作者 ID | ✅ 榜单页/书籍页链接 | — | — | ✅ `page.authorId`（另有内部 `originalAuthors` ID，不用它作平台 ID） | — | ⚠️ 可录 |
+| 状态/字数 | ✅ 书籍页（字数如 110.18 万） | ✅ `status` / `word_count` | ⚠️ 状态/字数不可靠 | ✅ 书籍页/目录 | — | ⚠️ 人工录入 |
+| 平台分类/标签 | ✅ 主类·子类/标签 | ✅ `genre`/`subgenre`/`tags`/`facets` | ⚠️ 分类可能错标 | ✅ 分类 | — | — |
+| 简介 | ✅ 书籍页 | ✅ `synopsis_zh` | ✅ 简介 | ✅ 书籍页 | — | ⚠️ 可录 |
+| 首发日期/年份 | ✅ 书籍页 JSON-LD | ✅ `released`（带精度） | — | ✅ 书籍页 | — | ⚠️ 可录 |
+| 当前指标（月票/推荐/粉丝等） | ⚠️ 仅书籍页明文月票/推荐；榜单页月票字体混淆 | ✅ `metrics` 数组，带 `key/value/period` | — | ⚠️ 书籍页部分计数 | — | — |
+| 每日指标历史 | — | ✅ `/history`（2026-10-15 起） | — | — | — | — |
+| 逐日名次历史 | ⚠️ 月榜逐月页面可拼月粒度 | ✅ `/rank-history`（按 board/channel，2026-10-15 起） | — | — | — | ✅ |
+| 当前榜单 | ✅ 页面（按月份寻址） | ✅ `/{source}/rankings[/{board}]` | — | ✅ 书籍页 | — | — |
+| 免费/付费标记 | ✅ 目录页卷级 + 逐章锁图标；书籍页 `chapter-locked` | — | — | ✅ 目录 `isChapterLock`/`needPay`/`isPaidPublication`/`isPaidStory` | — | — |
+| 免费章节正文 | ✅ 浏览器可读免费章节（实测第 1 章） | — | ✅ 章节页 `#content`；整本 TXT | ⚠️ 实测仅前 10 章解锁（`isChapterLock:false`） | ✅ 唯一入库之外来源 | — |
+| 付费/订阅章节 | ❌ 不请求、不解析、不落盘 | — | — | ❌ 不请求锁定章节 | — | — |
+| 章节指纹 | — | — | — | — | ✅ 由切章产物计算 | — |
 
 口径差异备注：
 
-- 月票数是**月榜口径**（当期累计），`monthly_votes` 带 `period: month`，两者语义接近但取值时点不同，不可直接等值比较。
-- 起点页面的「主类 · 子类」与 DaoSearch 的「分类/标签」不是同一套 taxonomy，跨源合并前必须先建映射，否则会把同一本书分到两个类。
-- 名次：起点月榜页面给的是「该月月榜第 N 名」，DaoSearch `rank-history` 给的是某榜单的逐段历史，两者名次不可跨榜单比较。
+- DaoSearch 与起点页面存在缓存时间差：DaoSearch 单书每 6 小时更新，`refreshed_at` 必须随记录保存；起点页面是实时值。两者冲突时保留时间戳，不把不同时间的数值当同一时点。
+- 起点页面「月票数」在榜单页被随机字体混淆；书籍页 `#monthCount` 为明文，可作交叉校验。
+- 起点页面的主类·子类与 DaoSearch `genre/subgenre` 基本对应；标签集合不完全一致（实测 `神宠供应商`：起点标签为「丧尸/宠物/穿越/轻松」，DaoSearch 为「御兽流/轻松/宠物/航海/穿越」）。
+- qishuxia 是第三方转载站：存在广告注入、分类错标、章节滞后；只能作为正文来源之一，不能当平台官方元数据来源。
+- 番茄官方匿名网页只能读前 10 章（实测）；不尝试登录/绕过锁定，也不使用其锁定章节。
 
 ## 3. 各数据源
 
-### 3.1 起点中文网榜单页面
+### 3.1 起点页面
 
-#### 用途
+#### 3.1.1 月票榜列表页
 
-拿历史月榜的静态快照：某年某月的月票榜前 N 名，含名次、书名、作者、分类、月票数。这是本项目「历史月榜」这一数据的唯一来源。
+- 入口：`https://www.qidian.com/rank/yuepiao/`
+- 历史月份模板：`https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/`；实测 `year2020-month06-` 与 `year2026-month11-` 均可访问；当前 2026-12 页面标题为「2026年12月」。
+- 分类段：`yuepiao/chn{N}/`；分页：`year{YYYY}-month{MM}-page{N}/`（第 1 页无后缀，`-page1/` 未验证）；每页 20 条。
+- 实测 2026-12 月榜页面条目字段：名次（`rank-tag`）、`data-bid`、封面 URL、书名、作者名 + 作者 ID（`my.qidian.com/author/{id}/`）、两级分类、连载/完本、简介片段（`p.intro`）、最新章节标题/链接与更新时间（`p.update`）、字体混淆的月票数。
+- 访问方式：`fetch`/`curl` 任意页面均返回 `202` + 约 209 字节挑战页；真实无头浏览器 `--headless --dump-dom` 正常渲染；`robots.txt` 同样被挑战页挡住。
+- 月票数：`<span class="{随机字体类}">𘠎…</span>月票`，每次请求字体名/文件随机；本项目不还原榜单月票数。
 
-#### 获取方式
+#### 3.1.2 书籍详情页
 
-- 榜单入口：`https://www.qidian.com/rank/yuepiao/`
-- 历史月份 URL 模板：`https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/`
+实测 `https://www.qidian.com/book/1050460263/`（神宠供应商，浏览器返回约 200 KB DOM）：
 
-实测两例：
+- meta / Open Graph：`og:title`、`og:description`、`og:image`、`og:novel:category`、`og:novel:author`、`og:novel:status`、`og:novel:update_time`、`og:novel:latest_chapter_name`、`og:novel:author_link`（`/author/{id}/` 或 `my.qidian.com/author/{id}/`）。
+- JSON-LD：`Book` 对象含 `name`、`url`、`identifier`（`QIDIAN_BOOK_ID`）、`author.name`/`author.url`、`genre`、`description`、`datePublished`、`dateModified`、`additionalProperty`（连载状态、最新章节）。
+- DOM：`#bookName`、`.author`、`.update-time`、`.book-latest-chapter`、`.book-attribute`（状态、签约、VIP、分类/子分类）、`.intro`（作品说明）、`.count`（字数如 110.18 万字、总推荐、周推荐）、`#book-intro-detail`（简介）、`.all-label`（榜单标签、标签链接）、`#monthCount`（明文月票）、`#recCount`（周推荐票）、章节列表（318 个 `li.chapter-item`，其中 250 个带 `chapter-locked`）。
+- 作者其他作品与封面 URL 也可读；不引入额外字段。
 
-| URL | 页面标题 | 备注 |
-| --- | --- | --- |
-| `https://www.qidian.com/rank/yuepiao/year2020-month06-/` | 2020年6月起点小说月票排行 | 第 1 名《万族之劫》，月票数 126657 |
-| `https://www.qidian.com/rank/yuepiao/month01/` | 2026年1月起点小说月票排行 | `month01` 指历史期号 1 月，**不是**「当月」 |
-| `https://www.qidian.com/rank/yuepiao/year2026-month11-/` | 2026年11月起点小说月票排行 | 第 1 名《神宠供应商》，月票数 148670 |
+#### 3.1.3 目录页与章节页
 
-- 分类段：在 `yuepiao/` 后插入 `chn{N}/`。实测出现过的 N：`chn0`、`chn1`、`chn2`、`chn4`、`chn5`、`chn6`、`chn7`、`chn8`、`chn9`、`chn10`、`chn12`、`chn15`、`chn21`、`chn22`、`chn20109`。
-- 分页：末尾加 `page{N}`，实测存在 `page2` … `page25`，每页 20 条。按此推算单期最多 500 条。
+- 目录页 `/book/{bid}/catalog/`：按卷分组，卷头标注 `<span class="free">免费</span>` 或 `订阅本卷` + `<span class="vip">VIP</span>`；章节条目 `li > h2.book_name > a`，`title` 属性含「书名 章节名 首发时间 章节字数」；锁定章节条目带 `<em class="iconfont ...">` 锁图标（免费条目没有）。
+- **必须按章节判断，不能只看卷头**：实测 `诡秘之主` VIP 卷内也存在未锁定条目（第 2 卷 85 条中 84 条锁定；第 9 卷 54 条中 41 条锁定）。
+- 实测 `神宠供应商`：318 章，第一卷 68 章免费，第二卷 250 章 VIP；`请勿高考时渡劫` 免费卷 75 条（含「欢迎收藏」30 字、「上架感言加月票抽奖」875 字）；`诡秘之主` 免费卷 130 条（含「上架感言」）。免费卷会混入公告/感言等非正文条目。
+- 章节页 `/chapter/{bid}/{cid}/`：免费章节无需登录，正文嵌入页面状态（`chapterInfo.content`，`isLogin:0`、`isBuy:0`、`vipStatus:0`、`wordsCount`）并渲染在 DOM；VIP 章节页面不访问。
 
-#### 访问方式（已复核）
+#### 3.1.4 与 DaoSearch 交叉复核
 
-| 方式 | 结果 |
-| --- | --- |
-| `curl` / `fetch` + 浏览器 UA | `202` + 约 209 字节挑战页（`/C2WF946J0/probe.js`），无榜单内容 |
-| `robots.txt` | 同样返回上述挑战页，**拿不到真实规则** |
-| 无头 Chromium `--headless --dump-dom` | 正常渲染，约 92 KB DOM，20 条书目齐全 |
-
-结论：采集只能经真实浏览器；抓取边界无法从 `robots.txt` 读取，只能靠保守限速、只取必要字段、手动单次触发来自律。
-
-#### 月票数的字体混淆（已复核）
-
-月票数不是明文：
-
-```html
-<span class="xhVWYXjG">𘠎𘠔𘠌𘠑𘠓𘠋</span>月票
-```
-
-外层 `<style>` 里声明了同名的 `@font-face`，woff 来自 `qdfepccdn.qidian.com/gtimg/qd_anti_spider/`，**字体名与文件名每次请求随机**（两次实测分别得到 `aSvMAwaM` 与 `xhVWYXjG`），字符是私用区码位，真实数字由字体轮廓给出。
-
-还原路径需下载每次的 woff 并解码 cmap，成本与收益不成比例：本项目需要的是名次，不是票数。因此 `metricKey` / `metricValue` 恒为 null。
-
-页面侧栏可见的榜单列表：月票榜、畅销榜、留存榜、阅读指数榜、书友榜、推荐榜、追读榜、收藏榜、更新榜、VIP收藏榜、新书榜（含「签约新书榜」「潜力榜」「未签约新书榜」）、女生精选榜、女生月票榜。
-
-页面可见的分类：全部 / 玄幻 / 奇幻 / 武侠 / 仙侠 / 都市 / 现实 / 军事 / 历史 / 游戏 / 体育 / 科幻 / 诸天无限 / 悬疑灵异 / 轻小说 / VIP新作。
-
-#### 鉴权与限额
-
-人工可访问，无需鉴权。页面未给出任何速率说明，抓取节奏需自行保守设定。
-
-#### 返回字段
-
-名次、书名、作者、主类·子类（如「都市 · 都市异能」）、简介片段、月票数（**字体混淆，取不到真实值**）、完本/连载状态、最新更新时间。
-
-结构化提取可用的锚点（实测）：
-
-| 字段 | 位置 |
-| --- | --- |
-| 名次 | `<li data-rid="N">` |
-| 平台书籍 id | 条目内 `data-bid` |
-| 书名 | 条目内 `<h2>` 首个链接文本 |
-| 作者 | `p.author` 内 `a.name`，`href` 含平台作者 id（`/author/400116550/`） |
-| 分类 / 状态 | 分类链接文本 / 「连载」「完本」 |
+- 历史月榜：起点 `year2026-month11-` 第 1 名「神宠供应商」与 DaoSearch `rank-history` 中 `yuepiao/overall` 2026-11-30 第 1 名一致。
+- 当前月榜（2026-12）：起点页面前 9 名与 DaoSearch 快照顺序一致，第 10 名不同（起点 `1984：从川菜馆开始`，DaoSearch 快照第 10 为 `异度旅社`、第 11 为 `1984`）；双方刷新时间不同，说明时间差是主因。
+- 单书对比（神宠供应商）：
+  - 书名/作者/平台 ID/分类/状态一致（起点「连载」↔ DaoSearch `ongoing`）；
+  - 字数：起点 110.18 万 vs DaoSearch 1,089,486；
+  - 月票：起点 #monthCount 31,490 vs DaoSearch 30,898（快照 2026-12-14T15:15:05Z）；
+  - 总推荐：起点 42.8 万 vs DaoSearch 425,902；
+  - 章节：起点 318 章 vs DaoSearch 317 章（同一缓存时点）；
+  - `latest_chapter`：DaoSearch 返回「第六十八章：镜月大鳄！」，起点为「第318章：再见了，我的挚友」——**DaoSearch 该字段存在质量问题，不作为章节进度依据**；
+  - 标签集合不同（见上）。
 
 #### 已知坑
 
-- `month{MM}` 是历史期号，不是相对当前月的偏移。写死「当月」逻辑会取错期。
-- 分类 `chn{N}` 的编号不是连续整数，实测缺 `chn3`、`chn11`、`chn13`、`chn14` 等；不要把 N 当遍历上界，也不要当分类枚举顺序。
-- 分页只实测到 `-page2`，`page{N}` 的上界未知。
-- 页面给的是展示分类，不是可筛选的结构化标签。
-- 同一本书在不同月份的页面里，简介片段和分类可能已更新，历史页面并非严格的「当时快照」，字段级一致性无保证。
-- 非浏览器请求直接吃 `202` 挑战页，且 `robots.txt` 也不可读。
-- 月票数被随机字体混淆，无法从 DOM 文本直取。
+- 非浏览器请求返回 202 挑战页；`robots.txt` 不可读；只靠保守限速、只取必要字段、手动单次运行自律。
+- 历史月份页面可能不是字段级历史快照（简介、分类、字数会随当前数据更新）；只把月榜名次当历史事实。
+- 分类 `chn{N}` 编号不连续；页面分类是展示分类。
+- 月票数在榜单页字体混淆，不采。
+- 免费卷包含公告/感言、短章；下载前需按规则排除，不计入 30 章也不计入下载范围。
+- VIP 卷内也可能有未锁定条目；下载策略是最严格的白名单：只取免费卷内无锁章节、逐章连续，不跳卷跳章。
 
 #### 未验证项
 
-- 历史月份页面未来是否会保持内容不变（即这些页面能否当作稳定存档）。
-- 越界页（`page26` 以上）的表现（空列表还是回落到第 1 页）。
-- 侧栏列出的其他榜单（畅销、留存、阅读指数等）是否也支持 `year{YYYY}-month{MM}-` 历史模板，未测。
-- 反爬策略是否会进一步升级（一旦名单也被字体渲染或改为客户端接口，解析器需重写）。
+- 历史月份页面未来是否稳定不变。
+- 其他榜单（畅销/留存/阅读指数等）是否支持 `year{YYYY}-month{MM}-` 历史模板。
+- 反爬策略未来变化。
+- 番茄/起点其他账号登录态与付费内容（明确不采）。
 
 ### 3.2 DaoSearch API
 
 #### 用途
 
-结构化书目元数据、跨平台 metric 指标、评论、相似书、名次历史。是唯一提供「带 `period` 口径的 metric 数组」的来源，也是唯一覆盖起点之外 10 个平台的来源。
+结构化书目元数据、带 `period` 口径的指标、历史数据与名次（后续可扩展）；唯一覆盖 11 个平台的来源。
 
-#### 获取方式
+#### 获取方式与实测
 
-- 文档页：`https://daosearch.io/developers?lang=zh`。直接抓取会被 403，需用浏览器访问。
-- Base：`https://daosearch.io/api/v1`
-- 全部为 GET，返回 JSON。
-- 已从文档页抄录的接口如下（只列确认存在的，未确认参数一律不补）：
+- 文档页：`https://daosearch.io/developers?lang=zh`（浏览器可访问，更新日期 2026-12-09）；直接 curl 返回 403。
+- Base：`https://daosearch.io/api/v1`；全部 GET，JSON。
+- 鉴权：`Authorization: Bearer <key>`，密钥放 `.env.local` 的 `DAO_SEARCH_API_KEY`（不放 URL/仓库）；必须发送写明工具名的 `User-Agent`（本项目使用 `webnovel-opening-research/0.1` 或后续正式值）。
+- 实跑日期：2026-12-15（UTC）。
+- 实测 `/limits/me`（免费）：`limit: 2000`、`remaining: 1984`、`rate_per_minute: 60`、`resets_at: 2026-12-15T00:00:00Z`、`listed_free: 1000`。文档对早期账号有「前 7 天 2,000 点」与更新日志「前 14 天 1,000 点」两种说法，长期额度不能按 2,000/5,000 硬编码。
 
-| Endpoint | 点数 | 更新频率 | 关键参数 |
-| --- | --- | --- | --- |
-| `GET /sources` | 1 | 每 9 小时 | 无 |
-| `GET /books/{source}/{source_book_id}` | 1 | 每 6 小时 | 路径参数 |
-| `GET /books` | 批量，1–50 本，按本计点 | — | 写作 `{source}:{source_book_id}` 逗号分隔 |
-| `GET /books/{source}/{source_book_id}/comments` | 5 | 每 6 小时 | `sort=likes\|latest`，每页 20 条 |
-| `GET /books/{source}/{source_book_id}/rank-history` | 1 | 每小时 | `days`（1–365，向上取整为 7/30/90/365） |
-| `GET /books/{source}/{source_book_id}/details` | 1 | 每 6 小时 | 路径参数 |
-| `GET /books/{source}/{source_book_id}/editions` | 1 | — | 番茄作品的其他版本 |
-| `GET /books/{source}/{source_book_id}/similar` | 1 | — | 最多返回 20 本 |
-| `GET /books/{source}/{source_book_id}/novels-like` | 5 | — | — |
-| `GET /limits/me` | 免费 | — | 查当日已用/剩余点数、重置时间、速率 |
+#### 已确认接口
 
-目录中还列有「每日数据变化」「榜单列表」「单个榜单」「书单列表」「单个书单」「书单每日数据」「按筛选条件查书」「分类」「标签」「搜索」，但**参数与响应未抄录**，使用前必须回文档页确认。
+| Endpoint | 点数/刷新 | 说明 |
+| --- | --- | --- |
+| `GET /sources` | 1 点 / 9 小时 | 11 平台、metric key 定义与 period、书库排序/筛选/档位、书单参数、统计；要求缓存一天 |
+| `GET /books/{source}/{source_book_id}` | 1 点 / 6 小时 | 单书完整元数据；301 表示 moved；404 表示隐藏/不存在 |
+| `GET /books?ids=...` | 1 点/本，最多 50 | 批量；`found`/`moved`/`not_found`；支持 ETag |
+| `GET /search` | 5 点 / 6 小时 | `q` 或 `author`，`source`，`limit` 1–25 |
+| `GET /{source}/books` | 5 点 / 15 分钟 | 书库筛选与排序，50/页；深页计费规则见文档 |
+| `GET /{source}/genres` / `/{source}/tags` | 1 点 / 9 小时 | 分类/子分类、标签及作品数 |
+| `GET /{source}/rankings` | 1 点 / 30 分钟 | 平台榜单列表（起点 21 个榜：含分类频道、女频、深度等） |
+| `GET /{source}/rankings/{board}` | 5 点 / 30 分钟 | 最近一期榜单的一页（50 条），含 `position/previous_position/movement/change`、`metrics` |
+| `GET /books/{source}/{id}/history` | 1 点 / 1 小时 | 每日指标（2026-10-15 起；days 取整 7/30/90/365） |
+| `GET /books/{source}/{id}/rank-history` | 1 点 / 1 小时 | 每日名次，按 `charts[].board/channel`，只含有记录的日期 |
+| `GET /books/{source}/{id}/details` | 1 点 / 6 小时 | `author_card`、`honours`、`hall_of_fame`、`breakout`、`milestones`、`characters`、`adaptations`、`dates`、`circle`、`figures` 等 |
+| `GET /books/{source}/{id}/similar` | 1 点 / 6 小时 | 平台相似作品，最多 20 |
+| `GET /books/{source}/{id}/novels-like` | 5 点 / 6 小时 | 最多 200、50/页 |
+| `GET /books/{source}/{id}/comments` | 5 点 / 6 小时 | 20/页，每种排序最多 5 页；不含作者信息 |
+| `GET /books/{source}/{id}/editions` | 1 点 / 6 小时 | 仅番茄；其他平台 `not_supported` |
+| `GET /{source}/booklists` / `/{source}/booklists/{id}` / `.../history` | 5/5/1 点 | 书单列表、单书单、每日数据 |
+| `GET /limits/me` | 免费 | 当日额度、重置时间、速率、`listed_today` |
+| `GET /me/history` | 1 点 | 账号浏览历史 |
 
-`GET /sources` 的用法有明确要求（文档原文约束）：允许的取值从该接口读取，不要写死在代码里，并缓存一天。
+#### 字段实测
 
-`rank-history` 的历史数据从 2026-10-15 起保存，不会删减。
+- 响应外层：`{data, page?}`；文本字段为 `{en, zh}`；缺失为 `null`；时间为 RFC 3339 UTC。
+- 单书响应字段（实测 `神宠供应商`）：`source`、`source_book_id`、`url`、`source_url`、`title{en,zh}`、`author{en,zh}`、`cover_url`、`synopsis_en`、`synopsis_zh`、`genre{en,zh}`、`subgenre{en,zh}`、`tags[{en,zh}]`、`facets[{key,label,value,value_label}]`、`status`、`word_count`、`chapter_count`、`latest_chapter`、`latest_chapter_en`、`updated_at`、`refreshed_at`、`released{date,precision,estimated,from_source,earlier_copy}`、`metrics[{key,label,value,period}]`、`source_comment_count`、`source_rating_count`、`rankings[{board,board_label,board_zh,channel,position,url}]`、`booklist_count`、`availability{state,since}`、`also_on[]`、`other_names[]`、`english_translation`、`licences`、`translated_by`、`pace`、`mature`、`similar_url`、`novels_like_url`、`comments_url`、`rank_history_url`、`history_url`、`details_url`。
+- 实测 `status` 值为 `ongoing`、`completed`（与文档示例的 `completed` 一致；需映射到本项目 `serializing/completed/unknown`）。
+- 实测 `metrics` 示例（起点）：`monthly_votes(month)`、`recommendation_votes(all_time)`、`fans(all_time)`；`/sources` 还列出 `collections(all_time)`。番茄：`reads(current)`、`reads_all_time(all_time)`、`shelves(current)`、`score(period=null)`、`listens(current)`；其他平台有 `week` 等 period。
+- 实测 `rank-history` 示例（`神宠供应商`，days=30）：`from: 2026-11-15`、`to: 2026-12-14`，`charts` 含 `yuepiao/overall`、`yuepiao/chn12`、`hotsales`、`recom` 等；每日 `day/position`，缺失日期不补。
+- 实测 `history`（days=7）：每日 `day/changed/metrics/chapter_count/extras`；`extras` 含 `bss_recom_total` 等。
+- 实测 `details`：`author_card` 含 `pen_name/bio/tier/book_count/followers/badges/...`，**不含平台作者 ID**；`honours` 36 条；`hall_of_fame`、`breakout`、`milestones`、`circle`、`figures` 等。
+- `/sources` 实测 11 平台：`qidian`、`fanqie`、`jjwxc`、`faloo`、`qimao`、`zongheng`、`seventeenk`、`sfacg`、`ciweimao`、`changpei`、`shuqi`；qidian 统计 967,279 本书；fanqie 2,969,959 本（as_of 2026-12-14）。
 
-#### 鉴权与限额
+#### 已知坑与条款
 
-- 鉴权：`Authorization: Bearer <key>`，且**必须**发送写明工具名的 `User-Agent`。缺 UA 会被拒。
-- 密钥获取：注册满 1 天的账号可创建。
-- 新账号前 7 天每天 2,000 点。
-- 限额：每账号 60 请求/分钟；每账号 5,000 点/天；全 API 1,000,000 点/天；同时 8 个进行中请求。
-- 每次调用前可用 `GET /limits/me` 免费确认余量。
+- `status`、`period` 与现有 schema 不一致（见 `docs/db/10-db-library.md` 映射）。
+- `latest_chapter` 实测与平台不符（见 3.1.4），不单独作为章节进度依据。
+- 缺失验证：`rank-history` 分类频道、`/details`、书单、评论等未纳入 v1 核心接入（Q8=A）。
+- 使用条款（第 4 版，2026-11-12 生效）：
+  - 免费面向个人、研究和社区工具；商业用途需事先许可；
+  - 保存或展示超过 20,000 本书需许可；每个项目一个账号一个密钥，不得分散多账号；
+  - 展示数据的页面必须在书旁附 DaoSearch 该书链接；遵守限额；缓存获取内容；
+  - 禁止转发原始 API、批量复制书库、用于训练；不得在付费墙后展示或放强制/插屏广告；
+  - 评论可用于分析、附链接简短引用，不得汇编或反查作者；
+  - 密钥不得进入公开网页或仓库；必须发送工具名 User-Agent；
+  - 学术研究允许对固定样本每日采集快照；按格式引用 DaoSearch (daosearch.io) 与获取日期。
+- 响应头：`RateLimit-Limit`、`RateLimit-Remaining`、`RateLimit-Reset`；200 响应带 ETag；304 免费但计入每分钟请求数。
 
-覆盖平台（11 个）：起点、番茄、晋江、飞卢、七猫、纵横、17K、SF轻小说（SFACG）、刺猬猫、长佩文学、书旗。
-
-#### 返回字段
-
-以文档给出的书详情响应为例（节选，原样保留）：
-
-```json
-{"data":{"source":"qidian","source_book_id":"1010868264",
-"title":{"en":"Lord of Mysteries","zh":"诡秘之主"},
-"author":{"en":"...","zh":"爱潜水的乌贼"},
-"status":"completed","word_count":4467719,
-"metrics":[{"key":"monthly_votes","label":"Votes","value":47000,"period":"month"},
-{"key":"recommendation_votes","label":"...","period":"all_time"}]}}
-```
-
-要点：
-
-- `metrics` 是**数组**，不是对象；每项带 `period` 字段（`month` / `all_time` 等）。取指标必须同时匹配 `key` 和 `period`，否则会把累计值和当月值混为一谈。
-- `title`、`author` 是 `{en, zh}` 双语对象，不是字符串。
-- `source_book_id` 是平台内部 ID（示例为字符串形式的数字），与本项目的 slug 是两套标识。
-
-#### 已知坑
-
-- 文档页直接抓取返回 403，自动化里必须走浏览器或换 UA 策略；这是文档页的限制，不代表 API 本身。
-- 缺少写明工具名的 `User-Agent` 会被 API 拒绝，浏览器默认 UA 不一定够。
-- 点数消耗不对称：`comments` 和 `novels-like` 各 5 点，是元数据接口的 5 倍。批量爬评论很容易打穿 5,000 点/天的账号额度。
-- `GET /books` 批量上限 50 本/次，且按本计点，不是按请求计点。
-- `days` 参数为 1–365，但实际会被向上取整到 7/30/90/365 四档，传 91 和传 365 等价成本却不同预期。
-- `rank-history` 起点是 2026-10-15，早于该日期的历史一律不存在，不是「没返回就是没上榜」。
-- 新账号 7 天后额度规则文档未给，不要按 2,000 点/天规划长期任务。
-
-#### 未验证项
-
-- 「榜单列表」「单个榜单」接口返回的是当前快照还是含历史。
-- `rank-history` 覆盖哪些榜单类型。
-- 任何接口的完整响应字段清单（本项目只抄录了示例片段）。
-- 「每日数据变化」「书单」「分类」「标签」「搜索」「按筛选条件查书」的参数与响应。
-- 各平台 `source` 的合法取值字符串（未实跑 `/sources`）。
-
-### 3.3 本地语料
+### 3.3 qishuxia.com（奇书网）
 
 #### 用途
 
-章节正文的唯一来源。用于切章、算章节指纹、做开头分析。**不上传、不入库。**
+非起点（番茄）样本与兜底的第三方正文来源；不作为平台官方元数据来源。
 
-#### 获取方式
+#### 获取方式（实测）
 
-- 原始文本：`data/raw-novel/{slug}.txt`（**不进 git**）
-- 切章产物：`data/preprocess-novel/{slug}/01.txt` … `30.txt`（**不进 git**）
-
-编码处理链（三步，顺序固定）：
-
-1. BOM 嗅探，命中断言编码。
-2. 用 `TextDecoder('utf-8', {fatal: true})` 试探解码，成功即按 UTF-8。
-3. 失败则回落到 `gb18030`。依据：WHATWG 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此 `gb18030` 可同时覆盖 GBK 与 GB2312 文本。
-
-#### 鉴权与限额
-
-无。纯本地文件，受磁盘与仓库边界约束（不入 git）。
-
-#### 返回字段
-
-原始文本：整本小说纯文本。切章产物：按章节切分后的单章文本，编号 `01` 起，示例到 `30` 为止。
+- 首页 `https://www.qishuxia.com/` 直接 curl 返回 `403`（110 字节）；真实无头浏览器可访问；页面编码 **GBK**；`robots.txt` 浏览器可读为 `User-agent: * Allow: /`。
+- 搜索表单：`POST /modules/article/search.php`，字段 `searchkey`；页面编码 GBK，需经浏览器表单提交；**两次搜索间隔少于 30 秒会报错**（实测提示「两次搜索的间隔时间不得少于 30 秒」）。
+- 书籍页 `/book/{id}/`：封面、书名、作者、最后更新、简介、最新章节、完整目录（链接 `/book/{id}/{chapterId}.html`）。
+- 章节页 `/book/{id}/{chapterId}.html`：正文在 `#content`（`<br>` 分段，`&nbsp;` 缩进，可能夹带站内广告文本）。
+- TXT 下载 `/modules/article/txtarticle.php?id={id}`：同源浏览器 fetch 可下载，`Content-Disposition: attachment`；响应头写 `text/plain;charset=UTF-8`，**实际字节是 GBK**（用 `TextDecoder('gbk')` 可正常解码；UTF-8 解码乱码）。
+- 实测样本：
+  - `神宠供应商` `/book/430632/`：132 章，最后更新 2026-10-17，起点为 318 章（2026-12-14）；分类错标「网游竞技」；第 1 章标题/正文与起点一致；正文中有广告注入（如 `斗破苍穹` 第一章正文夹带「武动乾坤。」）；
+  - `十日终焉` `/book/42586/`：作者「杀虫队队员」，约 1424 个唯一章节链接，前 30 章在；第 1 章正文可读；番茄官方 1496 章；
+  - `斗破苍穹` `/book/1/`：完整目录；TXT 为 GBK。
 
 #### 已知坑
 
-- `{slug}` 是项目自定义标识，与 DaoSearch 的 `source_book_id`、起点页面的书名都不是同一套 ID，需单独维护映射。
-- `fatal: true` 是这几步的关键：不加它，`TextDecoder` 会把非法字节静默替换成 U+FFFD，GB18030 文本会被「成功」解成乱码而不报错，兜底分支永远不会触发。
-- 编码链只处理「整文件单一编码」。混编码文件（部分章节 GBK、部分 UTF-8）会整体误判。
-- 切章产物是派生物，删掉可重生；原始文本是唯一不可再生资产，备份策略与 git 无关。
+- 第三方转载站，版权与内容质量风险：版本滞后、错分类、广告注入、站内章节可能缺漏。
+- 搜索 30 秒间隔；直接请求 403；TXT 响应 charset 误标；HTML 页面 GBK。
+- 不提供平台作者 ID，仅有作者名。
+- 只用于本地研究语料，不入库、不进静态产物；下载范围仍遵守“连续章节 + 前 30 章所需余量”，不得跳过付费内容（qishuxia 页面无付费门禁，本项目政策仍不接受订阅/VIP 内容）。
 
-#### 未验证项
+### 3.4 番茄官方网页（仅元数据核查）
 
-- 切章上限是否就是 30 章（编号示例到 `30.txt`，是否为约定上限或仅示例，需确认）。
-- `{slug}` 的命名规则（是否含平台前缀、是否允许中文）。
-- 实际语料中 GB18030 分支的命中率（当前无样书）。
+- 书籍页 `https://fanqienovel.com/page/{bookId}` 用真实无头浏览器可访问（实测 `十日终焉` 7143038691944959011，约 666 KB HTML）。
+- 页面内嵌完整目录 JSON（`__INITIAL_STATE__` 中 `chapterListWithVolume`）：`itemId`、`needPay`、`title`、`isChapterLock`、`isPaidPublication`、`isPaidStory`、`volume_name`、`realChapterOrder`、`firstPassTime`。
+- 实测 `十日终焉` 1496 章：**前 10 章 `isChapterLock: false`，第 11 章起 `isChapterLock: true`**（`needPay` 均为 0）；第 1 章 `/reader/{itemId}` 可读正文。
+- 书籍页可取得作者名与平台作者 ID：`page.authorId`（`66292947550`）与 JSON-LD `author.url`（`https://fanqienovel.com/author-page/66292947550`）；另有 `originalAuthors[].AuthorId` 为内部 ID，不作为平台作者 ID。
+- 结论：匿名网页不足以取得 30 章，且不尝试登录/绕过锁定；只用于元数据/作者 ID 核对（不访问锁定章节）。
 
-### 3.4 手工录入
+### 3.5 so-novel 参考评估
 
-#### 用途
+本机 `C:\projects\so-novel`（v1.12.1，commit `88de8b6`，GitHub `freeok/so-novel`）：
 
-补「某书曾进过某榜前十」这类零散、无可靠机器来源的记录。避免为了几条边角事实去改抓取链路。
+- 许可证 **AGPL-3.0**；不得复制代码/规则/模板到 MPL-2.0 仓库；本地外部运行也需注意 AGPL 边界与分发义务。
+- 规则文件共 31 个站点（`main.json` 13、`rate-limit.json` 4、`no-search.json` 3、`proxy-required.json` 5、`cloudflare.json` 6），全部是第三方转载/笔趣阁类站点；**无起点官方、无番茄官方、无 qishuxia**；`qidian` 仅用于封面更新（需手工 cookie）。
+- CLI 仅 `--url` 全本下载 + `--ext`（txt/epub/html/pdf）；章节范围只在 TUI 交互；默认 EPUB；无断点续传；不满足“只取前 30+ 章”的非交互自动化。
+- 采集方式与本项目硬约束冲突：随机 User-Agent（`RandomUA.generate()`）、代理、`cf-bypass` 绕 Cloudflare；不是真实无头浏览器；不使用 Playwright（与约束无关）。
+- 启动时无条件向硬编码 Cloudflare Workers 地址上报用户名、主机名、MAC、本地 IP、系统版本等（`Main.java:68` → `ClientReportRepository.report()`）。
+- 本机源码 checkout 无构建产物、无 `mvn`；需 JDK 21 + Maven 构建或下载 release。
+- 结论：**仅作架构参考**（规则化、限速/重试、清洗、TXT 合并思路），不集成、不作为下载源；不把规则文件引入仓库。
 
-#### 获取方式
+### 3.6 本地语料
 
-直接写表/文件，与自动采集**同一个表/文件**，用 `source_type = manual` 区分。`rank` 可为空（例如只知上榜、不知具体名次）。
+- 原始文本：`data/raw-novel/{slug}.txt`（不入 git），保存下载器获取的**连续免费正文章摘录**（不是整本；尽量覆盖免费卷全部连续免费正文章以留切章余量）。
+- 切章样本：`data/preprocess-novel/{slug}/01.txt … 30.txt`（不入 git）+ `_report.json`。
+- 编码链（固定顺序）：
+  1. BOM 嗅探（UTF-8 / UTF-16LE）；
+  2. `TextDecoder('utf-8', { fatal: true })` 试探；
+  3. 失败回落 `gb18030`（WHATWG 规定 GBK 的 decoder 即 GB18030；覆盖 GBK/GB2312）。
+- 获取状态：`data/raw-novel/{slug}.meta.json`（不入 git，随 raw 清理）：记录每次抓取/切章尝试 `qualified` / `unqualified`、原因、来源、时间、raw SHA、实际章数/字数、停止原因、跳过条目；只有合格且切章判据通过的书写入切章相关事实字段（`novelSource`/`chapters`）；`book`/`author` 元数据可先由榜单或 DaoSearch 入库为书目草稿。
+- 已知坑：raw 是摘录，`novel_source.chapterCount` / `totalCharCount` 仅描述已获取文本，不代表平台全书；切章判据中的“全书”口径都是“整份 raw 文本”。
 
-#### 鉴权与限额
+### 3.7 手工录入
 
-无。
-
-#### 返回字段
-
-与自动采集一致的表结构，外加 `source_type` 标记；`rank` 允许为空。
-
-#### 已知坑
-
-- 与自动采集同表，查询侧必须显式过滤或标注 `source_type`，否则手工记录会混进「采集结果」的统计口径。
-- `rank` 可为空意味着下游名次计算（如平均名次、名次分布）必须处理空值，不能直接 `ORDER BY rank`。
-- 手工记录的出处（谁、何时、依据什么）当前无字段承载，追溯成本高。
-
-#### 未验证项
-
-- 表结构尚未定稿（列名、主键、`source_type` 取值集合）。
-- 同一本书同时存在手工记录与自动采集时，去重键用哪个字段，未定。
+- 补零散上榜记录与人工导入正文（`--from`）。
+- 人工导入同样走 `data:raw-novel/{slug}.txt` + 本地 meta + 切章校验；`source` 标为 `manual`；不合格也可记录。
+- `rank` 可为空；`sourceKind=manual` 与其他来源并存，读取侧需显式区分。
 
 ## 4. 来源分工建议
 
-| 字段 | 首选源 | 兜底 | 冲突处理 |
+| 字段 | 首选源 | 兜底/交叉校验 | 冲突处理 |
 | --- | --- | --- | --- |
-| 历史月榜名次 | 起点月票榜页面 | 手工录入 | 以页面为准；手工记录仅用于页面取不到的月份或榜单 |
-| 名次逐段历史 | DaoSearch `rank-history` | — | 起点页面只能给月粒度，不用于填补日粒度 |
-| 书目元数据 | DaoSearch `/books/{source}/{source_book_id}` | 起点页面 | 字数只信 DaoSearch（页面无此字段）；状态冲突时以 DaoSearch 为准，因其每 6 小时更新 |
-| 平台分类 | DaoSearch（待验证） | 起点页面「主类 · 子类」 | 两者 taxonomy 不同，先建映射；映射缺失时保留原值并标明来源，不做自动合并 |
-| metric 当前值 | DaoSearch | 起点页面（仅月票数） | 必须比对 `period`；`period: month` 的月票数可与页面月票数对照，但不能断言相等 |
-| 章节正文 | 本地语料 | — | 唯一来源，无冲突场景 |
-| 章节指纹 | 本地语料 | — | 由正文计算，不存外部值 |
+| 历史月榜名次 | 起点月票榜页面 | 手工录入 | 页面为准；手工只补页面取不到的月份/榜单 |
+| 书目元数据 | DaoSearch `/books/{source}/{id}` | 起点官方书籍页 | 缺字段由页面补；冲突不覆盖，保留时间戳/原值；**书名优先级**见下 |
+| 书名 canonical `book.title` | 人工确认值（若有） | 官方平台当前书籍页 > DaoSearch `title.zh` > qishuxia > 榜单快照 | 自动脚本不覆盖已有 `book.title`；差异名进 `book.altTitles`；`rank_record.platformTitle` 保留历史原值 |
+| 作者名 | 官方书籍页/榜单页 | DaoSearch `author.zh`、qishuxia 页面 | 平台作者 ID 优先；同名冲突人工确认 |
+| 平台作者 ID | 起点榜单/书籍页链接；番茄官方书籍页 `page.authorId` | 人工录入 | 无 ID 时需人工或官方元数据补 |
+| 标签/分类 | DaoSearch `genre/subgenre/tags` | 起点书籍页标签/分类 | 不自动合并不同 taxonomy；保留原值 |
+| 当前指标 | DaoSearch `metrics`（带 period） | 起点书籍页明文月票/推荐 | 保存 `observedAt/refreshed_at`；不跨时点比较 |
+| 逐日名次/指标历史 | DaoSearch `/rank-history`、`/history`（后续扩展） | — | v1 核心接入不做；后续按通道模型扩展 |
+| 免费章节正文（起点） | 起点官方免费卷（浏览器） | 人工导入 | 只取免费卷无锁且逐章连续的免费正文章；非正文不计；VIP 永不请求/落盘 |
+| 非起点正文（番茄等） | qishuxia 适配器（浏览器） | 人工 `--from` 导入 | 第三方质量校验；不合格标记 unqualified 可重抓；不碰锁定/VIP |
+| 章节指纹/派生指标 | 本地切章产物 | — | 由切章与派生步骤写入事实源 |
 
 统一规则：
 
-1. 一条记录必须带来源标记，冲突时不覆盖，保留多值并标注 `source_type`。
-2. 跨源比对只在「同口径」（同 metric key、同 period、同榜单、同月份）下进行。
-3. ID 以 `{source}:{source_book_id}` 为主键，slug 与书名只做展示与映射。
+1. 外部记录带来源标记与时间；冲突不覆盖，保留多值或记录冲突待确认。
+2. 跨源比对只在同口径（同 metric key/period/榜单/月份/时点）下进行。
+3. `book.id` 是本项目存储主键；`(platformId, platformBookId)` 是外部唯一键；不单独维护 `book_id → book_name` 映射表，`book.title` 即当前书名权威值。
+4. 正文红线：起点只接受免费卷内逐章连续的免费正文章，遇付费/订阅章节立即停止；VIP/锁定章节永不请求、不解析、不落盘；公告/感言/欢迎收藏等非正文不在下载范围。
 
-## 5. 采集命令
+## 5. 命令
 
-本节的命令形态已在实现中定稿；未实现的部分已标注。完整参数与默认值见 `docs/design/10-pipeline.md` §8.3。
+已实现：
 
 ```bash
-# 已实现：按月榜抓榜单快照（落到「起点月票榜页面」这一数据源）
 pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
-
-# 已实现：由已采快照生成书目草稿
 pnpm data:books --from-rank "书名" --slug <slug>
+pnpm data:split --book <slug>
 ```
 
-两个数据源的分工：
+设计/后续任务（尚未实现，名称以任务卡为准）：
 
-- 起点页面：对应 `https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/` 加分页，`--period 2026-11` 映射为 `year2026-month11-`，`--top 100` 决定翻到第几页。**按榜单横切**，历史可回溯到 2020-06，仅月粒度，仅起点。
-- DaoSearch `rank-history`：对应 `GET /books/qidian/{id}/rank-history?days=90`。**按书纵切**，日粒度、11 个平台，但历史仅自 2026-10-15 起。接口形状尚未实测验证，故暂无对应命令。
+```bash
+pnpm data:sources                          # 同步 DaoSearch /sources → platforms.json（缓存 24h）
+pnpm data:enrich --book <slug>             # DaoSearch 核心元数据/metrics 补齐与归因链接
+pnpm data:download --book <slug> --source qidian --url <bookUrl>
+pnpm data:download --book <slug> --source qishuxia --url <bookUrl>
+pnpm data:download --book <slug> --from <local.txt>
+pnpm data:annotate:import --book <slug> --file <draft.json>   # 人工工作台草稿导入（预留）
+```
+
+- 起点按榜横切：`year{YYYY}-month{MM}-` + 分页，历史可回溯到 2020-06，仅月粒度、仅起点；
+- DaoSearch 核心接入：`/sources`、`/books/{source}/{id}`（及批量）、归因链接；`rank-history`/`history`/`details` 延后（Q8=A）；
+- 下载范围：raw 尽量覆盖免费卷内全部连续免费正文章，不固定截断 30 章；切章样本仍为 `30 章 OR ≥100000 非空白字`，硬上限 112000；跨线章节完整保留；
+- 样本状态写 `data/raw-novel/{slug}.meta.json`；重新抓取/导入入口可重复执行，失败不覆盖上一版可用 raw。
 
 ## 6. 合规与边界
 
 | 约束 | 具体要求 |
 | --- | --- |
-| 原文不入库 | `data/raw-novel/{slug}.txt` 与 `data/preprocess-novel/{slug}/**` 均不进 git，不进任何数据库 |
-| 静态产物不含原文 | 构建产物只允许出现元数据、指标、名次、指纹，不得嵌入章节正文 |
-| 引文上限（单条） | 单条引用 ≤100 字 |
-| 引文上限（累计） | 单本累计 ≤3000 字，且 ≤正文 3%（两者取更严者） |
-| DaoSearch 学术条款 | 条款原文大意（转述，非逐字）：「欢迎在使用条款范围内为学术研究对固定样本每日采集快照。」属转述，引用前需回原页核对措辞 |
-| 抓取节奏 | 起点页面无公开限额，需保守限速；DaoSearch 走其公开限额（60 请求/分钟、5,000 点/天） |
+| 原文不入库 | `data/raw-novel/**`（含 `.meta.json`）与 `data/preprocess-novel/**` 均不进 git、不进数据库、不进静态产物 |
+| 静态产物不含原文 | 只允许元数据、指标、名次、章节指纹与受限引文 |
+| 引文上限 | 单条 ≤100 字；单本累计 ≤3000 字且 ≤正文 3% |
+| 起止边界 | 起点只取免费卷内逐章连续免费正文章；公告/感言不在下载范围；遇付费/订阅即停；VIP 永不请求/不落盘 |
+| 采集手段 | 只经真实无头浏览器；不伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认保守限速、手动单次运行 |
+| DaoSearch 条款 | 每本展示数据的书附 DaoSearch 链接；发送工具名 UA；密钥不进仓库/公共页面；遵守限额与缓存；禁止转发 API/批量复制/训练；商业用途与 >20,000 本需许可；学术固定样本采集允许并需引用 |
+| qishuxia / 第三方 | 仅本地研究语料，不入库；质量校验与来源记录；接受其转载版权风险由研究者自行判断 |
+| so-novel | 仅参考；AGPL-3.0 代码/规则不复制；不集成外部程序、不引入其遥测 |
+| 项目许可证 | MPL-2.0：根 `LICENSE`、各 `package.json` 声明、README 说明；无逐文件头部 |
 
 ## 7. 未验证清单
 
-### 阻塞项
+### 阻塞/待核查项
 
-| # | 未验证项 | 阻塞什么 | 解除条件 |
+| # | 未验证项 | 影响 | 解除条件 |
 | --- | --- | --- | --- |
-| 1 | DaoSearch 完整响应字段 | 无法定稿表结构 | 需要 API 密钥，注册满 24 小时后可建；建好后逐个实跑接口并抄录字段 |
-| 2 | `/sources` 返回内容 | 无法定各平台 metric key 与排序/筛选档位 | 同上，密钥可用后调用一次并缓存（文档要求缓存一天） |
-| 3 | `rank-history` 覆盖的榜单类型 | 「名次历史」这一行能否定稿 | 需密钥 + 一本书实跑，比对返回值中的榜单标识 |
-| 4 | 「榜单列表」「单个榜单」是否含历史 | 决定是否可用 API 替代起点页面抓取 | 需密钥实跑，检查响应是否含时间维度 |
-| 5 | ~~`https://www.qidian.com/robots.txt` 内容~~ | — | **已复核**：该 URL 返回反爬挑战页，拿不到真实规则。抓取边界改为自律：保守限速、只取必要字段、手动单次 |
-| 6 | 起点历史月份页面内容是否稳定 | 历史月榜能否当存档 | 需对同一 URL 隔期复抓比对 |
-| 7 | 切片上限、`{slug}` 命名、手工表结构 | 语料与手工录入两节的落地细节 | 需要一份样书与一次表设计评审 |
+| 1 | 起点历史月份页面长期稳定性 | 历史月榜存档可信度 | 隔期复抓同一 URL 比对 |
+| 2 | 起点其他榜单历史模板 | 可采榜单种类 | 实测其他 board 的 year-month 模板 |
+| 3 | 番茄官方网页登录后的免费章节可读性 | 是否可不经 qishuxia 取得番茄正文 | 需登录实测；当前不绕过锁定；匿名仅有前 10 章 |
+| 4 | qishuxia 非起点热门书覆盖率与质量 | H3 番茄样本可得性 | 对样本候选逐本做前 30 章完整/清洗校验 |
+| 5 | DaoSearch 长期额度（7/14 天后的实际点数） | 长期采集容量 | 账号到期后查 `/limits/me` |
+| 6 | DaoSearch 其他接口完整字段（`rank-history` 分类频道、`details` 等） | 后续扩展模型 | 已在调研样例中部分实测；按后续任务逐个固化 |
 
 ### 非阻塞项
 
 | # | 未验证项 | 影响 |
 | --- | --- | --- |
-| 8 | ~~起点 `page{N}` 上界与越界表现~~ | 部分复核：`page25` 存在（单期最多 500 条），越界页表现仍未测；采集命令把 `--top` 上限定为 500 |
-| 9 | 侧栏其他榜单是否支持历史月份模板 | 影响可采集的榜单种类 |
-| 10 | DaoSearch「分类」「标签」「搜索」「书单」「每日数据变化」「按筛选条件查书」的参数与响应 | 影响平台分类字段的可用性（第 2 节矩阵中标为 ⚠️） |
-| 11 | 新账号 7 天后的点数规则 | 影响长期任务容量规划 |
-| 12 | GB18030 兜底分支的实际命中率 | 影响编码链是否需要更多分支 |
+| 7 | 起点 `page{N}` 越界表现 | 已有上限 500 / `page25` 实测存在，越界未测 |
+| 8 | qishuxia 页面/章节抓取限速阈值 | 下载器按保守限速（搜索 30 秒，页面 ≥3 秒） |
+| 9 | 起点反爬策略升级 | 页面结构或访问方式变化时采集器需更新 |
+| 10 | GB18030 探测实际命中率（当前无真实样书） | 编码链是否需扩展；qishuxia 已实测 GBK 可被 gb18030 解码 |
 
-原「`year{YYYY}-month{MM}-` 模板通用性」一项已实测确认：`year2026-month11-` 返回「2026年11月」页，与 `year2020-month06-` 相隔六年、跨不同年份，模板成立，已移出本清单。
+已解除的旧阻塞项：DaoSearch 密钥已获取并实跑核心接口；`/sources` 已返回 11 平台；`rank-history` 覆盖榜单/频道已实跑；榜单列表/单个榜单已实跑确认只给最近一期快照；`year{YYYY}-month{MM}-` 模板通用性已实测成立（2020-06、2026-11、2026-12）。
