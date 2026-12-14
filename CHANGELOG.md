@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+### Added
+
+- GitHub Actions 管线：`ci.yml` 分 `check` / `build` / `deploy` 三段，`main` 合并后自动发布静态站到 GitHub Pages；`release.yml` 只在 tag、`package.json` 与 `CHANGELOG` 三方一致时建 Release。
+- 三道构建门禁：`gate:source`（站点源码不得出现语料路径）、`gate:dist`（产物不得残留 `{{...}}` 或漏掉部署前缀的站内绕对链接）、`gate:md`（Markdown 不得直接粘贴 ≥40 字引文）。
+- 切章报告新增卷边界与「疑似 N 卷合订」提示；`data:split` 新增 `--encoding` 可覆盖编码探测。
+
+### Changed
+
+- 静态站按 GitHub Pages 项目站路径发布（`/webnovel-opening/`），导航、Markdown 引用与静态资源统一带前缀。
+- 标题长度改按标题体计：中英双语长标题不再把整章并进上一章。
+- 目录块改为全篇识别：多卷合订本每卷的目录页都会被排除，不再产生只有两三个字的空章。
+- 章节区间外字符的容差独立为 `split.unassignedTolerance`，超阈值时列出候选行供人工排除。
+
+### Removed
+
+- `data:split --force`：判据未通过不再写入样本与事实源，`_report.json` 仍落盘供诊断。
+
 ## [v0.0.1] - 2026-12-14
 
 ### Highlights
