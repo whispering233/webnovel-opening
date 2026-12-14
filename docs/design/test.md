@@ -33,7 +33,7 @@
 
 切章自测命令：`pnpm data:split:test`（编码探测、清洗、目录块、标题体长短、卷边界、中文数字解析、重跑指纹、CRLF 一致性、策略生效、上限拦截）。全部在内存里构造文本，不落盘。中文数字解析至少包含 `parseChineseNumber('廿三') === 23` 与 `parseChineseNumber('卅五') === 35` 这类断言。
 
-采集自测命令：`pnpm journey` 不适用。采集自测为 `pnpm data:collect:test`（全离线：fixture 解析、URL 形态、期号不符、行号与名次双校验、区间展开、合并三态、收缩保护、书目草稿作者匹配），不启动真浏览器。
+采集自测命令：`pnpm data:collect:test`（全离线：fixture 解析、URL 形态、期号不符、行号与名次双校验、区间展开、合并三态、收缩保护、书目草稿作者匹配），不启动真浏览器。
 
 门禁自测命令：`pnpm gate:test`（源码扫描 / `dist` 完整性 / Markdown 引文三条门禁各自的正例与反例，全部在临时目录里构造后再删除）。
 
