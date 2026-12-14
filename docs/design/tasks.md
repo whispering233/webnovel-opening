@@ -4,23 +4,11 @@
 
 ## 卡片清单
 
-### T07 标注草稿导入 CLI 与坐标校验
-
-- **目标**：提供 `pnpm data:annotate:import` 与校验模块：外部 agent CLI 生成的草稿经 schema、维度、引文长度/单本配额、章节 sha256、文件偏移与累计坐标公式校验后只写入 `.data/annotation-drafts/`（不入库、不写事实源）；项目不内置 LLM。
-- **改动范围**：`scripts/annotate/**`、根 `package.json`（新增 scripts）；不改 schema、`scripts/split`、后台与静态站。
-- **依赖**：无
-- **验收**：
-  1. `pnpm data:annotate:test` 全绿：合法草稿接受并保存 pending 草稿（含 `producer`/`draftId`）；未知维度、非法 state/value、引文 >100 字、单本累计 >3000 字或 >正文 3%、文件偏移越界、累计坐标与公式不符、`chapterSha256` 不匹配均被拒绝并指出位置。
-  2. 运行 `pnpm data:annotate:import --book <id> --file <draft.json>`：成功只写 `.data/annotation-drafts/`，不修改 `data/library/books/{id}.json`；校验失败返回非零且不写草稿；本机缺章节样本时返回可执行提示。
-  3. `pnpm typecheck`、`pnpm lint` 通过，且草稿目录被 `.gitignore` 覆盖、不进入 `data:check --ci` 事实源校验。
-- **回滚**：`git revert <sha>`；删除 `.data/annotation-drafts/`，无事实源迁移。
-- **参考**：`docs/design/10-pipeline.md`（§11 标注）、`docs/db/20-db-analysis.md`（observation/evidence）、`docs/api/10-api-admin.md`（annotation-drafts）。
-
 ### T08 后台服务与管道 API
 
 - **目标**：搭建绑定 `127.0.0.1` 的后台 Hono 服务（原子写入、校验、错误码），实现管道 API：书目读写与校验、本机章节读取、获取状态与重抓/上传、切章报告/触发/排除、标注草稿列表/导入、数据体检；不内置 LLM。
 - **改动范围**：`apps/admin/package.json`、`apps/admin/tsconfig.json`、`apps/admin/src/server/**`；不改 schema、`apps/web`、`scripts/`。
-- **依赖**：无、T07
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck` 与服务端集成测试（`pnpm --filter ./apps/admin test`）全绿：`GET /books`、`GET/PUT /books/{id}`（schema、六位置字段、引文、偏移/累计坐标、mtime 冲突）、`GET /novels/{id}/acquisition`、`POST /novels/{id}/download|raw|split`、`GET .../split/report`、`PUT .../split/exclusions`、`GET/POST .../annotation-drafts`、`GET /check`；错误码 1003/1004/1006/1007/1008 按文档返回。
   2. 测试使用临时目录/副本，不改动真实 `data/library`；服务仅监听 `127.0.0.1`，写入均为临时文件 + rename，未确认草稿不进入事实源。
@@ -44,7 +32,7 @@
 
 - **目标**：在后台实现双栏标注工作台：左侧只读本机 `NN.txt` 并支持选中定位，右侧 18 维度四态表单；保存/导入时按公式计算 `fromCumulativeChar`/`toCumulativeChar` 并校验；展示草稿审核队列，人工确认后才经 `PUT /books/{id}` 写事实源并记录 `annotator` 来源；拒绝/未确认草稿不入事实源。
 - **改动范围**：`apps/admin/src/web/**`（标注路由、组件、草稿队列与路由注册）；不改服务端 API、schema、scripts 与静态站。
-- **依赖**：T09、T07
+- **依赖**：T09
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck && pnpm --filter ./apps/admin build` 通过；无新增 LLM 调用或模型密钥配置。
   2. 用临时副本验证：选中文本得到正确文件偏移，累计坐标按公式与 `book_chapter.cumulativeCharCount` 计算；`absent/na` 时六位置字段清空；引文超限/偏移越界保存被拒；接受一条草稿并保存后，`data/library/books/{id}.json` 才新增对应 `observation`/`evidence` 且保留 `annotator`/来源，拒绝草稿不产生事实源 diff。
