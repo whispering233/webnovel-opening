@@ -59,7 +59,7 @@
 | 缺失 | 用 `null`，不用 `undefined`，不用空字符串表示"没有" |
 | 数组 | 空数组用 `[]`，不用 `null` |
 | 枚举 | 字符串枚举，取值在表内列明；不接受自由字符串 |
-| 位置 | 两套坐标并存：① `fromChapter`/`toChapter` + `fromChar`/`toChar`，字符偏移相对落盘后的 `NN.txt`（含空白与换行）；② `fromCumulativeChar`/`toCumulativeChar`，非空白累计字符坐标，用于跨书比较（`state∈{absent,na}` 时两套均为空；**累计坐标两字段为设计新增，待实现，schema 暂未更新**） |
+| 位置 | 两套坐标并存：① `fromChapter`/`toChapter` + `fromChar`/`toChar`，字符偏移相对落盘后的 `NN.txt`（含空白与换行）；② `fromCumulativeChar`/`toCumulativeChar`，非空白累计字符坐标，用于跨书比较（`state∈{absent,na}` 时两套均为空） |
 | 来源 | 一切来自外部的记录必须带 `sourceKind`（`api` / `crawl` / `manual`）与 `observedAt` 或 `capturedAt`；来自 DaoSearch 的书目保存其 `url` 作为归因链接（`book.sourceUrl`），展示时必须可见 |
 | 冲突 | 同键多源时不覆盖，保留多条，读取方按时间或来源优先级选取 |
 

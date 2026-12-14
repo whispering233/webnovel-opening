@@ -77,8 +77,8 @@
 | fromChar | integer | 否 | null | 起点的章内字符偏移，相对落盘后的 `NN.txt`（含空白与换行） |
 | toChapter | integer | 否 | null | 结束章号 |
 | toChar | integer | 否 | null | 终点的章内字符偏移，相对落盘后的 `NN.txt`（含空白与换行） |
-| fromCumulativeChar | integer | 否 | null | 起点的累计非空白字符坐标（样本累计范围内，上界 `novel_source.sampledCharCount`，与 `book_chapter.cumulativeCharCount` 对齐）；标注/导入时结合本机正文计算；**（新字段，待实现，schema 暂未更新）** |
-| toCumulativeChar | integer | 否 | null | 终点的累计非空白字符坐标；**单点观测与 `toChar`/`toChapter` 一样为空，仅区间观测填写**；**（新字段，待实现，schema 暂未更新）** |
+| fromCumulativeChar | integer | 否 | null | 起点的累计非空白字符坐标（样本累计范围内，上界 `novel_source.sampledCharCount`，与 `book_chapter.cumulativeCharCount` 对齐）；标注/导入时结合本机正文计算 |
+| toCumulativeChar | integer | 否 | null | 终点的累计非空白字符坐标；**单点观测与 `toChar`/`toChapter` 一样为空，仅区间观测填写** |
 | value | any | 是 | 无 | 判定值；`state=absent` 或 `state=na` 时为 null。各 `valueType` 的形态见下表 |
 | state | enum | 是 | assessed | `assessed`（有判定）/ `absent`（评估过，未出现或未闭合）/ `na`（该维度对此书不适用） |
 | note | string | 否 | null | 判定理由，≤200 字 |

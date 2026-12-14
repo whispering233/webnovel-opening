@@ -23,7 +23,7 @@
 | importanceTier | enum | 是 | untiered | 人工分层：`head` / `waist` / `tail` / `untiered`；**这是人工判断，不与其他指标合成** |
 | includedReason | string[] | 是 | [] | 样本入选理由，如 `["头部","代表作","反例","混用"]` |
 | sourceKind | enum | 是 | manual | 元数据主要来源：`api` / `crawl` / `manual` |
-| sourceUrl | string | 否 | null | 元数据主来源/归因链接；来自 DaoSearch 时填其书目 `url`，展示 DaoSearch 数据时必须给出；≤300 字；**（新字段，待实现，schema 暂未更新）** |
+| sourceUrl | string | 否 | null | 元数据主来源/归因链接；来自 DaoSearch 时填其书目 `url`，展示 DaoSearch 数据时必须给出；≤300 字 |
 | createdAt | string | 是 | 无 | ISO 日期 |
 | updatedAt | string | 是 | 无 | ISO 日期 |
 | notes | string | 否 | null | 自由备注，≤500 字 |
@@ -180,7 +180,7 @@
 | chapterCount | integer | 是 | 无 | 整份 raw 文本切章得到的章数（raw 是连续免费正文章摘录，不一定是平台全书） |
 | totalCharCount | integer | 是 | 无 | 整份 raw 文本的非空白字符总数（不是样本范围）；守恒判据的比较基准；不代表平台全书字数 |
 | sampledChapterCount | integer | 是 | 无 | 实际落盘的样本章数（≤30；短章书满 30 章即停时可能不足 100000 字） |
-| sampledCharCount | integer | 是 | 无 | 样本范围内的非空白字符总数；合格判据 `30 章 OR ≥100000 字`，总硬上限 ≤112000（100000 + 单章超长阈值 12000）；**（新判据/上限，待实现，schema 当前仍为 ≤100000）** |
+| sampledCharCount | integer | 是 | 无 | 样本范围内的非空白字符总数；合格判据 `30 章 OR ≥100000 字`，总硬上限 ≤112000（100000 + 单章超长阈值 12000） |
 | droppedLineCount | integer | 是 | 0 | 整份 raw 文本清洗丢弃行数 |
 | splitRuleVersion | string | 是 | 无 | 切章规则集版本标识，用于复现 |
 | splitPolicy | object | 是 | 见下 | 人工介入的持久化：`{ dropLeadingLines, excludedLines[], manualBoundaries[] }` |
@@ -203,7 +203,7 @@
 | metricKey | string | 是 | 无 | 如 `monthly_votes` / `recommendation_votes` / `followers` / `citation_count` |
 | value | number | 是 | 无 | 数值 |
 | unit | string | 否 | null | 如 `vote` / `person` / `count` |
-| period | enum | 是 | 无 | `month` / `week` / `current` / `all_time` / `point_in_time`；`current` 表示平台当前/滚动口径，`point_in_time` 表示无周期快照（如 `score`）；**（`week`/`current` 为新增枚举，待实现，schema 暂未更新）** |
+| period | enum | 是 | 无 | `month` / `week` / `current` / `all_time` / `point_in_time`；`current` 表示平台当前/滚动口径，`point_in_time` 表示无周期快照（如 `score`） |
 | observedAt | string | 是 | 无 | ISO 时间；DaoSearch 核心接入取 `refreshed_at`；平台声明的统计截止时刻优先于抓取时刻 |
 | sourceKind | enum | 是 | 无 | `api` / `crawl` / `manual` |
 | sourceUrl | string | 否 | null | 来源地址；DaoSearch 书目的 `url`（归因链接） |

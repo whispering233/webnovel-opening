@@ -1,4 +1,5 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { checkLibrary, type JsonValue } from '../../packages/schema/src/check.ts';
@@ -11,6 +12,7 @@ type Case = {
   mutate: (dir: string) => void;
   expect: RegExp;
   expectOk?: boolean;
+  mode?: 'ci' | 'strict';
 };
 
 const bookFile = (dir: string) => join(dir, 'books', 'demo-book.json');
@@ -33,6 +35,42 @@ const patchBook = (dir: string, fn: (data: Record<string, JsonValue>) => void) =
   const data = JSON.parse(readFileSync(file, 'utf8')) as Record<string, JsonValue>;
   fn(data);
   writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+};
+
+const setChapters = (dir: string, count: number, charCount: number) => {
+  patchBook(dir, (data) => {
+    data.chapters = Array.from({ length: count }, (_, i) => ({
+      index: i + 1,
+      title: `第${i + 1}章 示例`,
+      charCount,
+      charLength: charCount + 100,
+      cumulativeCharCount: charCount * (i + 1),
+      sha256: 'a'.repeat(64),
+      fileName: `${String(i + 1).padStart(2, '0')}.txt`,
+      droppedLines: 0,
+      metrics: null,
+    }));
+    const source = data.novelSource as Record<string, JsonValue>;
+    source.acquiredFrom = 'local';
+    source.chapterCount = count;
+    source.totalCharCount = count * charCount;
+    source.sampledChapterCount = count;
+    source.sampledCharCount = count * charCount;
+  });
+};
+
+const strictCorpus = (libDir: string): void => {
+  const dir = join(dirname(libDir), 'preprocess-novel', 'demo-book');
+  mkdirSync(dir, { recursive: true });
+  const content = `${'甲'.repeat(120)}示例引文${'乙'.repeat(1876)}${' '.repeat(100)}`;
+  const sha = createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex');
+  writeFileSync(join(dir, '01.txt'), content, 'utf8');
+  patchBook(libDir, (data) => {
+    const chapters = data.chapters as Array<Record<string, JsonValue>>;
+    const evidences = data.evidences as Array<Record<string, JsonValue>>;
+    if (chapters[0]) chapters[0].sha256 = sha;
+    if (evidences[0]) evidences[0].chapterSha256 = sha;
+  });
 };
 
 const cases: Case[] = [
@@ -64,8 +102,10 @@ const cases: Case[] = [
         dimensionId: 'goldenFingerFirst',
         fromChapter: 1,
         fromChar: 200,
+        fromCumulativeChar: 200,
         toChapter: null,
         toChar: null,
+        toCumulativeChar: null,
         value: null,
         state: 'assessed',
         note: null,
@@ -137,15 +177,165 @@ const cases: Case[] = [
     }),
     expect: /可绑定但未绑定/,
   },
+  {
+    name: '来源归因缺失',
+    mutate: (dir) => patchBook(dir, (data) => {
+      const book = data.book as Record<string, JsonValue>;
+      book.sourceKind = 'api';
+      book.sourceUrl = null;
+    }),
+    expect: /sourceUrl|归因链接/,
+  },
+  {
+    name: 'API 来源带归因链接',
+    expectOk: true,
+    mutate: (dir) => patchBook(dir, (data) => {
+      const book = data.book as Record<string, JsonValue>;
+      book.sourceKind = 'api';
+      book.sourceUrl = 'https://daosearch.io/books/qidian/1050460263';
+    }),
+    expect: /结论：通过/,
+  },
+  {
+    name: '指标 period week/current',
+    expectOk: true,
+    mutate: (dir) => patchBook(dir, (data) => {
+      data.metrics = [
+        { metricKey: 'monthly_votes', value: 10, unit: null, period: 'week', observedAt: '2026-12-14T00:00:00Z', sourceKind: 'api', sourceUrl: 'https://daosearch.io/books/qidian/1050460263' },
+        { metricKey: 'reads', value: 20, unit: null, period: 'current', observedAt: '2026-12-14T00:00:00Z', sourceKind: 'api', sourceUrl: 'https://daosearch.io/books/qidian/1050460263' },
+      ];
+    }),
+    expect: /结论：通过/,
+  },
+  {
+    name: '指标 period 非法',
+    mutate: (dir) => patchBook(dir, (data) => {
+      data.metrics = [
+        { metricKey: 'monthly_votes', value: 10, unit: null, period: 'day', observedAt: '2026-12-14T00:00:00Z', sourceKind: 'api', sourceUrl: null },
+      ];
+    }),
+    expect: /Invalid option|period/,
+  },
+  {
+    name: '样本 30 章且 <100000 合格',
+    expectOk: true,
+    mutate: (dir) => setChapters(dir, 30, 2000),
+    expect: /结论：通过/,
+  },
+  {
+    name: '样本 <30 章且 >=100000 合格',
+    expectOk: true,
+    mutate: (dir) => setChapters(dir, 20, 5000),
+    expect: /结论：通过/,
+  },
+  {
+    name: '样本 30 章且 >112000 失败',
+    mutate: (dir) => setChapters(dir, 30, 4000),
+    expect: /112000|sample-cap/,
+  },
+  {
+    name: '样本 <30 章且 <100000 失败',
+    mutate: (dir) => patchBook(dir, (data) => {
+      const source = data.novelSource as Record<string, JsonValue>;
+      source.acquiredFrom = 'local';
+    }),
+    expect: /sample-qualified/,
+  },
+  {
+    name: 'absent 位置字段非空',
+    mutate: (dir) => patchBook(dir, (data) => {
+      const observations = data.observations as Array<Record<string, JsonValue>>;
+      if (observations[1]) {
+        observations[1].state = 'absent';
+        observations[1].value = null;
+        observations[1].fromCumulativeChar = 5;
+      }
+    }),
+    expect: /六个位置字段必须全空/,
+  },
+  {
+    name: '单点缺少累计坐标',
+    mutate: (dir) => patchBook(dir, (data) => {
+      const observations = data.observations as Array<Record<string, JsonValue>>;
+      if (observations[0]) observations[0].fromCumulativeChar = null;
+    }),
+    expect: /起点位置字段必须成组填写/,
+  },
+  {
+    name: '单点含终点字段',
+    mutate: (dir) => patchBook(dir, (data) => {
+      const observations = data.observations as Array<Record<string, JsonValue>>;
+      if (observations[0]) observations[0].toCumulativeChar = 130;
+    }),
+    expect: /终点位置字段必须成组填写/,
+  },
+  {
+    name: '累计坐标越界',
+    mutate: (dir) => patchBook(dir, (data) => {
+      const observations = data.observations as Array<Record<string, JsonValue>>;
+      if (observations[0]) observations[0].fromCumulativeChar = 9999;
+    }),
+    expect: /累计坐标/,
+  },
+  {
+    name: '区间累计坐标倒序',
+    mutate: (dir) => patchBook(dir, (data) => {
+      const observations = data.observations as Array<Record<string, JsonValue>>;
+      if (observations[0]) {
+        observations[0].toChapter = 1;
+        observations[0].toChar = 200;
+        observations[0].toCumulativeChar = 100;
+      }
+    }),
+    expect: /累计坐标顺序错误/,
+  },
+  {
+    name: 'strict 合法样本语料',
+    mode: 'strict',
+    expectOk: true,
+    mutate: (dir) => strictCorpus(dir),
+    expect: /结论：通过/,
+  },
+  {
+    name: 'strict 引文偏移不匹配',
+    mode: 'strict',
+    mutate: (dir) => {
+      strictCorpus(dir);
+      patchBook(dir, (data) => {
+        const evidences = data.evidences as Array<Record<string, JsonValue>>;
+        if (evidences[0]) evidences[0].quoteText = '乙乙乙乙';
+      });
+    },
+    expect: /引文与原文偏移不匹配/,
+  },
+  {
+    name: 'strict 累计坐标不符',
+    mode: 'strict',
+    mutate: (dir) => {
+      strictCorpus(dir);
+      patchBook(dir, (data) => {
+        const observations = data.observations as Array<Record<string, JsonValue>>;
+        if (observations[0]) observations[0].fromCumulativeChar = 121;
+      });
+    },
+    expect: /累计坐标应为/,
+  },
+  {
+    name: 'strict 缺少语料目录',
+    mode: 'strict',
+    mutate: () => {},
+    expect: /缺少切章产物目录/,
+  },
 ];
 
 let failed = 0;
 for (const testCase of cases) {
-  const dir = mkdtempSync(join(tmpdir(), 'data-check-'));
+  const parent = mkdtempSync(join(tmpdir(), 'data-check-'));
+  const dir = join(parent, 'library');
   try {
     cpSync(base, dir, { recursive: true });
     testCase.mutate(dir);
-    const report = checkLibrary(dir, 'ci');
+    const report = checkLibrary(dir, testCase.mode ?? 'ci');
     const text = report.issues.map((issue) => `${issue.path} ${issue.message}`).join('\n');
     const matched = testCase.expect.test(text) || (testCase.expect.test('结论：通过') && report.ok);
     const wantsOk = testCase.name === '合法最小样本' || testCase.expectOk === true;
@@ -157,7 +347,7 @@ for (const testCase of cases) {
       if (text) console.log(text.split('\n').map((line) => `  ${line}`).join('\n'));
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(parent, { recursive: true, force: true });
   }
 }
 

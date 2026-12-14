@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { observationSchema } from './analysis.ts';
 import { bookFileSchema } from './bookFile.ts';
@@ -94,123 +95,238 @@ const scanReservedKeys = (file: string, node: unknown, path: string, out: Issue[
 
 type DimIndex = Map<string, Dimension>;
 
+type ChapterCheckInfo = {
+  charLength: number;
+  charCount: number;
+  cumulativeStart: number;
+  cumulativeEnd: number;
+  text: string | null;
+};
+
+type BookCheckContext = {
+  root: string;
+  dims: DimIndex;
+  paradigmIds: Set<string>;
+  motifIds: Set<string>;
+  platformIds: Set<string>;
+  mode: CheckMode;
+  out: Issue[];
+  counts: CheckCounts;
+};
+
+type ObservationContext = {
+  dims: DimIndex;
+  chapters: Map<number, ChapterCheckInfo>;
+  totalChars: number;
+  mode: CheckMode;
+  out: Issue[];
+};
+
+const countNonWhitespace = (text: string): number => {
+  let count = 0;
+  for (const char of text) {
+    if (!/\s/u.test(char)) count += 1;
+  }
+  return count;
+};
+
+const sha256Hex = (text: string): string =>
+  createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex');
+
+const resolveCorpusDir = (root: string, bookId: string): string => {
+  const sibling = join(resolve(root, '..'), 'preprocess-novel', bookId);
+  const nested = join(root, 'preprocess-novel', bookId);
+  return existsSync(nested) && !existsSync(sibling) ? nested : sibling;
+};
+
+const checkStrictCumulative = (
+  obs: z.infer<typeof observationSchema>,
+  at: (field: string) => string,
+  chapters: Map<number, ChapterCheckInfo>,
+  out: Issue[],
+): void => {
+  const checks = [
+    { chapter: obs.fromChapter, offset: obs.fromChar, expected: obs.fromCumulativeChar, field: 'fromCumulativeChar' },
+    { chapter: obs.toChapter, offset: obs.toChar, expected: obs.toCumulativeChar, field: 'toCumulativeChar' },
+  ];
+  for (const check of checks) {
+    if (check.chapter === null || check.offset === null || check.expected === null) continue;
+    const info = chapters.get(check.chapter);
+    if (!info || info.text === null) continue;
+    if (check.offset > info.text.length) continue;
+    const actual = info.cumulativeStart + countNonWhitespace(info.text.slice(0, check.offset));
+    if (actual !== check.expected) {
+      out.push({
+        severity: 'error',
+        path: at(check.field),
+        message: `累计坐标应为 ${actual}，实际 ${check.expected}（第 ${check.chapter} 章偏移 ${check.offset}）`,
+      });
+    }
+  }
+};
+
+const checkCumulativeBounds = (
+  obs: z.infer<typeof observationSchema>,
+  at: (field: string) => string,
+  chapters: Map<number, ChapterCheckInfo>,
+  out: Issue[],
+): void => {
+  const checks = [
+    { chapter: obs.fromChapter, value: obs.fromCumulativeChar, field: 'fromCumulativeChar' },
+    { chapter: obs.toChapter, value: obs.toCumulativeChar, field: 'toCumulativeChar' },
+  ];
+  for (const check of checks) {
+    if (check.chapter === null || check.value === null) continue;
+    const info = chapters.get(check.chapter);
+    if (!info) continue;
+    if (check.value < info.cumulativeStart || check.value > info.cumulativeEnd) {
+      out.push({
+        severity: 'error',
+        path: at(check.field),
+        message: `累计坐标 ${check.value} 不在第 ${check.chapter} 章范围 [${info.cumulativeStart}, ${info.cumulativeEnd}]`,
+      });
+    }
+  }
+};
+
 const checkObservation = (
   file: string,
   index: number,
   obs: z.infer<typeof observationSchema>,
-  dims: DimIndex,
-  chapterLengths: Map<number, number>,
-  out: Issue[],
+  ctx: ObservationContext,
 ): void => {
   const at = (field: string) => `${file}#observations[${index}].${field}`;
-  const dim = dims.get(obs.dimensionId);
+  const dim = ctx.dims.get(obs.dimensionId);
   if (!dim) {
-    out.push({ severity: 'error', path: at('dimensionId'), message: `悬空维度：${obs.dimensionId}` });
+    ctx.out.push({ severity: 'error', path: at('dimensionId'), message: `悬空维度：${obs.dimensionId}` });
     return;
   }
 
-  const hasFrom = obs.fromChapter !== null;
-  const hasTo = obs.toChapter !== null;
+  const fromAny = obs.fromChapter !== null || obs.fromChar !== null || obs.fromCumulativeChar !== null;
+  const toAny = obs.toChapter !== null || obs.toChar !== null || obs.toCumulativeChar !== null;
 
   if (obs.state !== 'assessed') {
     if (obs.value !== null) {
-      out.push({ severity: 'error', path: at('value'), message: `state=${obs.state} 时 value 必须为 null` });
+      ctx.out.push({ severity: 'error', path: at('value'), message: `state=${obs.state} 时 value 必须为 null` });
     }
-    if (hasFrom || hasTo || obs.fromChar !== null || obs.toChar !== null) {
-      out.push({ severity: 'error', path: at('fromChapter'), message: `state=${obs.state} 时四个位置字段必须全空` });
+    if (fromAny || toAny) {
+      ctx.out.push({ severity: 'error', path: at('fromChapter'), message: `state=${obs.state} 时六个位置字段必须全空` });
     }
     return;
   }
 
   if (dim.valueType === 'position') {
-    if (!hasFrom) {
-      out.push({ severity: 'error', path: at('fromChapter'), message: 'position 型维度在 assessed 状态下必须给出起始章' });
+    if (obs.fromChapter === null) {
+      ctx.out.push({ severity: 'error', path: at('fromChapter'), message: 'position 型维度在 assessed 状态下必须给出起始章' });
     }
     if (obs.value !== null) {
-      out.push({ severity: 'error', path: at('value'), message: 'position 型维度的 value 必须为 null' });
+      ctx.out.push({ severity: 'error', path: at('value'), message: 'position 型维度的 value 必须为 null' });
     }
   } else if (obs.value === null) {
-    out.push({ severity: 'error', path: at('value'), message: `valueType=${dim.valueType} 在 assessed 状态下必须给出 value` });
+    ctx.out.push({ severity: 'error', path: at('value'), message: `valueType=${dim.valueType} 在 assessed 状态下必须给出 value` });
   }
 
-  if (hasFrom && obs.fromChar !== null) {
-    const limit = chapterLengths.get(obs.fromChapter as number);
-    if (limit !== undefined && obs.fromChar > limit) {
-      out.push({ severity: 'error', path: at('fromChar'), message: `偏移 ${obs.fromChar} 超出第 ${obs.fromChapter} 章的 charLength ${limit}` });
+  if (fromAny && (obs.fromChapter === null || obs.fromChar === null || obs.fromCumulativeChar === null)) {
+    ctx.out.push({
+      severity: 'error',
+      path: at('fromChapter'),
+      message: '起点位置字段必须成组填写（fromChapter/fromChar/fromCumulativeChar）',
+    });
+  }
+  if (toAny && (obs.toChapter === null || obs.toChar === null || obs.toCumulativeChar === null)) {
+    ctx.out.push({
+      severity: 'error',
+      path: at('toChapter'),
+      message: '终点位置字段必须成组填写（toChapter/toChar/toCumulativeChar）',
+    });
+  }
+  if (toAny && !fromAny) {
+    ctx.out.push({ severity: 'error', path: at('toChapter'), message: '区间观测必须同时填写 from* 与 to*' });
+  }
+
+  if (obs.fromChapter !== null && obs.fromChar !== null) {
+    const info = ctx.chapters.get(obs.fromChapter);
+    if (info && obs.fromChar > info.charLength) {
+      ctx.out.push({ severity: 'error', path: at('fromChar'), message: `偏移 ${obs.fromChar} 超出第 ${obs.fromChapter} 章的 charLength ${info.charLength}` });
     }
   }
-  if (hasTo && obs.toChar !== null) {
-    const limit = chapterLengths.get(obs.toChapter as number);
-    if (limit !== undefined && obs.toChar > limit) {
-      out.push({ severity: 'error', path: at('toChar'), message: `偏移 ${obs.toChar} 超出第 ${obs.toChapter} 章的 charLength ${limit}` });
+  if (obs.toChapter !== null && obs.toChar !== null) {
+    const info = ctx.chapters.get(obs.toChapter);
+    if (info && obs.toChar > info.charLength) {
+      ctx.out.push({ severity: 'error', path: at('toChar'), message: `偏移 ${obs.toChar} 超出第 ${obs.toChapter} 章的 charLength ${info.charLength}` });
     }
   }
-  if (hasFrom && hasTo) {
-    const from = obs.fromChapter as number;
-    const to = obs.toChapter as number;
-    if (to < from) {
-      out.push({ severity: 'error', path: at('toChapter'), message: `结束章 ${to} 早于起始章 ${from}` });
-    } else if (to === from && obs.fromChar !== null && obs.toChar !== null && obs.toChar < obs.fromChar) {
-      out.push({ severity: 'error', path: at('toChar'), message: '同一章内结束偏移早于起始偏移' });
+  if (obs.fromChapter !== null && !ctx.chapters.has(obs.fromChapter)) {
+    ctx.out.push({ severity: 'error', path: at('fromChapter'), message: `第 ${obs.fromChapter} 章不存在` });
+  }
+  if (obs.toChapter !== null && !ctx.chapters.has(obs.toChapter)) {
+    ctx.out.push({ severity: 'error', path: at('toChapter'), message: `第 ${obs.toChapter} 章不存在` });
+  }
+
+  checkCumulativeBounds(obs, at, ctx.chapters, ctx.out);
+
+  if (obs.fromChapter !== null && obs.toChapter !== null) {
+    if (obs.toChapter < obs.fromChapter) {
+      ctx.out.push({ severity: 'error', path: at('toChapter'), message: `结束章 ${obs.toChapter} 早于起始章 ${obs.fromChapter}` });
+    } else if (obs.toChapter === obs.fromChapter && obs.fromChar !== null && obs.toChar !== null && obs.toChar < obs.fromChar) {
+      ctx.out.push({ severity: 'error', path: at('toChar'), message: '同一章内结束偏移早于起始偏移' });
     }
   }
-  if (hasFrom && obs.fromChapter !== null && !chapterLengths.has(obs.fromChapter)) {
-    out.push({ severity: 'error', path: at('fromChapter'), message: `第 ${obs.fromChapter} 章不存在` });
+  if (obs.fromCumulativeChar !== null && obs.toCumulativeChar !== null && obs.toCumulativeChar < obs.fromCumulativeChar) {
+    ctx.out.push({ severity: 'error', path: at('toCumulativeChar'), message: '累计坐标顺序错误：结束坐标早于起始坐标' });
+  }
+  if (ctx.mode === 'strict') {
+    checkStrictCumulative(obs, at, ctx.chapters, ctx.out);
   }
 
   if (obs.value === null) return;
   if (dim.valueType === 'enum') {
     if (!dim.options || !dim.options.includes(String(obs.value))) {
-      out.push({ severity: 'error', path: at('value'), message: `取值 "${String(obs.value)}" 不在 options 内` });
+      ctx.out.push({ severity: 'error', path: at('value'), message: `取值 "${String(obs.value)}" 不在 options 内` });
     }
   } else if (dim.valueType === 'ref') {
     if (typeof obs.value !== 'string') {
-      out.push({ severity: 'error', path: at('value'), message: 'ref 型维度的 value 必须是字符串 id' });
+      ctx.out.push({ severity: 'error', path: at('value'), message: 'ref 型维度的 value 必须是字符串 id' });
     }
   } else if (dim.valueType === 'boolean') {
     if (typeof obs.value !== 'boolean') {
-      out.push({ severity: 'error', path: at('value'), message: 'boolean 型维度的 value 必须是布尔值' });
+      ctx.out.push({ severity: 'error', path: at('value'), message: 'boolean 型维度的 value 必须是布尔值' });
     }
   } else if (typeof obs.value !== 'number') {
-    out.push({ severity: 'error', path: at('value'), message: `${dim.valueType} 型维度的 value 必须是数字` });
+    ctx.out.push({ severity: 'error', path: at('value'), message: `${dim.valueType} 型维度的 value 必须是数字` });
   } else if (dim.valueType === 'ratio' && (obs.value < 0 || obs.value > 1)) {
-    out.push({ severity: 'error', path: at('value'), message: 'ratio 必须在 0–1 之间' });
+    ctx.out.push({ severity: 'error', path: at('value'), message: 'ratio 必须在 0–1 之间' });
   } else if (dim.valueType === 'scale' && dim.range) {
     if (obs.value < dim.range.min || obs.value > dim.range.max) {
-      out.push({ severity: 'error', path: at('value'), message: `scale 超出 range ${dim.range.min}–${dim.range.max}` });
+      ctx.out.push({ severity: 'error', path: at('value'), message: `scale 超出 range ${dim.range.min}–${dim.range.max}` });
     }
   }
 };
 
-const checkBookFile = (
-  root: string,
-  file: string,
-  raw: unknown,
-  dims: DimIndex,
-  paradigmIds: Set<string>,
-  motifIds: Set<string>,
-  platformIds: Set<string>,
-  out: Issue[],
-  counts: CheckCounts,
-): void => {
+const checkBookFile = (root: string, file: string, raw: unknown, ctx: BookCheckContext): void => {
+  const out = ctx.out;
   const parsed = bookFileSchema.safeParse(raw);
   if (!parsed.success) {
     out.push(...describeZodIssues(file, parsed.error));
     return;
   }
   const data = parsed.data;
-  counts.books += 1;
-  counts.observations += data.observations.length;
-  counts.evidences += data.evidences.length;
+  ctx.counts.books += 1;
+  ctx.counts.observations += data.observations.length;
+  ctx.counts.evidences += data.evidences.length;
 
-  if (!platformIds.has(data.book.platformId)) {
+  if (!ctx.platformIds.has(data.book.platformId)) {
     out.push({ severity: 'error', path: `${file}#book.platformId`, message: `悬空平台：${data.book.platformId}` });
   }
   if (data.book.id !== basename(file, '.json')) {
     out.push({ severity: 'error', path: `${file}#book.id`, message: `book.id 与文件名不一致` });
   }
+  if (data.book.sourceKind === 'api' && data.book.sourceUrl === null) {
+    out.push({ severity: 'error', path: `${file}#book.sourceUrl`, message: '来自 API 的书目必须提供 DaoSearch 归因链接 sourceUrl' });
+  }
 
-  const chapterLengths = new Map<number, number>();
+  const chapters = new Map<number, ChapterCheckInfo>();
+  const chapterById = new Map<number, (typeof data.chapters)[number]>();
   const chapterIds = new Set<number>();
   let cumulative = 0;
   let totalChars = 0;
@@ -223,9 +339,17 @@ const checkBookFile = (
       out.push({ severity: 'error', path: `${file}#chapters[${i}].index`, message: `章号重复：${chapter.index}` });
     }
     chapterIds.add(chapter.index);
-    chapterLengths.set(chapter.index, chapter.charLength);
+    const start = cumulative;
     cumulative += chapter.charCount;
     totalChars += chapter.charCount;
+    chapters.set(chapter.index, {
+      charLength: chapter.charLength,
+      charCount: chapter.charCount,
+      cumulativeStart: start,
+      cumulativeEnd: cumulative,
+      text: null,
+    });
+    chapterById.set(chapter.index, chapter);
     if (chapter.cumulativeCharCount !== cumulative) {
       out.push({
         severity: 'error',
@@ -252,20 +376,75 @@ const checkBookFile = (
       out.push({ severity: 'error', path: `${file}#novelSource.sampledCharCount`, message: `应为 ${totalChars}` });
     }
     if (source.totalCharCount < source.sampledCharCount) {
-      out.push({ severity: 'error', path: `${file}#novelSource.totalCharCount`, message: '全书字数不得小于样本字数' });
+      out.push({ severity: 'error', path: `${file}#novelSource.totalCharCount`, message: '原始文本字数不得小于样本字数' });
     }
     if (source.sampledChapterCount > source.chapterCount) {
-      out.push({ severity: 'error', path: `${file}#novelSource.chapterCount`, message: '全书章数不得小于样本章数' });
+      out.push({ severity: 'error', path: `${file}#novelSource.chapterCount`, message: '原始文本章数不得小于样本章数' });
+    }
+    const qualified = data.chapters.length === 30 || totalChars >= 100000;
+    if (source.acquiredFrom !== 'fixture' && !qualified) {
+      out.push({
+        severity: 'error',
+        path: `${file}#novelSource.sampledCharCount`,
+        message: `sample-qualified：样本需满足 30 章 OR ≥100000 非空白字符，当前 ${data.chapters.length} 章 ${totalChars} 字`,
+      });
     }
   }
 
+  if (ctx.mode === 'strict' && data.chapters.length > 0) {
+    const corpusDir = resolveCorpusDir(root, data.book.id);
+    if (!existsSync(corpusDir)) {
+      out.push({ severity: 'error', path: `${file}#chapters`, message: `本机缺少切章产物目录：${corpusDir}` });
+    } else {
+      let actualCumulative = 0;
+      for (const [i, chapter] of data.chapters.entries()) {
+        const chapterPath = join(corpusDir, chapter.fileName);
+        if (!existsSync(chapterPath)) {
+          out.push({ severity: 'error', path: `${file}#chapters[${i}].fileName`, message: `缺少本机切章样本文件：${chapterPath}` });
+          continue;
+        }
+        let text: string;
+        try {
+          text = readFileSync(chapterPath, 'utf8');
+        } catch (error) {
+          out.push({ severity: 'error', path: `${file}#chapters[${i}].fileName`, message: `读取样本文件失败：${(error as Error).message}` });
+          continue;
+        }
+        const info = chapters.get(chapter.index);
+        if (info) info.text = text;
+        const actualSha = sha256Hex(text);
+        if (actualSha !== chapter.sha256) {
+          out.push({ severity: 'error', path: `${file}#chapters[${i}].sha256`, message: `本机章节 sha256 ${actualSha} 与事实源 ${chapter.sha256} 不一致` });
+        }
+        if (text.length !== chapter.charLength) {
+          out.push({ severity: 'error', path: `${file}#chapters[${i}].charLength`, message: `本机章节字符数 ${text.length} 与事实源 ${chapter.charLength} 不一致` });
+        }
+        const actualCount = countNonWhitespace(text);
+        if (actualCount !== chapter.charCount) {
+          out.push({ severity: 'error', path: `${file}#chapters[${i}].charCount`, message: `本机章节非空白字符数 ${actualCount} 与事实源 ${chapter.charCount} 不一致` });
+        }
+        actualCumulative += actualCount;
+        if (actualCumulative !== chapter.cumulativeCharCount) {
+          out.push({ severity: 'error', path: `${file}#chapters[${i}].cumulativeCharCount`, message: `本机累计字数 ${actualCumulative} 与事实源 ${chapter.cumulativeCharCount} 不一致` });
+        }
+      }
+    }
+  }
+
+  const obsContext: ObservationContext = {
+    dims: ctx.dims,
+    chapters,
+    totalChars,
+    mode: ctx.mode,
+    out,
+  };
   const singleSeen = new Map<string, string>();
   for (const [i, obs] of data.observations.entries()) {
-    checkObservation(file, i, obs, dims, chapterLengths, out);
-    const dim = dims.get(obs.dimensionId);
+    checkObservation(file, i, obs, obsContext);
+    const dim = ctx.dims.get(obs.dimensionId);
     if (!dim) continue;
     if (dim.valueType === 'ref' && typeof obs.value === 'string') {
-      const pool = dim.refTable === 'paradigm' ? paradigmIds : motifIds;
+      const pool = dim.refTable === 'paradigm' ? ctx.paradigmIds : ctx.motifIds;
       if (!pool.has(obs.value)) {
         out.push({ severity: 'error', path: `${file}#observations[${i}].value`, message: `悬空 ${dim.refTable}：${obs.value}` });
       }
@@ -291,14 +470,26 @@ const checkBookFile = (
     if (!observationIds.has(ev.observationId)) {
       out.push({ severity: 'error', path: `${file}#evidences[${i}].observationId`, message: `悬空观测：${ev.observationId}` });
     }
-    const lengthLimit = chapterLengths.get(ev.locatorChapter);
-    if (lengthLimit === undefined) {
+    const chapter = chapterById.get(ev.locatorChapter);
+    const info = chapters.get(ev.locatorChapter);
+    if (!info || !chapter) {
       out.push({ severity: 'error', path: `${file}#evidences[${i}].locatorChapter`, message: `章节不存在：${ev.locatorChapter}` });
-    } else if (ev.locatorCharEnd > lengthLimit) {
-      out.push({ severity: 'error', path: `${file}#evidences[${i}].locatorCharEnd`, message: `偏移超出 charLength ${lengthLimit}` });
-    }
-    if (ev.locatorCharEnd < ev.locatorCharStart) {
-      out.push({ severity: 'error', path: `${file}#evidences[${i}].locatorCharEnd`, message: '结束偏移早于起始偏移' });
+    } else {
+      if (ev.locatorCharEnd > info.charLength) {
+        out.push({ severity: 'error', path: `${file}#evidences[${i}].locatorCharEnd`, message: `偏移超出 charLength ${info.charLength}` });
+      }
+      if (ev.chapterSha256 !== chapter.sha256) {
+        out.push({ severity: 'error', path: `${file}#evidences[${i}].chapterSha256`, message: 'chapterSha256 与对应章节不一致' });
+      }
+      if (ev.locatorCharEnd < ev.locatorCharStart) {
+        out.push({ severity: 'error', path: `${file}#evidences[${i}].locatorCharEnd`, message: '结束偏移早于起始偏移' });
+      }
+      if (ctx.mode === 'strict' && info.text !== null && ev.locatorCharStart <= info.text.length && ev.locatorCharEnd <= info.text.length) {
+        const actual = info.text.slice(ev.locatorCharStart, ev.locatorCharEnd);
+        if (actual !== ev.quoteText) {
+          out.push({ severity: 'error', path: `${file}#evidences[${i}].quoteText`, message: `引文与原文偏移不匹配：实际「${actual}」` });
+        }
+      }
     }
   }
   if (quoteTotal > QUOTE_TOTAL_MAX) {
@@ -307,8 +498,6 @@ const checkBookFile = (
   if (totalChars > 0 && quoteTotal / totalChars > QUOTE_RATIO_MAX) {
     out.push({ severity: 'error', path: `${file}#evidences`, message: `引文占正文 ${(quoteTotal / totalChars * 100).toFixed(1)}% 超过 ${QUOTE_RATIO_MAX * 100}%` });
   }
-
-  if (!existsSync(root)) return;
 };
 
 const listJson = (dir: string): string[] => {
@@ -479,7 +668,7 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
       continue;
     }
     scanReservedKeys(file, raw, '', issues);
-    checkBookFile(root, file, raw, dims, paradigmIds, motifIds, platformIds, issues, counts);
+    checkBookFile(root, file, raw, { root, dims, paradigmIds, motifIds, platformIds, mode, out: issues, counts });
     const parsed = bookFileSchema.safeParse(raw);
     if (parsed.success) {
       const book = parsed.data.book;
