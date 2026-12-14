@@ -14,6 +14,7 @@
 | `pnpm data:check:test` | 数据校验自测 |
 | `pnpm data:collect:test` | 采集自测（全离线） |
 | `pnpm gate:source` / `gate:dist` / `gate:md` | 三项构建门禁 |
+| `pnpm gate:test` | 三项门禁自身的正反例自测（临时目录，不碰真实产物） |
 
 构建静态站**不需要** `data/raw-novel/` 与 `data/preprocess-novel/`。只要 `data/library/` 齐全，构建即可完成 —— 这是事实源设计的直接推论，也是 CI 能工作的前提。
 
@@ -31,7 +32,7 @@
 
 | job | 权限 | 内容 |
 | :--- | :--- | :--- |
-| `check` | `contents: read` | install → typecheck → lint → 三个自测 → `data:check --ci` → 门禁 1、2 |
+| `check` | `contents: read` | install → typecheck → lint → 三个自测 → `data:check --ci` → `gate:test` → 门禁 1、2 |
 | `build` | `contents: read` | 构建 `apps/web` → 门禁 8、9 → 上传 Pages artifact |
 | `deploy` | `pages: write`、`id-token: write` | 仅 `main` 且非 PR；`environment: github-pages` |
 
@@ -116,6 +117,6 @@ Pages 产物**公开可访问，即使仓库是私有的**。所以"静态产物
 | 能力 | 入口 |
 | :--- | :--- |
 | 门禁 1 | `ci.yml` 内的 `git ls-files` 检查 |
-| 门禁 2 / 8 / 9 | `scripts/gate/` 下三个脚本，根 `package.json` 暴露为 `gate:source` / `gate:dist` / `gate:md`；门禁 8 同时覆盖 `{{...}}` 残留与根绝对链接 |
+| 门禁 2 / 8 / 9 | `scripts/gate/` 下三个脚本，根 `package.json` 暴露为 `gate:source` / `gate:dist` / `gate:md`；门禁 8 同时覆盖 `{{...}}` 残留与根绝对链接；三者共用 `gate:test` 的正反例自测 |
 | 门禁 3–6 | `pnpm data:check --ci`（`packages/schema/src/check.ts`） |
 | 门禁 7、`data:leak` | 未实现，按上文延后 |

@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export type WalkOptions = {
   accept?: (path: string) => boolean;
@@ -20,3 +21,9 @@ export const walkFiles = (dir: string, options: WalkOptions = {}): string[] => {
 
 export const displayPath = (root: string, path: string): string =>
   relative(root, path).split(sep).join('/');
+
+export const isEntry = (metaUrl: string): boolean => {
+  const entry = process.argv[1];
+  if (entry === undefined) return false;
+  return resolve(entry) === resolve(fileURLToPath(metaUrl));
+};

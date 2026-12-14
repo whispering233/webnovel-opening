@@ -7,6 +7,7 @@
 | 单元 | 编码探测、清洗、标题候选打分、中文数字解析、字数统计、引文限长 | 每模块 ≤15 例 | 纯函数，输入输出确定 |
 | 数据校验 | `data/library/**` 全量 | 每次跑一次 | `pnpm data:check --ci` |
 | 切章回归 | 合成 fixture（内存构造文本） | 内联字面量 ≤1 KB/个；允许构造器在内存里生成大文本 | 断言章数、标题、指纹、目录块与卷边界 |
+| 门禁自测 | `scripts/gate/self-test.ts` 的合成 fixture | 每门禁 ≤6 例 | 反例必命中、干净样本不得误报 |
 | 构建 | 静态站产物 | 1 次 | 门禁 |
 | 手工验收 | 三变体版式 | 每变体 ≤5 屏 | 不做视觉快照 |
 
@@ -32,7 +33,9 @@
 
 切章自测命令：`pnpm data:split:test`（编码探测、清洗、目录块、标题体长短、卷边界、中文数字解析、重跑指纹、CRLF 一致性、策略生效、上限拦截）。全部在内存里构造文本，不落盘。中文数字解析至少包含 `parseChineseNumber('廿三') === 23` 与 `parseChineseNumber('卅五') === 35` 这类断言。
 
-采集自测命令：`pnpm data:collect:test`（全离线：fixture 解析、URL 形态、期号不符、行号与名次双校验、区间展开、合并三态、收缩保护、书目草稿作者匹配）。不启动真浏览器。
+采集自测命令：`pnpm journey` 不适用。采集自测为 `pnpm data:collect:test`（全离线：fixture 解析、URL 形态、期号不符、行号与名次双校验、区间展开、合并三态、收缩保护、书目草稿作者匹配），不启动真浏览器。
+
+门禁自测命令：`pnpm gate:test`（源码扫描 / `dist` 完整性 / Markdown 引文三条门禁各自的正例与反例，全部在临时目录里构造后再删除）。
 
 ## 真语料一次性回归
 
@@ -69,7 +72,7 @@
 
 ## 构建门禁
 
-见 [build.md](build.md)。门禁 1、2 由 `ci.yml` 的 `check` job 执行，3–6 由 `pnpm data:check --ci` 执行，8、9 由 `build` job 在构建产物上执行；第 7 项（体积 ratchet）与 `data:leak` 延后，不写进 workflow。
+见 [build.md](build.md)。门禁 1、2 由 `ci.yml` 的 `check` job 执行，3–6 由 `pnpm data:check --ci` 执行，8、9 由 `build` job 在构建产物上执行；三条门禁脚本自身的正反例由 `pnpm gate:test` 覆盖。第 7 项（体积 ratchet）与 `data:leak` 延后，不写进 workflow。
 
 ## 不做
 

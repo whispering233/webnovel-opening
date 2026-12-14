@@ -19,7 +19,8 @@
     "data:books": "node scripts/collect/books.ts",
     "gate:source": "node scripts/gate/source.ts",
     "gate:dist": "node scripts/gate/dist.ts",
-    "gate:md": "node scripts/gate/md.ts"
+    "gate:md": "node scripts/gate/md.ts",
+    "gate:test": "node scripts/gate/self-test.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

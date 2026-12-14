@@ -38,6 +38,9 @@ jobs:
 
       - run: pnpm data:check --ci
 
+      - name: 门禁自测
+        run: pnpm gate:test
+
       - name: 门禁 2 源码文本扫描
         run: pnpm gate:source
 
