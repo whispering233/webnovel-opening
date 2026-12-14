@@ -1,0 +1,227 @@
+import type { BookFile, SplitPolicy } from '@webnovel/schema';
+
+export type SampleStatus = 'qualified' | 'unqualified' | 'missing';
+
+export type BookSummary = {
+  id: string;
+  title: string;
+  platformId: string;
+  platformCategory: string[];
+  status: string;
+  importanceTier: string;
+  includedReason: string[];
+  observationCount: number;
+  evidenceCount: number;
+  updatedAt: string;
+  sourceUrl: string | null;
+  sampleStatus: SampleStatus;
+  sampleReason: string;
+};
+
+export type Attempt = {
+  at: string;
+  action: string;
+  source: string;
+  outcome: string;
+  status: string;
+  reason: string;
+};
+
+export type AcquisitionRange = {
+  freeVolume: string | null;
+  startedAt: string | null;
+  stoppedAt: string | null;
+  downloadedChapters: number;
+  downloadedCharCount: number;
+  excludedNotices: string[];
+  skippedChapters: string[];
+};
+
+export type AcquisitionMeta = {
+  bookId: string;
+  source: string;
+  sourceUrl: string | null;
+  fetchedAt: string;
+  rawSha256: string | null;
+  rawFileName: string | null;
+  range: AcquisitionRange;
+  status: 'qualified' | 'unqualified';
+  reason: string;
+  attempts: Attempt[];
+};
+
+export type SplitCandidate = {
+  lineNo: number;
+  raw: string;
+  normalized: string;
+  confidence: number;
+  reasonCode: string;
+  accepted: boolean;
+};
+
+export type SplitJudgment = {
+  id: string;
+  label: string;
+  status: string;
+  value: string;
+  threshold: string;
+};
+
+export type SplitReportData = {
+  candidates: SplitCandidate[];
+  metrics: {
+    ruleVersion?: string;
+    counts?: Record<string, number>;
+    chars?: Record<string, number>;
+    chapterStats?: Record<string, unknown>;
+    sample?: Record<string, unknown>;
+    sampleQualified?: boolean;
+    judgments?: SplitJudgment[];
+    policy?: SplitPolicy;
+    warnings?: string[];
+  };
+  failures: string[];
+  ruleVersion: string;
+  sampleQualified: boolean;
+  policy?: SplitPolicy;
+  warnings?: string[];
+  meta?: AcquisitionMeta | null;
+};
+
+export type DraftSummary = {
+  draftId: string;
+  fileName: string;
+  createdAt: string;
+  producer: string;
+  status: string;
+  itemCount: number;
+  warnings: string[];
+};
+
+export type CheckItem = { severity: string; path: string; message: string };
+export type CheckSection = { ok: boolean; items: CheckItem[] };
+export type CheckData = {
+  schema: CheckSection;
+  references: CheckSection;
+  quotes: CheckSection;
+  fingerprints: CheckSection;
+  coordinates: CheckSection;
+  sampleStatus: CheckSection;
+  corpus: CheckSection;
+};
+
+export type ErrorData = {
+  hint?: string;
+  issues?: Array<{ path?: string; message?: string }>;
+  path?: string;
+  expected?: string;
+  message?: string;
+  reason?: string;
+  retryAfterSeconds?: number;
+};
+
+export class ApiError extends Error {
+  code: string;
+  data: ErrorData | undefined;
+
+  constructor(code: string, message: string, data?: unknown) {
+    super(message);
+    this.code = code;
+    this.data = typeof data === 'object' && data !== null ? (data as ErrorData) : undefined;
+  }
+}
+
+const parseEnvelope = async <T>(response: Response): Promise<T> => {
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new ApiError('client', `接口返回非 JSON（HTTP ${response.status}）`);
+  }
+  if (typeof payload !== 'object' || payload === null) throw new ApiError('client', '接口响应格式异常');
+  const body = payload as { code?: unknown; msg?: unknown; data?: unknown };
+  if (body.code !== '0') {
+    throw new ApiError(
+      typeof body.code === 'string' ? body.code : 'client',
+      typeof body.msg === 'string' ? body.msg : '请求失败',
+      body.data,
+    );
+  }
+  return body.data as T;
+};
+
+const apiFetch = async <T>(path: string, init?: RequestInit): Promise<T> => {
+  const response = await fetch(`/api${path}`, init);
+  return parseEnvelope<T>(response);
+};
+
+const jsonInit = (method: string, body: unknown, headers: Record<string, string> = {}): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json', ...headers },
+  body: JSON.stringify(body),
+});
+
+export const errorSummary = (error: unknown): { message: string; code: string; hint: string | null; details: string[] } => {
+  if (error instanceof ApiError) {
+    const details: string[] = [];
+    if (error.data?.issues) {
+      for (const issue of error.data.issues) {
+        details.push(`${issue.path ?? ''}${issue.path ? '：' : ''}${issue.message ?? ''}`);
+      }
+    }
+    if (error.data?.reason) details.push(error.data.reason);
+    if (error.data?.message) details.push(error.data.message);
+    return { message: error.message, code: error.code, hint: error.data?.hint ?? null, details };
+  }
+  return { message: error instanceof Error ? error.message : String(error), code: 'client', hint: null, details: [] };
+};
+
+export const listBooks = (filters: { platform?: string; tier?: string; q?: string }): Promise<BookSummary[]> => {
+  const params = new URLSearchParams();
+  if (filters.platform) params.set('platform', filters.platform);
+  if (filters.tier) params.set('tier', filters.tier);
+  if (filters.q) params.set('q', filters.q);
+  const query = params.toString();
+  return apiFetch<BookSummary[]>(`/books${query ? `?${query}` : ''}`);
+};
+
+export const getBook = async (id: string): Promise<{ book: BookFile; mtimeMs: string | null }> => {
+  const response = await fetch(`/api/books/${encodeURIComponent(id)}`);
+  const book = await parseEnvelope<BookFile>(response);
+  return { book, mtimeMs: response.headers.get('x-file-mtime') };
+};
+
+export const saveBook = (id: string, book: BookFile, mtimeMs: string | null): Promise<{ path: string; updatedAt: string; mtimeMs: number }> => {
+  const match = mtimeMs === null ? null : /^"?[^"]+"?$/u.test(mtimeMs) ? mtimeMs : `"${mtimeMs}"`;
+  return apiFetch(`/books/${encodeURIComponent(id)}`, jsonInit('PUT', book, match ? { 'If-Match': match } : {}));
+};
+
+export const getAcquisition = (id: string): Promise<AcquisitionMeta> =>
+  apiFetch<AcquisitionMeta>(`/novels/${encodeURIComponent(id)}/acquisition`);
+
+export const getSplitReport = (id: string): Promise<SplitReportData> =>
+  apiFetch<SplitReportData>(`/novels/${encodeURIComponent(id)}/split/report`);
+
+export const uploadRaw = (id: string, file: File, overwrite: boolean): Promise<unknown> => {
+  const form = new FormData();
+  form.set('file', file);
+  if (overwrite) form.set('overwrite', 'true');
+  return apiFetch(`/novels/${encodeURIComponent(id)}/raw${overwrite ? '?overwrite=true' : ''}`, {
+    method: 'POST',
+    body: form,
+  });
+};
+
+export const downloadNovel = (id: string, payload: { source: string; url?: string }): Promise<AcquisitionMeta> =>
+  apiFetch(`/novels/${encodeURIComponent(id)}/download`, jsonInit('POST', payload));
+
+export const splitNovel = (id: string, payload: { dropLeadingLines?: number }): Promise<SplitReportData> =>
+  apiFetch(`/novels/${encodeURIComponent(id)}/split`, jsonInit('POST', payload));
+
+export const saveExclusions = (id: string, payload: { excludedLines: number[]; manualBoundaries: Array<{ index: number; startLine: number; endLine: number }> }): Promise<{ path: string; policy: SplitPolicy }> =>
+  apiFetch(`/novels/${encodeURIComponent(id)}/split/exclusions`, jsonInit('PUT', payload));
+
+export const getDrafts = (id: string): Promise<DraftSummary[]> =>
+  apiFetch<DraftSummary[]>(`/novels/${encodeURIComponent(id)}/annotation-drafts`);
+
+export const getCheck = (): Promise<CheckData> => apiFetch<CheckData>('/check');

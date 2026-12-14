@@ -4,23 +4,11 @@
 
 ## 卡片清单
 
-### T09 后台前端：书目、正文获取与切章页面
-
-- **目标**：建立 `apps/admin` 的 Vite + React 前端骨架，提供书目列表（含 qualified/unqualified/missing 与原因、重抓入口）、书目编辑、正文获取/重新抓取/上传与切章报告/排除重跑页面、数据体检页，与后台 API 联通。
-- **改动范围**：`apps/admin/package.json`、`apps/admin/index.html`、`apps/admin/vite.config.ts`、`apps/admin/tsconfig.json`、`apps/admin/src/web/**`（不含标注工作台目录）；不改服务端、schema 与 scripts。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/admin typecheck && pnpm --filter ./apps/admin build` 通过；开发/预览服务只绑定 `127.0.0.1`，页面可访问书目、获取/切章与体检路由。
-  2. 用临时副本事实源与本地 raw/meta 验证：书目列表展示 `sampleStatus`/`sampleReason`；执行重新抓取入口或上传 txt 后界面显示新状态；切章失败展示 `failures` 且不写切章事实字段，保存排除后重跑可更新报告；缺语料显示可执行提示而非空状态。
-  3. 前端不展示/不请求锁定或付费章节内容，不提供跳过 VIP/付费开关；构建不把 `data/preprocess-novel`/`data/raw-novel` 打进产物。
-- **回滚**：`git revert <sha>`；本地草稿/临时数据可删除。
-- **参考**：`docs/design/30-admin.md`（页面清单、正文获取、切章校对、数据体检）、`docs/api/10-api-admin.md`、`docs/design/config.md`（正文下载）。
-
 ### T10 后台双栏标注工作台与草稿队列
 
 - **目标**：在后台实现双栏标注工作台：左侧只读本机 `NN.txt` 并支持选中定位，右侧 18 维度四态表单；保存/导入时按公式计算 `fromCumulativeChar`/`toCumulativeChar` 并校验；展示草稿审核队列，人工确认后才经 `PUT /books/{id}` 写事实源并记录 `annotator` 来源；拒绝/未确认草稿不入事实源。
 - **改动范围**：`apps/admin/src/web/**`（标注路由、组件、草稿队列与路由注册）；不改服务端 API、schema、scripts 与静态站。
-- **依赖**：T09
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck && pnpm --filter ./apps/admin build` 通过；无新增 LLM 调用或模型密钥配置。
   2. 用临时副本验证：选中文本得到正确文件偏移，累计坐标按公式与 `book_chapter.cumulativeCharCount` 计算；`absent/na` 时六位置字段清空；引文超限/偏移越界保存被拒；接受一条草稿并保存后，`data/library/books/{id}.json` 才新增对应 `observation`/`evidence` 且保留 `annotator`/来源，拒绝草稿不产生事实源 diff。
@@ -32,7 +20,7 @@
 
 - **目标**：把本批新增的离线自测（`data:download:test`、`data:annotate:test`、`web test`、`admin test` 等实际存在的脚本）与既有自测一起接入 `.github/workflows/ci.yml` 的 `check` job，并同步 `docs/design/build.md` / `test.md` 的命令口径，跑通全管线（不触发真实网络采集/浏览器）。
 - **改动范围**：`.github/workflows/ci.yml`、`docs/design/build.md`（本地命令/CI 表）、`docs/design/test.md`（自测命令）；不改业务代码与根 `package.json` scripts。
-- **依赖**：T09、T10
+- **依赖**：T10
 - **验收**：
   1. CI `check` job 包含所有已实现的离线自测（现有 `data:check:test`、`data:split:test`、`data:collect:test`、`gate:test` 与新增 `data:download:test`、`data:annotate:test`、`web test`、`admin test` 等实际存在的脚本），不引用不存在或已延后的命令。
   2. 本地等价全量命令全绿：`pnpm typecheck && pnpm lint && pnpm data:check --ci` 加上述全部自测与 `gate:test`；不访问网络、不启动真实浏览器。
