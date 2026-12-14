@@ -4,23 +4,11 @@
 
 ## 卡片清单
 
-### T08 后台服务与管道 API
-
-- **目标**：搭建绑定 `127.0.0.1` 的后台 Hono 服务（原子写入、校验、错误码），实现管道 API：书目读写与校验、本机章节读取、获取状态与重抓/上传、切章报告/触发/排除、标注草稿列表/导入、数据体检；不内置 LLM。
-- **改动范围**：`apps/admin/package.json`、`apps/admin/tsconfig.json`、`apps/admin/src/server/**`；不改 schema、`apps/web`、`scripts/`。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/admin typecheck` 与服务端集成测试（`pnpm --filter ./apps/admin test`）全绿：`GET /books`、`GET/PUT /books/{id}`（schema、六位置字段、引文、偏移/累计坐标、mtime 冲突）、`GET /novels/{id}/acquisition`、`POST /novels/{id}/download|raw|split`、`GET .../split/report`、`PUT .../split/exclusions`、`GET/POST .../annotation-drafts`、`GET /check`；错误码 1003/1004/1006/1007/1008 按文档返回。
-  2. 测试使用临时目录/副本，不改动真实 `data/library`；服务仅监听 `127.0.0.1`，写入均为临时文件 + rename，未确认草稿不进入事实源。
-  3. `pnpm typecheck`、`pnpm lint` 与现有事实源 `pnpm data:check --ci` 通过。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/api/00-api-index.md`、`docs/api/10-api-admin.md`、`docs/design/30-admin.md`、`docs/design/10-pipeline.md`（§10.4、§11）。
-
 ### T09 后台前端：书目、正文获取与切章页面
 
 - **目标**：建立 `apps/admin` 的 Vite + React 前端骨架，提供书目列表（含 qualified/unqualified/missing 与原因、重抓入口）、书目编辑、正文获取/重新抓取/上传与切章报告/排除重跑页面、数据体检页，与后台 API 联通。
 - **改动范围**：`apps/admin/package.json`、`apps/admin/index.html`、`apps/admin/vite.config.ts`、`apps/admin/tsconfig.json`、`apps/admin/src/web/**`（不含标注工作台目录）；不改服务端、schema 与 scripts。
-- **依赖**：T08
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck && pnpm --filter ./apps/admin build` 通过；开发/预览服务只绑定 `127.0.0.1`，页面可访问书目、获取/切章与体检路由。
   2. 用临时副本事实源与本地 raw/meta 验证：书目列表展示 `sampleStatus`/`sampleReason`；执行重新抓取入口或上传 txt 后界面显示新状态；切章失败展示 `failures` 且不写切章事实字段，保存排除后重跑可更新报告；缺语料显示可执行提示而非空状态。
@@ -44,7 +32,7 @@
 
 - **目标**：把本批新增的离线自测（`data:download:test`、`data:annotate:test`、`web test`、`admin test` 等实际存在的脚本）与既有自测一起接入 `.github/workflows/ci.yml` 的 `check` job，并同步 `docs/design/build.md` / `test.md` 的命令口径，跑通全管线（不触发真实网络采集/浏览器）。
 - **改动范围**：`.github/workflows/ci.yml`、`docs/design/build.md`（本地命令/CI 表）、`docs/design/test.md`（自测命令）；不改业务代码与根 `package.json` scripts。
-- **依赖**：T07、T08、T09、T10
+- **依赖**：T09、T10
 - **验收**：
   1. CI `check` job 包含所有已实现的离线自测（现有 `data:check:test`、`data:split:test`、`data:collect:test`、`gate:test` 与新增 `data:download:test`、`data:annotate:test`、`web test`、`admin test` 等实际存在的脚本），不引用不存在或已延后的命令。
   2. 本地等价全量命令全绿：`pnpm typecheck && pnpm lint && pnpm data:check --ci` 加上述全部自测与 `gate:test`；不访问网络、不启动真实浏览器。

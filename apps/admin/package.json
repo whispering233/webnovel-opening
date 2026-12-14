@@ -5,6 +5,11 @@
   "license": "MPL-2.0",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/server/app.test.ts"
+  },
+  "dependencies": {
+    "@webnovel/schema": "workspace:*",
+    "hono": "^4.13.23"
   }
 }

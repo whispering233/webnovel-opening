@@ -1,0 +1,532 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Hono } from 'hono';
+import { authorsFileSchema, bookFileSchema } from '@webnovel/schema';
+import {
+  emptyRange,
+  parseAcquisitionMeta,
+  readAcquisitionMeta,
+  writeAcquisitionMeta,
+  type AcquisitionMeta,
+  type DownloadSource,
+} from '../../../../scripts/acquisition-meta.ts';
+import { fetchDom, resolveBrowser } from '../../../../scripts/collect/browser.ts';
+import { runManualImport, runWebDownload, type DownloadFileDeps } from '../../../../scripts/download/book.ts';
+import { runImport } from '../../../../scripts/annotate/store.ts';
+import { countNonWhitespace, decodeBuffer } from '../../../../scripts/split/text.ts';
+import { validateBookForApi } from './book-validation.ts';
+import { buildCheckData } from './check-service.ts';
+import {
+  fail,
+  ok,
+  readBytesIfExists,
+  readTextIfExists,
+  sha256Bytes,
+  sha256Text,
+  writeFileAtomic,
+} from './io.ts';
+import { readSplitReportFile, runSplitService, saveSplitExclusions } from './split-service.ts';
+
+export type AdminAppDeps = {
+  root?: string;
+  now?: () => string;
+  fetchPage?: (url: string) => Promise<string>;
+  sleep?: (ms: number) => Promise<void>;
+  browserPath?: string | null;
+};
+
+class ApiError extends Error {
+  code: string;
+  data?: unknown;
+
+  constructor(code: string, message: string, data?: unknown) {
+    super(message);
+    this.code = code;
+    this.data = data;
+  }
+}
+
+const defaultRoot = (): string => resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
+
+const parseExpectedMtime = (request: Request): number | null | 'invalid' => {
+  const url = new URL(request.url);
+  const query = url.searchParams.get('expectedMtime') ?? url.searchParams.get('mtime');
+  const header =
+    request.headers.get('x-expected-mtime') ??
+    request.headers.get('if-match')?.replace(/^W\//u, '').replace(/^"|"$/gu, '') ??
+    null;
+  const value = query ?? header;
+  if (value === null || value.trim() === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 'invalid';
+};
+
+const readJsonBody = async (request: Request): Promise<unknown> => {
+  const text = await request.text();
+  if (text.trim() === '') return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (error) {
+    throw new ApiError('1001', `请求体不是合法 JSON：${(error as Error).message}`);
+  }
+};
+
+const listBookFiles = (root: string): string[] => {
+  const dir = join(root, 'data', 'library', 'books');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+    .map((name) => join(dir, name));
+};
+
+const loadAuthorNames = (root: string): Map<string, string> => {
+  const authorsPath = join(root, 'data', 'library', 'authors.json');
+  if (!existsSync(authorsPath)) return new Map();
+  try {
+    const parsed = authorsFileSchema.safeParse(JSON.parse(readFileSync(authorsPath, 'utf8')));
+    if (!parsed.success) return new Map();
+    return new Map(parsed.data.map((author) => [author.id, author.name]));
+  } catch {
+    return new Map();
+  }
+};
+
+const sampleStatusOf = (root: string, bookId: string): { sampleStatus: 'qualified' | 'unqualified' | 'missing'; sampleReason: string } => {
+  const metaPath = join(root, 'data', 'raw-novel', `${bookId}.meta.json`);
+  if (!existsSync(metaPath)) {
+    return { sampleStatus: 'missing', sampleReason: '本地无获取状态（data/raw-novel/{id}.meta.json 缺失）' };
+  }
+  try {
+    const meta = parseAcquisitionMeta(readFileSync(metaPath, 'utf8'));
+    return { sampleStatus: meta.status, sampleReason: meta.reason };
+  } catch (error) {
+    return { sampleStatus: 'unqualified', sampleReason: `本地获取状态解析失败：${(error as Error).message}` };
+  }
+};
+
+const makeDownloadFiles = (root: string, now: () => string): DownloadFileDeps => ({
+  rawDir: join(root, 'data', 'raw-novel'),
+  readText: readTextIfExists,
+  readBytes: readBytesIfExists,
+  writeTextAtomic: writeFileAtomic,
+  writeBytesAtomic: (path, bytes) => writeFileAtomic(path, bytes),
+  now,
+  log: () => {},
+});
+
+const countManualChapters = (text: string): number => {
+  const pattern = /^\s*第\s*[0-9０-９零〇一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟廿卅干]+\s*[章节回话]/gmu;
+  return [...text.matchAll(pattern)].length;
+};
+
+const isFileLike = (value: unknown): value is { arrayBuffer: () => Promise<ArrayBuffer>; name: string } =>
+  typeof value === 'object' && value !== null && 'arrayBuffer' in value && typeof (value as { arrayBuffer?: unknown }).arrayBuffer === 'function';
+
+const errorFromOutcome = (source: DownloadSource, message: string): { code: string; data: Record<string, unknown> } => {
+  if (source !== 'manual' && /429|too many|rate limit|限流|速率|额度|quota/i.test(message)) {
+    return { code: '1008', data: { retryAfterSeconds: 60, reason: message } };
+  }
+  if (source !== 'manual') return { code: '1007', data: { reason: message } };
+  return { code: '1004', data: { reason: message } };
+};
+
+export const createApp = (deps: AdminAppDeps = {}): Hono => {
+  const root = deps.root ?? defaultRoot();
+  const now = deps.now ?? (() => new Date().toISOString());
+  const app = new Hono();
+
+  app.onError((error, c) => {
+    if (error instanceof ApiError) return c.json(fail(error.code, error.data ?? { message: error.message }));
+    return c.json(fail('1004', { message: error instanceof Error ? error.message : String(error) }));
+  });
+
+  app.get('/api/books', (c) => {
+    const platform = c.req.query('platform') ?? null;
+    const tier = c.req.query('tier') ?? null;
+    const q = (c.req.query('q') ?? '').trim().toLowerCase();
+    const authorNames = loadAuthorNames(root);
+    const books = [];
+    for (const file of listBookFiles(root)) {
+      let parsed: ReturnType<typeof bookFileSchema.safeParse>;
+      try {
+        parsed = bookFileSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')) as unknown);
+      } catch {
+        continue;
+      }
+      if (!parsed.success) continue;
+      const data = parsed.data;
+      if (platform !== null && data.book.platformId !== platform) continue;
+      if (tier !== null && data.book.importanceTier !== tier) continue;
+      if (q !== '') {
+        const authorText = data.authors.map((entry) => authorNames.get(entry.authorId) ?? '').join(' ').toLowerCase();
+        if (!data.book.title.toLowerCase().includes(q) && !authorText.includes(q)) continue;
+      }
+      const local = sampleStatusOf(root, data.book.id);
+      books.push({
+        id: data.book.id,
+        title: data.book.title,
+        platformId: data.book.platformId,
+        platformCategory: data.book.platformCategory,
+        status: data.book.status,
+        importanceTier: data.book.importanceTier,
+        includedReason: data.book.includedReason,
+        observationCount: data.observations.length,
+        evidenceCount: data.evidences.length,
+        updatedAt: data.book.updatedAt,
+        sourceUrl: data.book.sourceUrl,
+        sampleStatus: local.sampleStatus,
+        sampleReason: local.sampleReason,
+      });
+    }
+    return c.json(ok(books));
+  });
+
+  app.get('/api/books/:id', (c) => {
+    const id = c.req.param('id');
+    const bookPath = join(root, 'data', 'library', 'books', `${id}.json`);
+    if (!existsSync(bookPath)) return c.json(fail('1002', { path: bookPath, message: '书目不存在' }));
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(bookPath, 'utf8')) as unknown;
+    } catch (error) {
+      return c.json(fail('1004', { path: bookPath, message: `书目解析失败：${(error as Error).message}` }));
+    }
+    const parsed = bookFileSchema.safeParse(raw);
+    if (!parsed.success) return c.json(fail('1004', { path: bookPath, message: '书目不符合 schema' }));
+    const mtimeMs = statSync(bookPath).mtimeMs;
+    c.header('X-File-Mtime', String(mtimeMs));
+    c.header('ETag', `"${mtimeMs}"`);
+    return c.json(ok(parsed.data));
+  });
+
+  app.put('/api/books/:id', async (c) => {
+    const id = c.req.param('id');
+    const bookPath = join(root, 'data', 'library', 'books', `${id}.json`);
+    if (!existsSync(bookPath)) return c.json(fail('1002', { path: bookPath, message: '书目不存在' }));
+    const expected = parseExpectedMtime(c.req.raw);
+    if (expected === 'invalid') return c.json(fail('1001', { path: 'expectedMtime', message: 'mtime 必须是数字' }));
+    if (expected !== null) {
+      const currentMtime = statSync(bookPath).mtimeMs;
+      if (Math.round(currentMtime) !== Math.round(expected)) {
+        return c.json(fail('1006', { path: bookPath, expectedMtime: expected, currentMtime }));
+      }
+    }
+    const raw = await readJsonBody(c.req.raw);
+    if (raw === undefined) return c.json(fail('1001', { message: '缺少请求体' }));
+    const result = validateBookForApi({ root, bookId: id, raw, now });
+    if (!result.ok) {
+      const first = result.issues[0];
+      return c.json(
+        fail(result.code, {
+          issues: result.issues,
+          ...(first ? { path: first.path, expected: first.message } : {}),
+          ...(result.hint ? { hint: result.hint } : {}),
+        }),
+      );
+    }
+    writeFileAtomic(bookPath, `${JSON.stringify(result.bookFile, null, 2)}\n`);
+    const mtimeMs = statSync(bookPath).mtimeMs;
+    return c.json(ok({ path: bookPath, updatedAt: result.updatedAt, mtimeMs }));
+  });
+
+  app.get('/api/novels/:id/acquisition', (c) => {
+    const id = c.req.param('id');
+    const metaPath = join(root, 'data', 'raw-novel', `${id}.meta.json`);
+    if (!existsSync(metaPath)) {
+      return c.json(
+        fail('1003', {
+          hint: `先抓取/上传正文并切章：pnpm data:download --book ${id} 或上传原始 txt，再运行 pnpm data:split --book ${id}`,
+        }),
+      );
+    }
+    try {
+      const meta = parseAcquisitionMeta(readFileSync(metaPath, 'utf8'));
+      return c.json(ok(meta));
+    } catch (error) {
+      return c.json(fail('1004', { path: metaPath, message: `读取本地状态失败：${(error as Error).message}` }));
+    }
+  });
+
+  app.post('/api/novels/:id/download', async (c) => {
+    const id = c.req.param('id');
+    const contentType = c.req.header('content-type') ?? '';
+    let source: unknown;
+    let url: unknown;
+    let file: unknown;
+    if (contentType.includes('multipart/form-data')) {
+      const form = await c.req.formData();
+      source = form.get('source') ?? 'manual';
+      url = form.get('url');
+      file = form.get('file');
+    } else {
+      const body = await readJsonBody(c.req.raw);
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+        return c.json(fail('1001', { message: '请求体必须是对象' }));
+      }
+      const record = body as Record<string, unknown>;
+      source = record.source;
+      url = record.url;
+      file = record.file;
+    }
+    if (source !== 'qidian' && source !== 'qishuxia' && source !== 'manual') {
+      return c.json(fail('1001', { path: 'source', message: 'source 必须是 qidian/qishuxia/manual' }));
+    }
+    const files = makeDownloadFiles(root, now);
+    if (source === 'manual') {
+      if (isFileLike(file)) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (bytes.length === 0) return c.json(fail('1004', { path: 'file', message: '上传文件为空' }));
+        const rawPath = join(root, 'data', 'raw-novel', `${id}.txt`);
+        const decoded = decodeBuffer(bytes);
+        const rawSha256 = sha256Bytes(bytes);
+        const metaPath = join(root, 'data', 'raw-novel', `${id}.meta.json`);
+        let existing: AcquisitionMeta | null = null;
+        try {
+          existing = readAcquisitionMeta(metaPath, readTextIfExists);
+        } catch {
+          existing = null;
+        }
+        const nowIso = now();
+        const reason = '已上传，待切章';
+        const meta: AcquisitionMeta = {
+          bookId: id,
+          source: 'manual',
+          sourceUrl: null,
+          fetchedAt: nowIso,
+          rawSha256,
+          rawFileName: `${id}.txt`,
+          range: {
+            ...emptyRange(),
+            stoppedAt: '本地上传',
+            downloadedChapters: countManualChapters(decoded.text),
+            downloadedCharCount: countNonWhitespace(decoded.text),
+          },
+          status: 'unqualified',
+          reason,
+          attempts: [
+            ...(existing?.attempts ?? []),
+            { at: nowIso, action: 'import', source: 'manual', outcome: 'success', status: 'unqualified', reason },
+          ],
+        };
+        writeFileAtomic(rawPath, bytes);
+        writeAcquisitionMeta(metaPath, meta, writeFileAtomic);
+        return c.json(ok(meta));
+      }
+      if (typeof file !== 'string' || file.trim() === '') {
+        return c.json(fail('1001', { path: 'file', message: 'manual 需要 file 路径或上传文件' }));
+      }
+      const filePath = isAbsolute(file) ? file : resolve(root, file);
+      const outcome = runManualImport({ bookId: id, filePath, files });
+      if (!outcome.ok) {
+        const mapped = errorFromOutcome('manual', outcome.error ?? outcome.meta.reason);
+        return c.json(fail(mapped.code, { ...mapped.data, meta: outcome.meta }));
+      }
+      return c.json(ok(outcome.meta));
+    }
+    if (typeof url !== 'string' || url.trim() === '') {
+      return c.json(fail('1001', { path: 'url', message: 'qidian/qishuxia 需要 url' }));
+    }
+    const fetcher = {
+      fetchPage:
+        deps.fetchPage ??
+        ((target: string) => fetchDom(target, { browserPath: deps.browserPath ?? resolveBrowser() })),
+      sleep: deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms))),
+    };
+    const outcome = await runWebDownload({ bookId: id, source, sourceUrl: url, files, fetcher });
+    if (!outcome.ok) {
+      const mapped = errorFromOutcome(source, outcome.error ?? outcome.meta.reason);
+      return c.json(fail(mapped.code, { ...mapped.data, meta: outcome.meta }));
+    }
+    return c.json(ok(outcome.meta));
+  });
+
+  app.post('/api/novels/:id/raw', async (c) => {
+    const id = c.req.param('id');
+    const contentType = c.req.header('content-type') ?? '';
+    let bytes: Uint8Array;
+    let overwrite = c.req.query('overwrite') === 'true' || c.req.header('x-overwrite') === 'true';
+    if (contentType.includes('multipart/form-data')) {
+      const form = await c.req.formData();
+      const file = form.get('file');
+      if (!isFileLike(file)) return c.json(fail('1001', { path: 'file', message: 'multipart 需要 file 字段' }));
+      const filename = basename(file.name);
+      if (filename !== `${id}.txt` && filename !== id) {
+        return c.json(fail('1004', { path: 'file', message: `文件名必须与书目 id 一致（${id}.txt）` }));
+      }
+      overwrite = overwrite || form.get('overwrite') === 'true';
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } else {
+      bytes = new Uint8Array(await c.req.arrayBuffer());
+    }
+    if (bytes.length === 0) return c.json(fail('1004', { path: 'file', message: '上传文件为空' }));
+    if (bytes.length > 20 * 1024 * 1024) return c.json(fail('1004', { path: 'file', message: '上传文件超过 20 MB' }));
+    const rawPath = join(root, 'data', 'raw-novel', `${id}.txt`);
+    if (existsSync(rawPath) && !overwrite) {
+      return c.json(fail('1006', { path: rawPath, message: '目标 raw 已存在，需 overwrite=true 才覆盖' }));
+    }
+    const decoded = decodeBuffer(bytes);
+    const rawSha256 = sha256Bytes(bytes);
+    const metaPath = join(root, 'data', 'raw-novel', `${id}.meta.json`);
+    let existing: AcquisitionMeta | null = null;
+    try {
+      existing = readAcquisitionMeta(metaPath, readTextIfExists);
+    } catch {
+      existing = null;
+    }
+    const nowIso = now();
+    const reason = '已上传，待切章';
+    const meta: AcquisitionMeta = {
+      bookId: id,
+      source: 'manual',
+      sourceUrl: null,
+      fetchedAt: nowIso,
+      rawSha256,
+      rawFileName: `${id}.txt`,
+      range: {
+        ...emptyRange(),
+        stoppedAt: '本地上传',
+        downloadedChapters: countManualChapters(decoded.text),
+        downloadedCharCount: countNonWhitespace(decoded.text),
+      },
+      status: 'unqualified',
+      reason,
+      attempts: [
+        ...(existing?.attempts ?? []),
+        { at: nowIso, action: 'import', source: 'manual', outcome: 'success', status: 'unqualified', reason },
+      ],
+    };
+    writeFileAtomic(rawPath, bytes);
+    writeAcquisitionMeta(metaPath, meta, writeFileAtomic);
+    return c.json(
+      ok({
+        path: rawPath,
+        byteLength: bytes.length,
+        sha256: rawSha256,
+        encoding: decoded.encoding,
+        detectedBy: decoded.detectedBy,
+      }),
+    );
+  });
+
+  app.get('/api/novels/:id/chapter/:no', (c) => {
+    const id = c.req.param('id');
+    const noRaw = c.req.param('no');
+    if (!/^\d+$/u.test(noRaw)) return c.json(fail('1001', { path: 'no', message: '章号必须是 1–30 的整数' }));
+    const chapterNo = Number(noRaw);
+    if (!Number.isInteger(chapterNo) || chapterNo < 1 || chapterNo > 30) {
+      return c.json(fail('1001', { path: 'no', message: '章号必须是 1–30 的整数' }));
+    }
+    const chapterPath = join(root, 'data', 'preprocess-novel', id, `${String(chapterNo).padStart(2, '0')}.txt`);
+    if (!existsSync(chapterPath)) {
+      return c.json(fail('1003', { hint: `先上传原文并运行 pnpm data:split --book ${id}（缺少 ${chapterPath}）` }));
+    }
+    const text = readFileSync(chapterPath, 'utf8');
+    return new Response(text, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Chapter-Sha256': sha256Text(text),
+      },
+    });
+  });
+
+  app.get('/api/novels/:id/split/report', (c) => {
+    const id = c.req.param('id');
+    const result = readSplitReportFile(root, id);
+    if (!result.ok) {
+      return c.json(fail(result.code, { issues: result.issues, ...(result.hint ? { hint: result.hint } : {}) }));
+    }
+    return c.json(ok(result.data));
+  });
+
+  app.post('/api/novels/:id/split', async (c) => {
+    const id = c.req.param('id');
+    const body = await readJsonBody(c.req.raw);
+    const result = runSplitService({ root, bookId: id, body, now });
+    if (!result.ok) {
+      return c.json(fail(result.code, { issues: result.issues ?? [], ...(result.hint ? { hint: result.hint } : {}) }));
+    }
+    return c.json(ok(result.data));
+  });
+
+  app.put('/api/novels/:id/split/exclusions', async (c) => {
+    const id = c.req.param('id');
+    const body = await readJsonBody(c.req.raw);
+    if (body === undefined) return c.json(fail('1001', { message: '缺少请求体' }));
+    const result = saveSplitExclusions({ root, bookId: id, body });
+    if (!result.ok) return c.json(fail(result.code, { issues: result.issues }));
+    return c.json(ok(result.data));
+  });
+
+  app.get('/api/novels/:id/annotation-drafts', (c) => {
+    const id = c.req.param('id');
+    const draftsDir = join(root, '.data', 'annotation-drafts');
+    if (!existsSync(draftsDir)) return c.json(ok([]));
+    const summaries = [];
+    for (const name of readdirSync(draftsDir).filter((entry) => entry.endsWith('.json')).sort()) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(readFileSync(join(draftsDir, name), 'utf8')) as unknown;
+      } catch {
+        continue;
+      }
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) continue;
+      const record = parsed as Record<string, unknown>;
+      if (record.bookId !== id) continue;
+      summaries.push({
+        draftId: typeof record.draftId === 'string' ? record.draftId : basename(name, '.json'),
+        fileName: name,
+        createdAt: typeof record.createdAt === 'string' ? record.createdAt : '',
+        producer: typeof record.producer === 'string' ? record.producer : '',
+        status: typeof record.status === 'string' ? record.status : 'pending',
+        itemCount: Array.isArray(record.observations) ? record.observations.length : 0,
+        warnings: Array.isArray(record.warnings) ? record.warnings : [],
+      });
+    }
+    return c.json(ok(summaries));
+  });
+
+  app.post('/api/novels/:id/annotation-drafts', async (c) => {
+    const id = c.req.param('id');
+    const contentType = c.req.header('content-type') ?? '';
+    let raw: unknown;
+    if (contentType.includes('multipart/form-data')) {
+      const form = await c.req.formData();
+      const file = form.get('file');
+      const text = isFileLike(file) ? await file.arrayBuffer().then((buffer) => new TextDecoder().decode(buffer)) : form.get('json');
+      if (typeof text !== 'string') return c.json(fail('1001', { path: 'file', message: 'multipart 需要 JSON 文件' }));
+      try {
+        raw = JSON.parse(text) as unknown;
+      } catch (error) {
+        return c.json(fail('1001', { message: `草稿 JSON 解析失败：${(error as Error).message}` }));
+      }
+    } else {
+      raw = await readJsonBody(c.req.raw);
+      if (raw === undefined) return c.json(fail('1001', { message: '缺少请求体' }));
+    }
+    const result = runImport({ root, bookId: id, raw, now: now() });
+    if (!result.ok) {
+      const first = result.issues[0];
+      const code = result.exitCode === 3 ? '1003' : result.exitCode === 2 && first?.message.includes('书目文件不存在') ? '1002' : '1004';
+      return c.json(fail(code, { issues: result.issues, ...(first ? { path: first.path } : {}), ...(result.exitCode === 3 ? { hint: `先运行 pnpm data:split --book ${id}` } : {}) }));
+    }
+    return c.json(
+      ok({
+        draftId: result.draft.draftId,
+        status: 'pending',
+        itemCount: result.draft.observations.length,
+        warnings: result.draft.warnings,
+      }),
+    );
+  });
+
+  app.get('/api/check', (c) => {
+    const mode = c.req.query('mode') === 'ci' ? 'ci' : 'strict';
+    const data = buildCheckData({ root, mode });
+    return c.json(ok(data));
+  });
+
+  return app;
+};
