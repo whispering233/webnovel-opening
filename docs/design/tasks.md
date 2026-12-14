@@ -4,23 +4,11 @@
 
 ## 卡片清单
 
-### T01 MPL-2.0 许可落地
-
-- **目标**：仓库与各 workspace 统一声明 MPL-2.0，根 `LICENSE` 提供全文，README 增加许可说明与链接。
-- **改动范围**：`LICENSE`（新增）、`README.md`、根 `package.json`、`apps/*/package.json`、`packages/*/package.json`；不改源码与依赖。
-- **依赖**：无
-- **验收**：
-  1. `LICENSE` 为 MPL-2.0 全文；根与各 workspace `package.json` 的 `license` 字段均为 `"MPL-2.0"`。
-  2. `README.md` 含许可说明并链接 `LICENSE`；仓库无逐文件许可证头注释。
-  3. `pnpm typecheck` 通过。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/build.md`（许可）、`docs/design/00-master-design.md`（关键裁决索引）。
-
 ### T02 数据模型扩展与数据校验
 
 - **目标**：Zod schema 与 `data:check` 支持定稿的数据模型（`book.sourceUrl`、`book_metric.period` 新增 `week`/`current`、`sampledCharCount` 上限 112000 与 30 章 OR 判据、`observation` 累计坐标），同步 `docs/db/` 并移除所有“待实现，schema 暂未更新”标注。
 - **改动范围**：`packages/schema/**`、`scripts/data-check/**`、`docs/db/**`；不改采集、切章、后台与静态站逻辑。
-- **依赖**：无（与 T01 无共同文件，可并行）
+- **依赖**：无
 - **验收**：
   1. `pnpm data:check:test` 全绿，覆盖：样本 30 章且 <100000 合格、少于 30 章且 ≥100000 合格、30 章且 >112000 失败、>112000 失败；未知/保留字段拒绝；`book.sourceUrl` 与 `period` 枚举合法值；`observation` 单点只填 `from*`、区间单调、`absent/na` 六字段为空、越界拒绝；`--strict` 本地复核偏移/引文/累计坐标。
   2. `pnpm data:check --ci` 对当前 `data/library` 通过；`pnpm typecheck` 通过。
@@ -32,7 +20,7 @@
 
 - **目标**：提供 `pnpm data:sources` 与 `pnpm data:enrich`，同步 DaoSearch `/sources` 到 `platforms.json`，按 `/books/{source}/{id}`（含批量）补齐书目的元数据、`book_metric` 与归因链接，并落实书名冲突优先级与作者平台 ID 归属规则；起点官方页作交叉校验/兜底；不接入 `rank-history`/`history`/`details`/评论/书单。
 - **改动范围**：`scripts/collect/**`、根 `package.json`（新增 scripts）、`data/library/platforms.json`；不改 schema、下载、切章、后台与静态站。
-- **依赖**：T01（根 `package.json` 改动串行）、T02（schema 字段/枚举）
+- **依赖**：T02（schema 字段/枚举；根 `package.json` 改动需与后续根 `package.json` 任务串行）
 - **验收**：
   1. `pnpm data:collect:test` 全绿，离线覆盖：`/sources` 缓存与 `platforms.json` 映射（metricKeys/syncedAt/24h）、`/books` 映射（`ongoing→serializing`、`completed→completed`、period `month/week/current/all_time/null→point_in_time`）、归因链接非空、`latest_chapter` 不作进度、标题不静默覆盖与 `altTitles`、作者四步匹配（`platformAuthorIds` 命中 → 同名回填 → `{platformId}-a{platformAuthorId}` 新建 → 无 ID 人工补录）、番茄只用 `page.authorId`。
   2. 使用本机 `.env.local` 的 `DAO_SEARCH_API_KEY` 运行 `pnpm data:sources`：`data/library/platforms.json` 写入 11 个平台、非空 `metricKeys` 与 `syncedAt`，且 `pnpm data:check --ci` 通过；密钥不出现在任何仓库文件与输出日志。
@@ -68,7 +56,7 @@
 
 - **目标**：静态站不再把 `fromChar`/`toChar` 当作累计字数：位置渲染使用 `fromCumulativeChar`/`toCumulativeChar`；新增纯函数在构建期仅从事实源计算 H1/H2/H3（样本达标率与累计阈值判定），不读取原文。
 - **改动范围**：`apps/web/src/lib/observation.ts`、`apps/web/src/lib/hypotheses.ts`（或等价统计模块）、`apps/web/src/**/*.test.ts`、`apps/web/package.json`（仅新增 test script）；不改 schema、后台、语料与采集。
-- **依赖**：T01（`apps/web/package.json` 许可先落）、T02（累计坐标字段）
+- **依赖**：T02（累计坐标字段）
 - **验收**：
   1. `pnpm --filter ./apps/web test` 全绿：`formatObservation` 使用累计坐标字段（单点/区间/空值），不再用 `fromChar` 折算累计字数；H1/H2/H3 纯函数仅读事实源字段并覆盖缺失值与 `absent`/`na` 不计入、跨书按累计轴比较的断言。
   2. `pnpm --filter ./apps/web typecheck && pnpm --filter ./apps/web build` 通过；构建不读取 `data/raw-novel/`、`data/preprocess-novel/`（门禁 2/8 通过）。
@@ -80,7 +68,7 @@
 
 - **目标**：提供 `pnpm data:annotate:import` 与校验模块：外部 agent CLI 生成的草稿经 schema、维度、引文长度/单本配额、章节 sha256、文件偏移与累计坐标公式校验后只写入 `.data/annotation-drafts/`（不入库、不写事实源）；项目不内置 LLM。
 - **改动范围**：`scripts/annotate/**`、根 `package.json`（新增 scripts）；不改 schema、`scripts/split`、后台与静态站。
-- **依赖**：T05（依赖链含 T01–T04，根 `package.json` 改动串行）
+- **依赖**：T05（依赖链含 T02–T04，根 `package.json` 改动串行）
 - **验收**：
   1. `pnpm data:annotate:test` 全绿：合法草稿接受并保存 pending 草稿（含 `producer`/`draftId`）；未知维度、非法 state/value、引文 >100 字、单本累计 >3000 字或 >正文 3%、文件偏移越界、累计坐标与公式不符、`chapterSha256` 不匹配均被拒绝并指出位置。
   2. 运行 `pnpm data:annotate:import --book <id> --file <draft.json>`：成功只写 `.data/annotation-drafts/`，不修改 `data/library/books/{id}.json`；校验失败返回非零且不写草稿；本机缺章节样本时返回可执行提示。
@@ -92,7 +80,7 @@
 
 - **目标**：搭建绑定 `127.0.0.1` 的后台 Hono 服务（原子写入、校验、错误码），实现管道 API：书目读写与校验、本机章节读取、获取状态与重抓/上传、切章报告/触发/排除、标注草稿列表/导入、数据体检；不内置 LLM。
 - **改动范围**：`apps/admin/package.json`、`apps/admin/tsconfig.json`、`apps/admin/src/server/**`；不改 schema、`apps/web`、`scripts/`。
-- **依赖**：T02、T04、T05、T07（依赖链已含 T01/T03）
+- **依赖**：T02、T04、T05、T07（依赖链已含 T03）
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck` 与服务端集成测试（`pnpm --filter ./apps/admin test`）全绿：`GET /books`、`GET/PUT /books/{id}`（schema、六位置字段、引文、偏移/累计坐标、mtime 冲突）、`GET /novels/{id}/acquisition`、`POST /novels/{id}/download|raw|split`、`GET .../split/report`、`PUT .../split/exclusions`、`GET/POST .../annotation-drafts`、`GET /check`；错误码 1003/1004/1006/1007/1008 按文档返回。
   2. 测试使用临时目录/副本，不改动真实 `data/library`；服务仅监听 `127.0.0.1`，写入均为临时文件 + rename，未确认草稿不进入事实源。

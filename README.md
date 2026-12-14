@@ -85,6 +85,10 @@ docs/                     设计文档，入口见 docs/docs-map.md
 - 语料不进 CI，不在 GitHub 服务端留存
 - 榜单快照保留书名与作者名等公开元数据，用于头部定位与抽样框说明，**不支撑任何比例结论**
 
+## 许可
+
+本项目代码与文档采用 [Mozilla Public License 2.0](LICENSE)（MPL-2.0）许可，详见根目录 [`LICENSE`](LICENSE)。各 workspace 的 `package.json` 已同步声明 `"license": "MPL-2.0"`。
+
 ## 状态
 
 `v0.0.2`：CI 与构建门禁上线，切章修复完成；仍无真实书目与观测。

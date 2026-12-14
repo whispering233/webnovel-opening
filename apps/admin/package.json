@@ -2,6 +2,7 @@
   "name": "@webnovel/admin",
   "version": "0.0.2",
   "private": true,
+  "license": "MPL-2.0",
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit"
