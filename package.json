@@ -23,7 +23,9 @@
     "gate:md": "node scripts/gate/md.ts",
     "gate:test": "node scripts/gate/self-test.ts",
     "data:sources": "node scripts/collect/sources.ts",
-    "data:enrich": "node scripts/collect/enrich.ts"
+    "data:enrich": "node scripts/collect/enrich.ts",
+    "data:download": "node scripts/download/index.ts",
+    "data:download:test": "node scripts/download/self-test.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
