@@ -462,6 +462,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
 
   app.get('/api/novels/:id/annotation-drafts', (c) => {
     const id = c.req.param('id');
+    const detail = c.req.query('detail') === 'true';
     const draftsDir = join(root, '.data', 'annotation-drafts');
     if (!existsSync(draftsDir)) return c.json(ok([]));
     const summaries = [];
@@ -483,6 +484,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         status: typeof record.status === 'string' ? record.status : 'pending',
         itemCount: Array.isArray(record.observations) ? record.observations.length : 0,
         warnings: Array.isArray(record.warnings) ? record.warnings : [],
+        ...(detail ? { observations: Array.isArray(record.observations) ? record.observations : [] } : {}),
       });
     }
     return c.json(ok(summaries));

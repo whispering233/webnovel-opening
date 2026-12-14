@@ -129,6 +129,9 @@ export const BooksPage = () => {
                       <NavLink className="button button-small" to={`/novels/${encodeURIComponent(book.id)}`}>
                         正文获取与切章
                       </NavLink>
+                      <NavLink className="button button-small" to={`/novels/${encodeURIComponent(book.id)}/annotate`}>
+                        标注
+                      </NavLink>
                       <NavLink className="button button-small" to={`/novels/${encodeURIComponent(book.id)}?focus=download`}>
                         重新抓取
                       </NavLink>

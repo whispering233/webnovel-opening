@@ -450,6 +450,9 @@ export const NovelPage = ({ id }: { id: string }) => {
           <NavLink className="button button-small" to={`/books/${encodeURIComponent(id)}/edit`}>
             书目编辑
           </NavLink>
+          <NavLink className="button button-small" to={`/novels/${encodeURIComponent(id)}/annotate`}>
+            标注工作台
+          </NavLink>
         </div>
       </header>
 

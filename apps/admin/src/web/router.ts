@@ -2,6 +2,7 @@ export type Route =
   | { name: 'books' }
   | { name: 'book-edit'; id: string }
   | { name: 'novel'; id: string }
+  | { name: 'annotate'; id: string }
   | { name: 'check' };
 
 const decode = (value: string): string => {
@@ -23,6 +24,9 @@ export const parseRoute = (pathname: string): Route => {
     }
     return { name: 'books' };
   }
+  if (segments[0] === 'novels' && segments.length === 3 && segments[2] === 'annotate') {
+    return { name: 'annotate', id: segments[1] as string };
+  }
   if (segments[0] === 'novels' && segments.length === 2) {
     return { name: 'novel', id: segments[1] as string };
   }
@@ -38,6 +42,8 @@ export const routePath = (route: Route): string => {
       return `/books/${encodeURIComponent(route.id)}/edit`;
     case 'novel':
       return `/novels/${encodeURIComponent(route.id)}`;
+    case 'annotate':
+      return `/novels/${encodeURIComponent(route.id)}/annotate`;
     case 'check':
       return '/check';
   }

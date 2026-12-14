@@ -89,6 +89,9 @@ export const BookEditPage = ({ id }: { id: string }) => {
         <NavLink className="button" to={`/novels/${encodeURIComponent(id)}`}>
           正文获取与切章
         </NavLink>
+        <NavLink className="button" to={`/novels/${encodeURIComponent(id)}/annotate`}>
+          标注工作台
+        </NavLink>
       </div>
 
       {loadError ? <ErrorNotice title="读取书目失败" error={loadError} /> : null}

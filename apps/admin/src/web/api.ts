@@ -88,6 +88,33 @@ export type SplitReportData = {
   meta?: AcquisitionMeta | null;
 };
 
+export type DraftEvidenceItem = {
+  quoteText: string;
+  locatorChapter: number;
+  locatorCharStart: number;
+  locatorCharEnd: number;
+  chapterSha256: string;
+  sourceRef: string;
+  quoteKind: string;
+  notes: string | null;
+};
+
+export type DraftObservationItem = {
+  dimensionId: string;
+  state: 'assessed' | 'absent' | 'na';
+  value: string | number | boolean | null;
+  fromChapter: number | null;
+  fromChar: number | null;
+  fromCumulativeChar: number | null;
+  toChapter: number | null;
+  toChar: number | null;
+  toCumulativeChar: number | null;
+  note: string | null;
+  confidence: 'high' | 'medium' | 'low';
+  annotatedAt: string;
+  evidences: DraftEvidenceItem[];
+};
+
 export type DraftSummary = {
   draftId: string;
   fileName: string;
@@ -96,6 +123,7 @@ export type DraftSummary = {
   status: string;
   itemCount: number;
   warnings: string[];
+  observations?: DraftObservationItem[];
 };
 
 export type CheckItem = { severity: string; path: string; message: string };
@@ -222,6 +250,15 @@ export const saveExclusions = (id: string, payload: { excludedLines: number[]; m
   apiFetch(`/novels/${encodeURIComponent(id)}/split/exclusions`, jsonInit('PUT', payload));
 
 export const getDrafts = (id: string): Promise<DraftSummary[]> =>
-  apiFetch<DraftSummary[]>(`/novels/${encodeURIComponent(id)}/annotation-drafts`);
+  apiFetch<DraftSummary[]>(`/novels/${encodeURIComponent(id)}/annotation-drafts?detail=true`);
+
+export const getChapter = async (id: string, no: number): Promise<{ text: string; sha256: string }> => {
+  const response = await fetch(`/api/novels/${encodeURIComponent(id)}/chapter/${no}`);
+  const contentType = response.headers.get('content-type') ?? '';
+  if (contentType.includes('application/json')) {
+    await parseEnvelope<never>(response);
+  }
+  return { text: await response.text(), sha256: response.headers.get('x-chapter-sha256') ?? '' };
+};
 
 export const getCheck = (): Promise<CheckData> => apiFetch<CheckData>('/check');
