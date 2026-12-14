@@ -38,19 +38,22 @@
 - raw 有 20 章且累计 ≥100000 字 → 样本在累计达到 100000 时停止（可少于 30 章）→ 合格（字数先到）；
 - 恰好 30 章且累计 <100000 → 合格；恰好 30 章且累计 ≥100000 → 合格；
 - 累计达到 100000 的跨线最后一章完整保留（此前最多 99999、单章 ≤12000，故 ≤111999）→ 合格；
-- 30 章先到时累计 >112000（每章均 ≤12000，如 30×4000=120000）→ 失败（`sample-cap`），不截断章内；`sample-cap` 是防御性判据，测试也可通过阈值注入单独触发；
+- 30 章样本累计 >112000（如 29×3000 加末章 >25000，同时会触发超长章判据）→ 失败（`sample-cap`），不截断章内；若单章均 ≤12000，跨线最后一章完整保留时最多 111999，故 `sample-cap` 是防御性判据，测试可通过超长末章或阈值注入单独触发；
 - 样本 <30 章且 <100000 → 失败。
 
 切章自测命令：`pnpm data:split:test`（编码探测、清洗、目录块、标题体长短、卷边界、中文数字解析、重跑指纹、CRLF 一致性、策略生效、样本 OR 判据/上限拦截、派生指标计算、样本不合格时不写事实源/不覆盖旧样本）。全部在内存里构造文本，不落盘。中文数字解析至少包含 `parseChineseNumber('廿三') === 23` 与 `parseChineseNumber('卅五') === 35` 这类断言。
 
 采集自测命令：`pnpm data:collect:test`（全离线：fixture 解析、URL 形态、期号不符、行号与名次双校验、区间展开、合并三态、收缩保护、书目草稿作者匹配），不启动真浏览器。
 
-新增自测（名称随任务卡定型）：
 
-- 下载/状态：起点免费卷与逐章锁判定（含「VIP 卷内未锁条目仍不可越过免费卷」「免费卷含公告/感言排除」；被锁定/付费章节不得触发请求）、断档/卷尾即停、qishuxia GBK 解码与广告清洗、人工导入、`meta.json` qualified/unqualified 原因与原子替换（失败不覆盖上一版 raw）、重抓入口幂等。
-- DaoSearch 元数据：`/sources` → `platforms.json` 的 metricKeys/syncedAt（缓存 24h 语义）；`/books` → `book`/`book_metric`/`sourceUrl` 映射（`ongoing→serializing`、`completed→completed`；period 映射 `month→month`、`week→week`、`current→current`、`all_time→all_time`、`null→point_in_time`）；归因链接非空约束；不把 `latest_chapter` 当章节进度。
-- 标题/作者归属：`book.title` 冲突优先级与不静默覆盖；`altTitles` 去重；`platformTitle` 不改写；作者按 `platformAuthorIds` 命中 → 同名回填 → `{platformId}-a{platformAuthorId}` 新建 → 无 ID 人工补录；冲突报错不猜；番茄只用 `page.authorId` 不用 `originalAuthors[].AuthorId`。
-- 坐标：`fromChar/toChar` 相对 `NN.txt` 含空白偏移；`fromCumulativeChar/toCumulativeChar` 为非空白累计坐标（单点只填 `from*`、`to*` 为空；区间 from≤to 且上界 `novel_source.sampledCharCount`）；`absent/na` 时六个位置字段全为空；`data:check --strict` 在有语料时复核偏移/引文/累计坐标，`--ci` 无原文也能校验字段/单调性/引文上限。
+## 离线自测命令（CI `check` job 同口径）
+
+- 下载/状态：`pnpm data:download:test`（全离线；起点免费卷与逐章锁判定，含「VIP 卷内未锁条目仍不可越过免费卷」「免费卷含公告/感言排除」，被锁定/付费章节不得触发请求；断档/卷尾即停、qishuxia GBK 解码与广告清洗、人工导入、`meta.json` qualified/unqualified 原因与原子替换、失败不覆盖上一版 raw、重抓入口幂等）。
+- DaoSearch 元数据与标题/作者归属：`pnpm data:collect:test`（全离线；`/sources` → `platforms.json` 的 metricKeys/syncedAt 与 24h 缓存语义；`/books` → `book`/`book_metric`/`sourceUrl` 映射与 `ongoing→serializing`、`completed→completed`、period 映射；归因链接非空；不把 `latest_chapter` 当章节进度；`book.title` 冲突优先级与 `altTitles` 去重、`platformTitle` 不改写；作者按 `platformAuthorIds` 命中 → 同名回填 → `{platformId}-a{platformAuthorId}` 新建 → 无 ID 人工补录，冲突报错不猜；番茄只用 `page.authorId`）。
+- 标注草稿：`pnpm data:annotate:test`（全离线；草稿 schema/未知字段、18 维度存在性与 state/value 组合、引文单条 ≤100 字与单本累计 ≤3000 字/≤正文 3%、`NN.txt` 文件偏移边界、`fromCumulativeChar`/`toCumulativeChar` 与公式一致、`chapterSha256` 匹配；合法草稿只保存为 pending 且不改事实源，校验失败不写草稿，缺本机样本给出可执行提示）。
+- 坐标与假设：`pnpm --filter ./apps/web test`（`formatObservation` 使用 `fromCumulativeChar`/`toCumulativeChar` 且不以 `fromChar` 折算累计；H1/H2/H3 纯函数按累计轴计算，覆盖缺失值、`absent`/`na` 未完成与缺失第 3 章；不含浏览器 E2E）。
+- 后台服务：`pnpm --filter ./apps/admin test`（临时事实源副本与临时目录；`GET/PUT /books` schema、六位置字段、引文、偏移/累计坐标、mtime 冲突；acquisition、upload/download、split report/trigger/exclusions、annotation-drafts、check；错误码 1003/1004/1005/1006/1007/1008；断言监听 `127.0.0.1` 且草稿未确认不入事实源）。
+- 坐标校验细分：`pnpm data:check:test` 覆盖 `fromChar/toChar` 相对 `NN.txt` 含空白偏移、`fromCumulativeChar/toCumulativeChar` 非空白累计坐标（单点只填 `from*`、`to*` 为空；区间 from≤to 且上界 `novel_source.sampledCharCount`）、`absent/na` 六个位置字段全空、`--ci` 无原文校验与 `--strict` 本机语料复核。
 
 门禁自测命令：`pnpm gate:test`（源码扫描 / `dist` 完整性 / Markdown 引文三条门禁各自的正例与反例，全部在临时目录里构造后再删除）。
 
@@ -89,7 +92,7 @@
 | 数值范围 | `dialogueRatio`、`pushEventRatio` ∈ [0,1]；`confidence` 在枚举内 |
 | 坐标严格复核 | `--strict` 且有本地语料时：`fromChar/toChar` 与 `NN.txt` 偏移匹配、`fromCumulativeChar/toCumulativeChar` 与非空白累计匹配、`evidence.quoteText` 能在位置命中；`--ci` 不依赖语料 |
 
-**fixture 同步口径**：`packages/schema/fixtures/base/books/demo-book.json` 当前是 `chapterCount: 1 / sampledCharCount: 2000` 的合法最小样本，`data:check:test` 期望它在 CI 下通过。落地「样本/来源」检查时必须同步更新合法 fixture 使其满足 `30 章 OR ≥100000 字` 与 `≤112000`（或仅对 `acquiredFrom === 'fixture'` 明确豁免测试夹具，但不能放宽真实书的判据），并同步 `packages/schema/fixtures/base/**` 与 `scripts/data-check/self-test.ts`，确保 `pnpm data:check:test` 全绿。
+**fixture 同步口径**：`packages/schema/fixtures/base/books/demo-book.json` 是 `chapterCount: 1 / sampledCharCount: 2000` 的合法最小测试夹具，`data:check` 对 `acquiredFrom === 'fixture'` 明确豁免 `sample-qualified`（仅豁免测试夹具，不放宽真实书的 30 章 OR ≥100000 字与 ≤112000 判据）；真实书不合格用例由 `scripts/data-check/self-test.ts` 覆盖，`pnpm data:check:test` 保持全绿。
 
 ## 构建门禁
 

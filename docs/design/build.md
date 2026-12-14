@@ -12,13 +12,23 @@
 | `pnpm data:check --ci` | 事实源全量校验（CI 口径） |
 | `pnpm data:split:test` | 切章自测 |
 | `pnpm data:check:test` | 数据校验自测 |
-| `pnpm data:collect:test` | 采集自测（全离线） |
+| `pnpm data:collect:test` | 采集 / DaoSearch / 作者与标题归属自测（全离线） |
+| `pnpm data:download:test` | 免费章节获取与本地状态文件自测（全离线） |
+| `pnpm data:annotate:import --book <id> --file <draft.json>` | 校验并导入外部标注草稿到 `.data/annotation-drafts/`（不写事实源） |
+| `pnpm data:annotate:test` | 标注草稿校验、坐标换算与导入 CLI 自测（全离线） |
+| `pnpm --filter ./apps/web test` | 静态站累计坐标渲染与 H1/H2/H3 纯函数自测 |
+| `pnpm --filter ./apps/admin test` | 后台服务与管道 API 集成测试（临时目录，不碰真实事实源） |
+| `pnpm data:sources` / `pnpm data:enrich --book <id>` | DaoSearch 平台字典同步 / 元数据补齐 |
+| `pnpm data:download --book <id> ...` | 免费章节正文获取或人工导入（本机，不入库） |
+| `pnpm --filter ./apps/admin serve` | 启动后台 Hono 服务（仅绑定 `127.0.0.1:4321`） |
+| `pnpm --filter ./apps/admin dev` | 启动后台前端开发服务器（仅绑定 `127.0.0.1:5173`，`/api` 代理到 4321） |
+| `pnpm --filter ./apps/admin build` / `preview` | 构建 / 预览后台前端（本地工具，不部署） |
 | `pnpm gate:source` / `gate:dist` / `gate:md` | 三项构建门禁 |
 | `pnpm gate:test` | 三项门禁自身的正反例自测（临时目录，不碰真实产物） |
 
 构建静态站**不需要** `data/raw-novel/` 与 `data/preprocess-novel/`。只要 `data/library/` 齐全，构建即可完成 —— 这是事实源设计的直接推论，也是 CI 能工作的前提。
 
-`apps/admin` 只有 workspace 骨架，不提供 `dev` 脚本；后台不参与 CI 与部署。
+`apps/admin` 是本机工具：`serve` 启动 Hono 服务（只绑定 `127.0.0.1:4321`），`dev` 启动 Vite 前端（只绑定 `127.0.0.1:5173`，把 `/api` 代理到 4321），`build` 产出本地前端构建。后台服务集成测试在 CI 的 `check` job 运行（离线、临时目录）；后台不参与 Pages 构建与部署。
 
 ## CI
 
@@ -32,7 +42,7 @@
 
 | job | 权限 | 内容 |
 | :--- | :--- | :--- |
-| `check` | `contents: read` | install → typecheck → lint → 三个自测 → `data:check --ci` → `gate:test` → 门禁 1、2 |
+| `check` | `contents: read` | install → typecheck → lint → 离线自测（`data:split:test`、`data:check:test`、`data:collect:test`、`data:download:test`、`data:annotate:test`、`web test`、`admin test`）→ `data:check --ci` → `gate:test` → 门禁 1、2 |
 | `build` | `contents: read` | 构建 `apps/web` → 门禁 8、9 → 上传 Pages artifact |
 | `deploy` | `pages: write`、`id-token: write` | 仅 `main` 且非 PR；`environment: github-pages` |
 
@@ -115,7 +125,8 @@ Pages 产物**公开可访问，即使仓库是私有的**。所以"静态产物
 | 约定 | 理由 |
 | :--- | :--- |
 | pnpm 版本只写在 `packageManager` | CI 硬编码 version 会产生"本地 12 / CI 11"的静默漂移 |
-| 部署命令显式指向 `apps/web` | `pnpm -r build` 会把后台也构建进产物目录 |
+| 部署命令显式指向 `apps/web` | `pnpm -r build` 会把后台前端也构建进 dist 类目录；后台不参与 Pages 产物 |
+| CI 离线自测不进真实网络 | 采集/下载自测使用内存或临时目录 fixture；`admin test` 使用临时事实源副本，不启动真实浏览器、不修改 `data/library` |
 | 构建期间不访问网络 | 事实源全在 git 里；构建依赖网络会引入与代码无关的失败类 |
 | 只跑 `ubuntu-latest` | 本地开发在 Windows，CI 的增量价值正是那个非 Windows 的环境。CI 执行的脚本里唯一与平台相关的是两个自测开头的**盘符归一化**（`data-check/self-test.ts`、`collect/self-test.ts` 的 `/^\/(?:[A-Za-z]:)/`），在 Linux 上是无操作分支；浏览器候选路径只在 `scripts/collect/browser.ts`，而采集不进 CI。需要平台专项验证时加临时 job，不建长期 matrix |
 

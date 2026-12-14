@@ -36,6 +36,14 @@ jobs:
 
       - run: pnpm data:collect:test
 
+      - run: pnpm data:download:test
+
+      - run: pnpm data:annotate:test
+
+      - run: pnpm --filter ./apps/web test
+
+      - run: pnpm --filter ./apps/admin test
+
       - run: pnpm data:check --ci
 
       - name: 门禁自测
