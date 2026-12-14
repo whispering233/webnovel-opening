@@ -1,3 +1,4 @@
+import { withBasePath } from '../urls.ts';
 import { getSources, type Sources } from './load-sources.ts';
 
 type MNode = {
@@ -7,8 +8,13 @@ type MNode = {
   children?: MNode[];
 };
 
+type Options = {
+  base: string;
+};
+
 type TransformContext = {
   sources: Sources;
+  base: string;
   file: string;
 };
 
@@ -35,11 +41,13 @@ const resolveReference = (kind: string, id: string, context: TransformContext): 
 
   if (kind === 'book') {
     const book = context.sources.books.get(id) ?? fail(`引用 {{book:${id}}} 指向不存在的书目`);
-    return `<a class="ref-book" href="/books/${book.id}/">《${escapeHtml(book.title)}》</a><span class="ref-book-meta">${escapeHtml(book.platformLabel)} · ${escapeHtml(book.tier)}</span>`;
+    const href = withBasePath(context.base, `/books/${book.id}/`);
+    return `<a class="ref-book" href="${href}">《${escapeHtml(book.title)}》</a><span class="ref-book-meta">${escapeHtml(book.platformLabel)} · ${escapeHtml(book.tier)}</span>`;
   }
 
   const observation = context.sources.observations.get(id) ?? fail(`引用 {{obs:${id}}} 指向不存在的观测`);
-  const link = `<a class="ref-obs" href="/books/${observation.bookId}/#obs-${id}">${escapeHtml(observation.display)}</a>`;
+  const href = withBasePath(context.base, `/books/${observation.bookId}/#obs-${id}`);
+  const link = `<a class="ref-obs" href="${href}">${escapeHtml(observation.display)}</a>`;
   return observation.evidence ? `${link}${buildQuote(observation.evidence.quote, observation.evidence.locator)}` : link;
 };
 
@@ -86,10 +94,11 @@ const checkQuotedRuns = (node: MNode, context: TransformContext): void => {
   for (const child of node.children ?? []) checkQuotedRuns(child, context);
 };
 
-export default function remarkReferences() {
+export default function remarkReferences({ base }: Options) {
   return (tree: MNode, file: { path?: string; history?: string[] }): void => {
     const context: TransformContext = {
       sources: getSources(),
+      base,
       file: file.path ?? file.history?.[0] ?? '综述正文',
     };
     checkQuotedRuns(tree, context);

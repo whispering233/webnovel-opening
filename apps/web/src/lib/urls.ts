@@ -1,8 +1,10 @@
-const withBase = (path: string): string => {
-  const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+export const withBasePath = (base: string, path: string): string => {
+  const prefix = base.replace(/\/+$/, '');
   const suffix = path.startsWith('/') ? path : `/${path}`;
-  return `${base}${suffix}`;
+  return `${prefix}${suffix}`;
 };
+
+const withBase = (path: string): string => withBasePath(import.meta.env.BASE_URL, path);
 
 export const homeUrl = (): string => withBase('/');
 export const matrixUrl = (): string => withBase('/matrix/');
