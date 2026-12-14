@@ -22,6 +22,10 @@
 
 - `data:split --force`：判据未通过不再写入样本与事实源，`_report.json` 仍落盘供诊断。
 
+### Fixed
+
+- CI 首次运行暴露的并发组冲突：`check` 与 `build` 共用 job 级并发组会互相取消，已拆成独立组；tag 推送不再触发 CI。
+
 ## [v0.0.1] - 2026-12-14
 
 ### Highlights

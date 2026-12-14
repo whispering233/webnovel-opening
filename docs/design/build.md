@@ -25,9 +25,9 @@
 
 ### `ci.yml`
 
-触发：`push`（全部分支）、`pull_request`、`workflow_dispatch`。
+触发：`push`（仅分支，`branches: ['**']`）、`pull_request`、`workflow_dispatch`。tag 推送由 `release.yml` 处理，不进 CI。
 
-`check` 与 `build` 用 `${{ github.ref }}` 分组并 `cancel-in-progress: true`：同一分支的旧运行没有保留价值。`deploy` 单独用 `group: pages`、`cancel-in-progress: false` —— 部署不可被后续推送打断。
+`check` 与 `build` **各用独立组**（`ci-check-${{ github.ref }}` / `ci-build-${{ github.ref }}`）并 `cancel-in-progress: true`：同一分支的旧运行没有保留价值。两者**不能共用同一个组** —— job 级 concurrency 是全局的，共用组时后启动的 job 会取消同一次运行里先启动的 job。`deploy` 单独用 `group: pages`、`cancel-in-progress: false`，部署不可被后续推送打断。
 
 | job | 权限 | 内容 |
 | :--- | :--- | :--- |
