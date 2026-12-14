@@ -57,7 +57,7 @@
 - **改动范围**：`scripts/split/**`；不改 `packages/schema/**`、`docs/**`
 - **依赖**：无
 - **验收**：
-  1. `pnpm data:split:test` 全绿，且包含断言：目录块被排除、标题体 41–60 被接受并标 `long-title`、`parseChineseNumber('廿三')===23`、`parseChineseNumber('卅五')===35`、卷边界进入报告、`--force` 不再是合法参数
+  1. `pnpm data:split:test` 全绿，且包含断言：目录块被排除（近空阈值取 `split.tocBodyMaxChars`）、标题体 41–60 被接受并标 `long-title`、`parseChineseNumber('廿三')===23`、`parseChineseNumber('卅五')===35`、卷标题与章号重置两类信号均能产生卷边界、「疑似 N 卷」等于边界数 + 1、`--force` 不再是合法参数
   2. 用判据失败的输入跑 `pnpm data:split`：退出码 1，且 `--out` 目录里上一轮的 `NN.txt` 未被删除
   3. 若原文在手：从姑获鸟 30 章逐章 sha256 全等；龙族报告出现「疑似 N 卷」与卷边界行号（原文不在则如实记录缺口）
 - **回滚**：`git revert <sha>`；无数据迁移
