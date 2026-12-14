@@ -85,6 +85,8 @@ Markdown 作事实源，`docs/ui/DESIGN.md` 的「论文」变体：700px 版心
 
 ## 体积预算
 
+本表是目标预算；enforcing 依赖门禁 7，该门禁当前延后（见 [build.md](build.md)），所以下面的 `size-limit` 与「构建期断言」尚未接入。
+
 | 对象 | 预算 | enforcing |
 | :--- | :--- | :--- |
 | 入口 chunk（JS，gzip） | ≤60 KB | `size-limit` |

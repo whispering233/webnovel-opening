@@ -104,7 +104,7 @@ apps/web 静态产物（展示页 + 综述页）
 | 静态站 | Astro 独立应用，后台不参与 | architecture |
 | 矩阵为主视图 | 书 × 维度，可排序筛选 | 20-rendering |
 | 采集触发 | 手动单次 | 10-pipeline |
-| 泄露防护 | 源码路径扫描 + schema 白名单 + 引文上限 + 体积 ratchet | build |
+| 泄露防护 | 源码路径扫描 + schema 白名单 + 引文上限 + `dist` 引用完整性 | build |
 
 ## 7 不做的能力
 

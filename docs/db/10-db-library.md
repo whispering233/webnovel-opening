@@ -131,7 +131,7 @@
 | :--- | :------- | :------- | :----- | :--- |
 | bookId | string | 是 | 无 | 引用 `book.id` |
 | index | integer | 是 | 无 | 章号，1–30 连续 |
-| title | string | 是 | 无 | 标题行原文，去装饰符，≤40 字 |
+| title | string | 是 | 无 | 标题体前 40 字（标题体 = 去掉「第X章」后的部分）；切章报告保留原始整行，两者不一致是刻意的 |
 | charCount | integer | 是 | 无 | 非空白字符数（含汉字、标点、字母数字，去空白）；仅用于统计字数，**不作偏移上界** |
 | charLength | integer | 是 | 无 | 文件内字符数（含空白与换行）；`fromChar` / `toChar` 的合法上界 |
 | cumulativeCharCount | integer | 是 | 无 | 含本章在内的累计字符数；跨书比较的主坐标 |

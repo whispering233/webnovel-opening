@@ -23,10 +23,10 @@ apps/
 packages/
 ├── schema/   Zod schema + TS 类型 + data:check 校验
 └── ui/       无状态展示组件 + tokens.css
-scripts/      命令行入口（切章、校验、采集）
+scripts/      命令行入口（切章、校验、采集、门禁）
 ```
 
-`v0.0.1` 现状：`apps/web` 与三个 `scripts/` 子目录已实现；`apps/admin` 只有 workspace 骨架，界面未开始。
+现状：`apps/web` 与 `scripts/` 下的三个子目录（`split` / `data-check` / `collect`）已实现；`gate/` 待本批新增；`apps/admin` 只有 workspace 骨架，界面未开始。
 
 ## 依赖链
 
@@ -50,7 +50,7 @@ pnpm 按 workspace 依赖做拓扑构建，一旦出现环会直接失败。第�
 | :--- | :--- | :--- |
 | 静态站开发 | `pnpm --filter ./apps/web dev` | 按需 |
 | 静态站构建 | `pnpm --filter ./apps/web build` | 本地或 CI |
-| 后台 | `pnpm --filter ./apps/admin dev` | 本机常驻，绑定 127.0.0.1 |
+| 后台 | `pnpm --filter ./apps/admin dev` | 目标形态：本机常驻、绑定 127.0.0.1；当前无 `dev` 脚本，界面未实现 |
 
 后台的 Hono 服务与 Vite dev server 通过开发代理连接；生产构建只产出静态站，后台无构建产物。
 
@@ -78,7 +78,7 @@ pnpm 按 workspace 依赖做拓扑构建，一旦出现环会直接失败。第�
 
 ## Node 与工具链
 
-- `engines.node` ≥22.12，本地开发机为 24.14
+- `engines.node` ≥22.18（本批需同步改 `package.json`：脚本入口是 `node scripts/*.ts`，依赖 Node 默认的类型剥离，22.12–22.17 不支持）；本地开发机为 24.14，CI 取 24
 - pnpm 版本只写在根 `package.json` 的 `packageManager`，CI 不硬编码 version —— 否则会出现"本地 12 / CI 11"的静默漂移
 - 不使用 `better-sqlite3`（Node 24 需 ≥12.x 的预编译二进制，且本项目根本不需要 SQLite）
 - `node:sqlite` 在本机可用（SQLite 3.51.2，零原生依赖），作为将来派生索引的备选，v1 不启用
