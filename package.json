@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@10.31.0",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.18"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r --filter \"./apps/*\" --filter \"./packages/*\" run typecheck",
@@ -16,7 +16,10 @@
     "data:split:test": "node scripts/split/self-test.ts",
     "data:collect:test": "node scripts/collect/self-test.ts",
     "data:ranks": "node scripts/collect/ranks.ts",
-    "data:books": "node scripts/collect/books.ts"
+    "data:books": "node scripts/collect/books.ts",
+    "gate:source": "node scripts/gate/source.ts",
+    "gate:dist": "node scripts/gate/dist.ts",
+    "gate:md": "node scripts/gate/md.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
