@@ -102,7 +102,7 @@ Markdown 作事实源，`docs/ui/DESIGN.md` 的「论文」变体：700px 版心
 | 约束 | 理由 |
 | :--- | :--- |
 | `packages/ui` 内禁止 `useState` / `useEffect` / Context | 一旦允许，静态站组件会被当作岛处理，拖进 React 运行时 |
-| 链接一律走 helper，不手写字符串 | 静态站是文件路由，后台是 React Router，`base` 不同 |
+| 链接一律走 helper，不手写字符串 | 静态站是文件路由，后台是自写 history 路由，`base` 不同 |
 | 组件内不写裸 CSS，只消费 token | 保证 `tokens.css` 是唯一 token 源 |
 | 构建期 props 必须可序列化 | 不能传函数、Date、Map、类实例 |
 

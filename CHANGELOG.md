@@ -5,6 +5,39 @@
 
 ## [Unreleased]
 
+## [v0.0.3] - 2026-12-15
+
+### Highlights
+
+- 从数据源到标注的完整本机管线落地：DaoSearch 平台与元数据同步、免费章节抓取和人工导入、切章样本判据与派生指标、外部标注草稿校验导入。
+- 本机后台可用了：书目列表与编辑、正文获取与切章、双栏标注工作台和草稿审核队列、数据体检；只绑定 `127.0.0.1`，不部署、不内置 LLM。
+- 标注坐标统一为文件偏移与非空白累计字符两套：静态站统一读取累计坐标，H1/H2/H3 在构建期只从事实源计算。
+- 项目代码与文档采用 MPL-2.0 许可。
+
+### Added
+
+- DaoSearch 核心接入：`data:sources` 同步平台字典（24 小时缓存），`data:enrich` 补齐元数据、指标与归因链接；支持起点/番茄官方页交叉校验、作者归属和标题冲突规则。
+- 免费章节正文获取 `data:download`：支持起点官方免费卷逐章连续抓取、qishuxia 站点适配与人工 `--from` 导入；写入原始文本与本地 meta，失败保留上一版可用 raw；付费/订阅/锁定章节永不请求、不解析、不落盘，公告/感言等非正文条目排除在下载范围外。
+- 切章扩展：样本判据改为「30 章 OR 累计 ≥100000 非空白字符」，总硬上限 112000；新增 `sample-qualified`、`sample-cap` 判据、跨线整章保留和章节派生指标（对话占比、段落数、平均句长、章末钩子），本地 meta 记录 qualified/unqualified 状态。
+- 外部标注草稿：`data:annotate:import` 与独立校验模块，校验维度、四态取值、引文与配额、章节指纹、文件偏移与累计坐标公式；通过校验的草稿只存 `.data/annotation-drafts/`，人工确认后才写入事实源。
+- 后台服务与前端：Hono API 绑定 `127.0.0.1`，支持原子写入、mtime 冲突、书目/章节/获取/切章/草稿/体检接口；Vite + React 前端提供书目、书目编辑、正文获取与切章、双栏标注工作台、草稿队列和数据体检。
+- 静态站使用 `fromCumulativeChar`/`toCumulativeChar` 渲染观测位置，并新增 H1/H2/H3 计算模块与测试。
+- 数据模型：新增 `book.sourceUrl`、累计坐标字段，指标 `period` 扩充 `week`/`current`；`data:check` 支持 CI 无原文校验与本机语料严格复核。
+- 根目录 MPL-2.0 `LICENSE`、各 workspace `license` 声明与 README 许可说明；提供 `.env.example` 占位示例。
+- CI `check` job 接入全部离线自测：下载、草稿校验、静态站与后台测试。
+
+### Changed
+
+- 样本采样由「不足 30 章不合格」改为 OR 判据与 112000 硬上限；切章失败不再写入样本或事实源，状态保留在本地 meta，旧样本不被清理。
+- `data:split`、`data:check`、`data:sources`、`data:enrich`、`data:download`、`data:annotate:import` 的命令与文档口径统一。
+- 后台前端开发与预览仅绑定 `127.0.0.1`（5173/4173），开发服务器将 `/api` 代理到后台服务 4322。
+- 测试文档更新样本边界说明与 fixture 的 `sample-qualified` 豁免口径；新增离线自测命令清单。
+
+### Fixed
+
+- 静态站不再把文件偏移 `fromChar`/`toChar` 当作累计字数，累计坐标统一从 `fromCumulativeChar`/`toCumulativeChar` 读取。
+- 跨过 100000 字的最后一章完整保留，修正样本上限边界的校验与测试。
+
 ## [v0.0.2] - 2026-12-14
 
 ### Highlights

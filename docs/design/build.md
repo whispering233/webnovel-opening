@@ -1,6 +1,6 @@
 # 构建与部署
 
-本文件描述构建、CI 与发布的目标形态。门禁与命令的实现归属见文末「实现归属」：**未实现的条目不得写进 workflow** —— 清单上有、实际不跑，比没有清单更危险。
+本文件描述现行构建、CI 与发布流程。门禁与命令的实现归属见文末「实现归属」：**未实现的条目不得写进 workflow** —— 清单上有、实际不跑，比没有清单更危险。
 
 ## 本地
 
@@ -20,15 +20,15 @@
 | `pnpm --filter ./apps/admin test` | 后台服务与管道 API 集成测试（临时目录，不碰真实事实源） |
 | `pnpm data:sources` / `pnpm data:enrich --book <id>` | DaoSearch 平台字典同步 / 元数据补齐 |
 | `pnpm data:download --book <id> ...` | 免费章节正文获取或人工导入（本机，不入库） |
-| `pnpm --filter ./apps/admin serve` | 启动后台 Hono 服务（仅绑定 `127.0.0.1:4321`） |
-| `pnpm --filter ./apps/admin dev` | 启动后台前端开发服务器（仅绑定 `127.0.0.1:5173`，`/api` 代理到 4321） |
+| `pnpm --filter ./apps/admin serve` | 启动后台 Hono 服务（仅绑定 `127.0.0.1:4322`） |
+| `pnpm --filter ./apps/admin dev` | 启动后台前端开发服务器（仅绑定 `127.0.0.1:5173`，`/api` 代理到 4322） |
 | `pnpm --filter ./apps/admin build` / `preview` | 构建 / 预览后台前端（本地工具，不部署） |
 | `pnpm gate:source` / `gate:dist` / `gate:md` | 三项构建门禁 |
 | `pnpm gate:test` | 三项门禁自身的正反例自测（临时目录，不碰真实产物） |
 
 构建静态站**不需要** `data/raw-novel/` 与 `data/preprocess-novel/`。只要 `data/library/` 齐全，构建即可完成 —— 这是事实源设计的直接推论，也是 CI 能工作的前提。
 
-`apps/admin` 是本机工具：`serve` 启动 Hono 服务（只绑定 `127.0.0.1:4321`），`dev` 启动 Vite 前端（只绑定 `127.0.0.1:5173`，把 `/api` 代理到 4321），`build` 产出本地前端构建。后台服务集成测试在 CI 的 `check` job 运行（离线、临时目录）；后台不参与 Pages 构建与部署。
+`apps/admin` 是本机工具：`serve` 启动 Hono 服务（只绑定 `127.0.0.1:4322`），`dev` 启动 Vite 前端（只绑定 `127.0.0.1:5173`，把 `/api` 代理到 4322），`build` 产出本地前端构建。后台服务集成测试在 CI 的 `check` job 运行（离线、临时目录）；后台不参与 Pages 构建与部署。
 
 ## CI
 
@@ -107,8 +107,8 @@ Pages 产物**公开可访问，即使仓库是私有的**。所以"静态产物
 ## 发布流程
 
 1. 更新 `CHANGELOG.md`（`[Unreleased]` 段落整理成 `## [vX.Y.Z] - <日期>`）
-2. 提升根 `package.json` 的 `version`
-3. `git tag vX.Y.Z && git push --tags`
+2. 同步提升根与各 workspace `package.json` 的 `version`
+3. `git tag vX.Y.Z && git push origin vX.Y.Z`
 4. `release.yml` 校验三方一致后自动建 Release
 
 数据变更不 bump 版本号：语料新增写在 `### Highlights`，数据本身的差异由 `data/library/` 的 diff 承载。

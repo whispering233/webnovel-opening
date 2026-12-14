@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname } from 'node:path';
 
 export type Envelope<T = unknown> = { code: string; msg: string; data?: T };
 
@@ -45,18 +45,10 @@ export const readTextIfExists = (path: string): string | null => (existsSync(pat
 
 export const readBytesIfExists = (path: string): Uint8Array | null => (existsSync(path) ? readFileSync(path) : null);
 
-export const readJsonIfExists = (path: string): unknown | null => {
-  const text = readTextIfExists(path);
-  if (text === null) return null;
-  return JSON.parse(text) as unknown;
-};
-
 export const sha256Text = (text: string): string =>
   createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex');
 
 export const sha256Bytes = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
-
-export const resolveRootPath = (root: string, ...parts: string[]): string => resolve(root, ...parts);
 
 export const formatPath = (segments: readonly (string | number)[]): string => {
   let rendered = '';

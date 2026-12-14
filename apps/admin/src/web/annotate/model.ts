@@ -123,8 +123,8 @@ export const clearPositions = (item: DimensionItem): DimensionItem => ({
 const factChapterMap = (book: BookFile): Map<number, BookFile['chapters'][number]> =>
   new Map(book.chapters.map((chapter) => [chapter.index, chapter]));
 
-const validateDraftEvidence = (input: { book: BookFile; evidence: DraftEvidence; hints: string }): void => {
-  const { book, evidence, hints } = input;
+const validateDraftEvidence = (input: { book: BookFile; evidence: DraftEvidence }): void => {
+  const { book, evidence } = input;
   if (evidence.quoteText.length === 0 || evidence.quoteText.length > 100) {
     throw new Error('引文单条必须为 1–100 字，当前引文超出上限，请缩小选区或删除该引文');
   }
@@ -144,7 +144,6 @@ const validateDraftEvidence = (input: { book: BookFile; evidence: DraftEvidence;
   if (evidence.sourceRef.trim() === '') {
     throw new Error('引文 sourceRef 不得为空');
   }
-  void hints;
 };
 
 export const applyDraftToItems = (input: {
@@ -171,7 +170,7 @@ export const applyDraftToItems = (input: {
       notes: evidence.notes,
     }));
     for (const evidence of evidences) {
-      validateDraftEvidence({ book, evidence, hints: '' });
+      validateDraftEvidence({ book, evidence });
     }
     const positions =
       observation.state === 'assessed'
@@ -371,7 +370,7 @@ export const buildBookFromItems = (input: {
     }
 
     for (const evidence of item.evidences) {
-      validateDraftEvidence({ book, evidence, hints: '' });
+      validateDraftEvidence({ book, evidence });
     }
 
     const values = valueListOf(item, dimension);

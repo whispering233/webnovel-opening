@@ -1,6 +1,6 @@
 # 10 后台接口
 
-响应体统一为 [00-api-index.md](00-api-index.md) 定义的 `{code, msg, data}` 结构，各接口只描述 `data`。
+响应体统一为 [00-api-index.md](00-api-index.md) 定义的 `{code, msg, data}` 结构，各接口只描述 `data`。实现在 `apps/admin/src/server/app.ts`；标注「（未实现）」的小节仍是目标设计，当前服务没有对应路由。
 
 ## GET /books
 
@@ -18,7 +18,7 @@
 
 单书全量，即 `data/library/books/{id}.json` 的内容。
 
-`data`：`{ book, authors, novelSource, chapters, observations, evidences, metrics }`。`chapters` 来自 `book_chapter`（合并派生指标），不含正文。
+`data`：`{ book, authors, novelSource, chapters, observations, evidences, metrics }`。`chapters` 来自 `book_chapter`（合并派生指标），不含正文。响应头 `X-File-Mtime` 与 `ETag` 给出当前文件 mtime，供 `PUT` 做冲突检测。
 
 ## PUT /books/{id}
 
@@ -35,15 +35,15 @@
 | 引文超长 / 单本引文配额超限 | 1004 |
 | 文件在读取后被改动（mtime 变化） | 1006 |
 
-写入成功后返回落盘路径与新的 `updatedAt`。服务端不执行 `git add`。人工确认的标注草稿内容也通过本接口落盘；`annotation-drafts` 本身不自动写入事实源。`state∈{absent,na}` 时六个位置字段必须全空；保存/导入时累计坐标由服务端结合本机正文复核（缺语料时返回 1003 或拒绝无法校验的坐标）。
+冲突检测：`PUT` 请求可带 `If-Match: "<mtimeMs>"`、`X-Expected-Mtime: <mtimeMs>` 或查询参数 `expectedMtime`；与当前 mtime 不一致时返回 1006，`data` 含 `expectedMtime` 与 `currentMtime`。写入成功后返回 `data`：`{ path, updatedAt, mtimeMs }`；服务端不执行 `git add`。人工确认的标注草稿内容也通过本接口落盘；`annotation-drafts` 本身不自动写入事实源。`state∈{absent,na}` 时六个位置字段必须全空；保存/导入时累计坐标由服务端结合本机正文复核（缺语料时返回 1003 或拒绝无法校验的坐标）。
 
-## GET /dictionaries/{name}
+## GET /dictionaries/{name}（未实现）
 
 `name` ∈ `dimensions` / `paradigms` / `motifs` / `platforms`。
 
 `data`：对应 JSON 文件的完整内容。
 
-## PUT /dictionaries/{name}
+## PUT /dictionaries/{name}（未实现）
 
 覆盖写。校验规则：
 
@@ -64,7 +64,7 @@
 | :--- | :--- |
 | 请求体 | `multipart/form-data`，字段名 `file`；或 `application/octet-stream` 直传 |
 | 大小上限 | 20 MB |
-| 覆盖 | 同名文件已存在时返回 1006，带 `overwrite=true` 才覆盖 |
+| 覆盖 | 同名文件已存在时返回 1006，带 `overwrite=true` 查询参数或 `X-Overwrite: true` 请求头才覆盖 |
 | 校验 | 文件名与 `id` 一致；空文件拒绝 |
 
 `data`：`{ path, byteLength, sha256, encoding, detectedBy }`。`encoding` 为探测结果（`utf-8` / `gb18030` / `utf-16le`），`detectedBy` 说明命中哪一步（`bom` / `utf8-fatal-probe` / `gb18030-fallback`）。
@@ -148,7 +148,7 @@
 
 列出 `data/preprocess-novel/{id}/` 对应的本地标注草稿（`.data/annotation-drafts/`，不属于事实源）。
 
-`data`：草稿摘要数组：`{ draftId, fileName, createdAt, producer, status, itemCount, warnings }`。没有草稿返回空数组；不读事实源。
+`data`：草稿摘要数组：`{ draftId, fileName, createdAt, producer, status, itemCount, warnings }`；带 `?detail=true` 时每项额外含 `observations`（草稿内观测数组），供后台草稿审核队列一次性展示。没有草稿返回空数组；不读事实源。
 
 ## POST /novels/{id}/annotation-drafts
 
@@ -164,7 +164,7 @@
 
 `data`：`{ draftId, status: "pending", itemCount, warnings }`。人工确认后的观测通过 `PUT /books/{id}` 写入事实源；草稿被拒绝或未确认时不得出现在事实源、静态站或构建产物中。项目内不调用 LLM；`producer` 记录草稿来源（如外部 agent CLI 标识）。
 
-## GET /ranks
+## GET /ranks（未实现）
 
 | 参数 | 必选 | 说明 |
 | :--- | :--- | :--- |
@@ -174,7 +174,7 @@
 
 `data`：记录数组。同一键存在多源记录时全部返回，不自动取舍。
 
-## POST /ranks/collect
+## POST /ranks/collect（未实现）
 
 触发采集，等价于 CLI 的 `pnpm data:ranks`；只支持按榜抓起点页面（Q8=A 已将 DaoSearch `rank-history`/`/history` 延后，不提供按书抓历史名次模式）。
 
@@ -189,7 +189,7 @@
 
 ## GET /check
 
-数据体检。等价于 `pnpm data:check`，结果为结构化报告供体检页渲染。
+数据体检。等价于 `pnpm data:check`，结果为结构化报告供体检页渲染。查询参数 `mode=ci|strict`，默认 `strict`（后台体检页使用）；`mode=ci` 跳过依赖本机语料的检查。
 
 `data`：`{ schema, references, quotes, fingerprints, coordinates, sampleStatus, corpus }`，每项为 `{ ok, items: [{severity, path, message}] }`。
 
@@ -199,13 +199,13 @@
 
 `--ci` 档不依赖语料，只返回 schema/引用/引文上限/指纹/数值范围等检查；后台体检默认 `--strict`。
 
-## GET /review/{name}
+## GET /review/{name}（未实现）
 
 读综述章节 Markdown，来源 `data/library/review/{name}.md`。
 
 `data`：`{ name, markdown, frontmatter }`。
 
-## PUT /review/{name}
+## PUT /review/{name}（未实现）
 
 覆盖写。校验：
 

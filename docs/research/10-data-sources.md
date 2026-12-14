@@ -13,7 +13,7 @@
 | DaoSearch API | 书目元数据、当前指标、每日指标历史、逐日名次、来源说明、分类标签、榜单、书单等 | HTTPS GET，JSON | `Authorization: Bearer <key>` + 工具名 User-Agent | 60 次/分/账号；新账号当前实测 2,000 点/天；默认 5,000 点/天；8 并发；API 全局 100 万点/天 | 已实跑（21 个接口文档与核心接口响应） |
 | qishuxia.com（奇书网） | 第三方转载书籍的目录、章节正文、整本 TXT | 真实无头浏览器；直接 curl 返回 403；搜索表单 POST | 无（公开站点） | 搜索间隔 ≥30 秒；页面未知，按保守节奏 | 已实测书籍页/章节页/TXT |
 | 番茄官方网页 | 书籍页元数据（书名、作者名与作者 ID、目录、章节锁定标记）；第 1 章正文 | 真实无头浏览器 | 匿名 | 未测试节流；仅元数据使用 | 已实测（2026-12-15） |
-| 本地语料 | 章节正文、章节指纹 | 本地文件读取 | 无 | 无（本地磁盘） | 格式约定已定，下载器设计中 |
+| 本地语料 | 章节正文、章节指纹 | 本地文件读取 | 无 | 无（本地磁盘） | 下载/导入与切章流程已实现 |
 | 手工录入 | 零散上榜记录、无来源记录、人工导入正文 | 直接写文件/`--from` 导入 | 无 | 无 | 约定已定 |
 
 ## 2. 字段 × 数据源矩阵
@@ -255,23 +255,16 @@
 
 ## 5. 命令
 
-已实现：
-
-```bash
-pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
-pnpm data:books --from-rank "书名" --slug <slug>
-pnpm data:split --book <slug>
-```
-
-设计/后续任务（尚未实现，名称以任务卡为准）：
-
 ```bash
 pnpm data:sources                          # 同步 DaoSearch /sources → platforms.json（缓存 24h）
 pnpm data:enrich --book <slug>             # DaoSearch 核心元数据/metrics 补齐与归因链接
+pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
+pnpm data:books --from-rank "书名" --slug <slug>
 pnpm data:download --book <slug> --source qidian --url <bookUrl>
 pnpm data:download --book <slug> --source qishuxia --url <bookUrl>
 pnpm data:download --book <slug> --from <local.txt>
-pnpm data:annotate:import --book <slug> --file <draft.json>   # 人工工作台草稿导入（预留）
+pnpm data:split --book <slug>
+pnpm data:annotate:import --book <slug> --file <draft.json>   # 外部草稿校验导入
 ```
 
 - 起点按榜横切：`year{YYYY}-month{MM}-` + 分页，历史可回溯到 2020-06，仅月粒度、仅起点；

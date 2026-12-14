@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { createApp } from './app.ts';
 
 const HOST = '127.0.0.1';
-const port = Number(process.env.ADMIN_PORT ?? '4321');
+const port = Number(process.env.ADMIN_PORT ?? '4322');
 const app = createApp();
 
 const server = createServer(async (req, res) => {

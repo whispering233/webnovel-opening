@@ -2,13 +2,13 @@
 
 网络小说「开头」的文本研究项目。把中文网络小说的前 30 章当作研究对象，测量「黄金三章」这条行业规范在真实文本里的落地程度，并测绘它之外的开头范式。
 
-产出两份静态读物与一个本地工具：
+产物：
 
 | 产物 | 形态 | 面向 |
 | :--- | :--- | :--- |
 | 静态展示页 | 矩阵（书 × 维度）+ 个案详情页 + 名次曲线 | 查阅与比较证据 |
 | 调查研究综述页 | 论文式长文（编号小节 / 摘要 / 脚注 / 参考文献） | 阅读论证 |
-| 后台管理 | 仅 localhost 的 SPA + 本地服务 | 作者自己 |
+| 本机后台 | 绑定 127.0.0.1 的 Hono 服务 + Vite/React 前端（书目、获取切章、标注工作台、体检） | 作者自己，永不部署 |
 
 在线站点：<https://whispering233.github.io/webnovel-opening/>（GitHub Pages 项目站，随 `main` 自动发布）
 
@@ -17,27 +17,31 @@
 | 约束 | 取值 |
 | :--- | :--- |
 | 章节上限 | 30 章 |
-| 字数上限 | 累计 10 万字 |
-| 采样规则 | 按整章截断，取两者先到者 |
-| 跨书比较坐标 | 累计字数；章号只作表述单位 |
+| 字数阈值 | 累计 100,000 非空白字符 |
+| 样本硬上限 | 112,000 非空白字符（100,000 + 单章超长阈值 12,000） |
+| 采样规则 | 按整章截断；满足「30 章 OR 累计 ≥100,000 字」即停止，跨线章节完整保留 |
+| 跨书比较坐标 | 非空白累计字数（`fromCumulativeChar`/`toCumulativeChar`）；章号只作表述单位 |
 
 ## 数据流
 
-```
-data/raw-novel/{slug}.txt                原始文本（不入库）
-        │  pnpm data:split：切章 + 清洗 + 判据 + 指纹
+```text
+外部来源：起点榜单/官方页 · DaoSearch API · qishuxia · 人工导入
+        │ data:sources / data:ranks / data:books / data:enrich
         ▼
-data/preprocess-novel/{slug}/01..30.txt  切章产物（不入库）+ _report.json
-        │  人工标注
-        ▼
-data/library/**                          唯一事实源（入库、可 diff）
+data/library/{platforms,authors,ranks,books}.json   事实源（入库）
         ▲
-        │  pnpm data:ranks：榜单快照（经真实无头浏览器）
-data/library/ranks/*.json
-
-        │  构建期读取 + Zod 校验
+        │ data:download：只取连续免费正文章（VIP 永不请求），写 raw + meta
         ▼
-apps/web 静态产物                         公开（不含原文）
+data/raw-novel/{slug}.txt + {slug}.meta.json        原始摘录与本地状态（不入库）
+        │ data:split：编码探测 → 清洗 → 切章 → 判据 → 样本（30 章 OR ≥100000 字）→ 派生指标
+        ▼
+data/preprocess-novel/{slug}/{01..30}.txt + _report.json   切章产物（不入库）
+        │ 人工双栏工作台 / data:annotate:import 草稿导入（人工确认）
+        ▼
+data/library/books/{slug}.json：novelSource · chapters · observations · evidences · metrics
+        │ data:check（--ci 无原文 / --strict 本机语料复核）+ 构建期 Zod 校验
+        ▼
+apps/web 静态产物                                  公开（不含原文）
 ```
 
 章节正文始终不入库：库里只有章号、标题、字数与 SHA-256 指纹，引文自包含在证据条目里。
@@ -45,45 +49,60 @@ apps/web 静态产物                         公开（不含原文）
 ## 命令
 
 ```bash
-pnpm typecheck          # 全 workspace 类型检查
-pnpm lint               # ESLint
-pnpm data:check         # 事实源全量校验
-pnpm data:split --book <id> --raw <path>   # 切章，产出 _report.json（--encoding 可覆盖编码探测）
-pnpm data:ranks --board qidian-monthly-ticket --period 2026-11   # 采榜单
-pnpm data:books --from-rank "<书名>" --slug <id>                  # 由快照建书目草稿
-pnpm gate:source        # 站点源码不得出现语料路径字面量
-pnpm gate:dist          # 构建产物不得残留 {{...}} 或无前缀站内链接
-pnpm gate:md            # Markdown 不得直接粘贴 ≥40 字引文
+pnpm typecheck                               # 全 workspace 类型检查
+pnpm lint                                    # ESLint
+pnpm data:check [--ci]                       # 事实源全量校验（--strict 默认含本机语料复核）
+pnpm data:sources                            # 同步 DaoSearch /sources → platforms.json（缓存 24h）
+pnpm data:enrich --book <id>                 # DaoSearch 元数据 / metrics / 归因链接补齐
+pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
+pnpm data:books --from-rank "<书名>" --slug <id>
+pnpm data:download --book <id> --source qidian --url <bookUrl>
+pnpm data:download --book <id> --source qishuxia --url <bookUrl>
+pnpm data:download --book <id> --from <local.txt>
+pnpm data:split --book <id> [--raw <path>]   # 切章 + _report.json（--encoding 可覆盖探测）
+pnpm data:annotate:import --book <id> --file <draft.json>
+pnpm gate:source / gate:dist / gate:md       # 三道构建门禁
 ```
 
-自测：`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm gate:test`。
+后台本地运行：
 
-采集只经真实浏览器（`--headless --dump-dom`），不做伪造 UA、不解析挑战脚本、不维护 cookie 池；默认限速 20 次/分，手动单次运行。
+```bash
+pnpm --filter ./apps/admin serve             # Hono 服务，仅 127.0.0.1:4322
+pnpm --filter ./apps/admin dev               # Vite 前端，仅 127.0.0.1:5173（/api 代理到 4322）
+pnpm --filter ./apps/admin build             # 本地构建（不部署）
+```
+
+自测（全部离线）：`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm data:download:test`、`pnpm data:annotate:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/admin test`、`pnpm gate:test`。
+
+采集只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认限速 20 次/分，手动单次运行。正文只抓免费章节；付费/订阅/锁定章节永不请求、不解析、不落盘。
+
+配置：`.env.local`（不入库）保存 `DAO_SEARCH_API_KEY`；`DAO_SEARCH_USER_AGENT` 需写明工具名（建议 `webnovel-opening-research/0.1`），`DAO_SEARCH_BASE_URL` 默认 `https://daosearch.io/api/v1`；浏览器路径可用 `COLLECT_BROWSER_PATH` 覆盖。`.env.example` 只放占位名。
 
 ## 目录
 
 ```text
 apps/
 ├── web/       Astro 静态站（首页 / 矩阵 / 综述 / 单书详情）
-└── admin/     本机后台（仅骨架，永不部署）
+└── admin/     本机后台（Hono 服务 + Vite/React 前端；仅 127.0.0.1，永不部署）
 packages/
-├── schema/    Zod schema + 类型 + 数据校验
-└── ui/        版式 token（三变体）
+├── schema/    Zod schema + 类型 + data:check 校验
+└── ui/        共享版式 token（tokens.css）
 data/
-├── raw-novel/            原始文本（不入库）
-├── preprocess-novel/     切章产物（不入库）
+├── raw-novel/            原始文本与 {slug}.meta.json（不入库）
+├── preprocess-novel/     切章产物与 _report.json（不入库）
 └── library/              唯一事实源（入库）
-scripts/                  切章、校验、采集、门禁的 CLI
+scripts/                  切章、校验、采集、下载、草稿校验、门禁的 CLI
 docs/                     设计文档，入口见 docs/docs-map.md
 ```
 
 ## 版权与数据边界
 
-- 原始文本与切章产物**不入 git**，只在本机
-- 静态产物**不含原文**，只含元数据、指标、名次、章节指纹与受限引文
+- 原始文本、切章产物、本地 meta 与标注草稿不入 git，只在本机
+- 静态产物不含原文，只含元数据、指标、名次、章节指纹与受限引文
 - 引文单条 ≤100 字，单本累计 ≤3000 字且 ≤正文 3%
 - 语料不进 CI，不在 GitHub 服务端留存
-- 榜单快照保留书名与作者名等公开元数据，用于头部定位与抽样框说明，**不支撑任何比例结论**
+- 榜单快照保留书名与作者名等公开元数据，用于头部定位与抽样框说明，不支撑任何比例结论
+- 项目不内置 LLM，不集成外部下载器；标注草稿由外部工具生成后经校验导入
 
 ## 许可
 
@@ -91,14 +110,14 @@ docs/                     设计文档，入口见 docs/docs-map.md
 
 ## 状态
 
-`v0.0.2`：CI 与构建门禁上线，切章修复完成；仍无真实书目与观测。
+`v0.0.3`：数据管线与本地后台落地；事实源仍无真实书目与观测。
 
 | 项 | 现状 |
 | :--- | :--- |
 | CI / 站点 | `ci.yml` 三 job 绿；站点已发布，产物不含原文 |
-| 构建门禁 | 源码扫描、产物完整性、Markdown 引文三条，含正反例自测 |
-| 切章管线 | 可用；目录块全篇识别、卷边界只报告、判据失败不写样本 |
+| 数据管线 | DaoSearch 来源/元数据、免费章节获取与人工导入、切章判据/派生指标、草稿校验导入均可用 |
+| 本机后台 | 书目列表/编辑、正文获取与切章、双栏标注工作台与草稿队列、数据体检可用；仅绑定 127.0.0.1 |
 | 榜单快照 | 一期 top100（2026-11 起点月票榜） |
-| 书目 / 观测 / 引文 | 0 / 0 / 0，下一批次补 |
+| 书目 / 观测 / 引文 | 0 / 0 / 0；待真实样本入库与标注 |
 
 设计文档见 [docs/docs-map.md](docs/docs-map.md)。

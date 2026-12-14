@@ -4,29 +4,29 @@
 
 | 层 | 选型 | 版本基线 | 理由 |
 | :--- | :--- | :--- | :--- |
-| 语言 | TypeScript | 5.x | — |
+| 语言 | TypeScript | 6.x | 严格模式，Node 原生类型剥离直跑 TS 脚本 |
 | 包管理 | pnpm workspace | 10.31 | `packageManager` 字段为唯一版本源 |
-| 静态站 | Astro | 7.x | 综述页零 JS、内容集合直接吃 JSON/Markdown |
-| 后台前端 | Vite + React | 8.x / 19.x | 交互密集，SPA 足够 |
-| 后台服务 | Hono | 4.x | 轻量、运行在 Node |
-| 组件 | shadcn/ui（Base UI 底座）+ Tailwind v4 | `@base-ui/react` 1.9 | 源码入仓，无运行时依赖 |
-| 表单 | react-hook-form + zod | 7.x / 4.x | 与 shadcn 直接对接 |
-| 表格 | `@tanstack/react-table` | 9.x | 矩阵视图的排序/筛选基础 |
-| 长文排版 | `@tailwindcss/typography` | 0.5.x | v4 下用 `@plugin` 加载 |
+| 静态站 | Astro + Tailwind v4 | 7.4 / 4.3 | 综述页零 JS、内容集合直接吃 JSON/Markdown |
+| 后台前端 | Vite + React + Tailwind v4 | 8.4 / 19.3 / 4.3 | 交互密集，SPA 足够 |
+| 后台服务 | Hono | 4.13 | 轻量、运行在 Node |
+| 校验 | Zod | 4.6 | 一份 schema 三用：表单/API、构建期、泄露白名单 |
+| 图表/排版 | 手写 SVG + 论文/数据/工具三变体 token | — | 一张折线图不引入图表库；长文排版不依赖重型组件库 |
+
+当前未引入 shadcn/Base UI、react-hook-form、react-table、typography 等组件库：后台表单和表格用原生 React + 语义 CSS 类，矩阵用原生 module script 与手写 SVG。
 
 ## 包结构
 
 ```text
 apps/
 ├── web/      Astro 静态站（展示页 + 综述页）
-└── admin/    Vite + React 后台 SPA（永不部署）
+└── admin/    Hono 服务端 + Vite/React 前端（本机工具，永不部署）
 packages/
 ├── schema/   Zod schema + TS 类型 + data:check 校验
-└── ui/       无状态展示组件 + tokens.css
-scripts/      命令行入口（切章、校验、采集、门禁）
+└── ui/       共享版式 token（tokens.css）
+scripts/      命令行入口（切章、校验、采集、下载、标注草稿、门禁）
 ```
 
-现状：`apps/web` 与 `scripts/` 下的三个子目录（`split` / `data-check` / `collect`）已实现；`gate/` 待本批新增；`apps/admin` 只有 workspace 骨架，界面未开始。
+现状：`apps/web`、`apps/admin`（服务端 + 前端 + 标注工作台）与 `scripts/` 下各子目录均已实现；`data/library/` 目前只有平台/维度字典与一期榜单快照，尚无真实书目与观测。
 
 ## 依赖链
 
@@ -34,15 +34,17 @@ scripts/      命令行入口（切章、校验、采集、门禁）
 packages/ui      ─┐
 packages/schema  ─┴─→  apps/web
                  ─┴─→  apps/admin
+scripts/*        ───→  packages/schema（部分 CLI 复用）
+apps/admin/server ──→  scripts/*（相对路径复用下载、切章、草稿校验与数据体检模块）
 ```
 
 必须成立的三条：
 
-1. `apps/*` 依赖 `packages/*`，反向不成立
+1. `apps/*` 与 `scripts/*` 可依赖 `packages/*`，反向不成立
 2. `packages/schema` 与 `packages/ui` **互不依赖**
 3. `apps/web` 与 `apps/admin` **互不依赖**
 
-pnpm 按 workspace 依赖做拓扑构建，一旦出现环会直接失败。第三条是为了让静态站的构建图不含后台任何代码 —— 这是"原文不入产物"的结构保证，不是纪律。
+第三条是为了让静态站的构建图不含后台与语料读取代码 —— 这是"原文不入产物"的结构保证，不是纪律。后台服务端复用 `scripts/` 中的纯逻辑模块，但不进入静态站构建图。
 
 ## 运行时
 
@@ -50,9 +52,11 @@ pnpm 按 workspace 依赖做拓扑构建，一旦出现环会直接失败。第�
 | :--- | :--- | :--- |
 | 静态站开发 | `pnpm --filter ./apps/web dev` | 按需 |
 | 静态站构建 | `pnpm --filter ./apps/web build` | 本地或 CI |
-| 后台 | `pnpm --filter ./apps/admin dev` | 目标形态：本机常驻、绑定 127.0.0.1；当前无 `dev` 脚本，界面未实现 |
+| 后台服务 | `pnpm --filter ./apps/admin serve` | 本机常驻，仅绑定 `127.0.0.1:4322` |
+| 后台前端开发 | `pnpm --filter ./apps/admin dev` | 仅绑定 `127.0.0.1:5173`，`/api` 代理到 4322 |
+| 后台前端构建/预览 | `pnpm --filter ./apps/admin build` / `preview` | 本地工具，不部署 |
 
-后台的 Hono 服务与 Vite dev server 通过开发代理连接；生产构建只产出静态站，后台无构建产物。
+静态站的生产构建只产出 `apps/web/dist`；后台前端构建只在本地使用，不进入 Pages 产物。
 
 ## 数据访问
 
@@ -60,9 +64,9 @@ pnpm 按 workspace 依赖做拓扑构建，一旦出现环会直接失败。第�
 | :--- | :--- | :--- |
 | `apps/web`（构建期） | `data/library/**` | 无 |
 | `apps/web`（浏览器） | 构建产物本身 | 无 |
-| `apps/admin`（服务端） | `data/library/**`、`data/preprocess-novel/**` | `data/library/**` |
+| `apps/admin`（服务端） | `data/library/**`、`data/raw-novel/**`、`data/preprocess-novel/**`、`.data/annotation-drafts/**`、`.data/split-policies/**` | `data/library/**`、`data/raw-novel/**`、`data/preprocess-novel/**`、`.data/annotation-drafts/**`、`.data/split-policies/**` |
 
-静态站**不读取** `data/raw-novel/` 与 `data/preprocess-novel/`。后台读取并只读语料。
+静态站**不读取** `data/raw-novel/` 与 `data/preprocess-novel/`。后台读取并按红线操作本机语料，写入均为临时文件 + rename 原子替换。
 
 ## 否决记录
 
@@ -75,10 +79,11 @@ pnpm 按 workspace 依赖做拓扑构建，一旦出现环会直接失败。第�
 | MDX | 本质是可执行代码；自定义引用语法 `{{obs:N}}` 已能满足嵌入需求 |
 | Recharts / ECharts | 一张折线图不值得带进 d3 全家桶 |
 | 图表库、暗色模式、定时采集 | 需求不存在（见 [00-master-design.md](00-master-design.md) 第 7 节） |
+| 内置 LLM / 外部下载器 | 项目内不调用 LLM、不集成 so-novel 等外部下载器；标注草稿由外部工具生成后经校验导入 |
 
 ## Node 与工具链
 
-- `engines.node` ≥22.18（本批需同步改 `package.json`：脚本入口是 `node scripts/*.ts`，依赖 Node 默认的类型剥离，22.12–22.17 不支持）；本地开发机为 24.14，CI 取 24
-- pnpm 版本只写在根 `package.json` 的 `packageManager`，CI 不硬编码 version —— 否则会出现"本地 12 / CI 11"的静默漂移
+- `engines.node` 已收紧至 `>=22.18`：脚本入口是 `node scripts/*.ts`，依赖 Node 默认的类型剥离，22.12–22.17 不支持；本地开发机为 24.14，CI 取 24
+- pnpm 版本只写在根 `package.json` 的 `packageManager`（当前 10.31.0），CI 不硬编码 version —— 否则会出现"本地 12 / CI 11"的静默漂移
 - 不使用 `better-sqlite3`（Node 24 需 ≥12.x 的预编译二进制，且本项目根本不需要 SQLite）
 - `node:sqlite` 在本机可用（SQLite 3.51.2，零原生依赖），作为将来派生索引的备选，v1 不启用

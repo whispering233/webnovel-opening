@@ -244,13 +244,11 @@ const validateObservationPositions = (input: {
 };
 
 const validateSemantic = (input: {
-  root: string;
-  bookId: string;
   book: BookFile;
   dimensions: Dimension[];
   paradigms: Paradigm[];
   motifs: Motif[];
-}): { issues: BookValidationIssue[]; chapters: Map<number, ChapterInfo>; dims: Map<string, Dimension> } => {
+}): { issues: BookValidationIssue[]; chapters: Map<number, ChapterInfo> } => {
   const { book, dimensions, paradigms, motifs } = input;
   const issues: BookValidationIssue[] = [];
   const dims = new Map(dimensions.map((dimension) => [dimension.id, dimension]));
@@ -327,7 +325,7 @@ const validateSemantic = (input: {
       message: `引文占正文 ${((quoteTotal / bodyChars) * 100).toFixed(1)}% 超过 ${QUOTE_RATIO_MAX * 100}%`,
     });
   }
-  return { issues, chapters, dims };
+  return { issues, chapters };
 };
 
 const validateCorpus = (input: {
@@ -455,8 +453,6 @@ export const validateBookForApi = (input: {
   const dictionaries = loadDictionaries(root);
   if (!dictionaries.ok) return { ok: false, code: '1004', issues: dictionaries.issues };
   const semantic = validateSemantic({
-    root,
-    bookId,
     book: bookFile,
     dimensions: dictionaries.dimensions,
     paradigms: dictionaries.paradigms,

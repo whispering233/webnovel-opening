@@ -26,7 +26,7 @@
 | `data/raw-novel/{bookId}.meta.json` | 每次抓取/切章状态（qualified/unqualified、原因、来源与审计；不入库） | 否 |
 | `data/preprocess-novel/{bookId}/{NN}.txt` | 切章样本产物（≤30 章、≤112000 非空白字符） | 否 |
 | `data/preprocess-novel/{bookId}/_report.json` | 切章报告（候选行、置信度、判据结果） | 否 |
-| `.data/` | 派生索引入口与本地标注草稿（`annotation-drafts/`；不入库） | 否 |
+| `.data/` | 派生索引入口、本地标注草稿（`annotation-drafts/`）与切分规则暂存（`split-policies/`；不入库） | 否 |
 
 ## 表清单
 

@@ -7,9 +7,9 @@
 | `paths.rawNovel` | `data/raw-novel` | 原始文本目录，不入库；同目录下 `{slug}.meta.json` 保存抓取/样本状态 |
 | `paths.preprocessed` | `data/preprocess-novel` | 切章产物目录，不入库 |
 | `paths.library` | `data/library` | 唯一事实源目录，入库 |
-| `paths.derived` | `.data` | 派生索引入口，v1 未用于主要流程；草稿/分析缓存可用（不入库） |
+| `paths.derived` | `.data` | 派生缓存、`annotation-drafts/` 草稿与 `split-policies/` 规则暂存（不入库，可整体删除） |
 
-路径默认值目前由各命令自己给出，尚未抽成配置对象：`scripts/split/index.ts`（`--raw` / `--out` / `--book-file`）、`scripts/collect/ranks.ts` 与 `scripts/collect/books.ts`（`resolve('data','library')`）、`scripts/data-check/index.ts`（`--root` 默认 `data/library`）、`apps/web/src/content.config.ts` 与 `apps/web/src/lib/remark-references/load-sources.ts`（相对路径 `../../data/library`）。`scripts/collect/config.ts` 只放采集参数，不含路径。本表是这些默认值的口径声明；抽取集中常量是后续批次的事，当前只要求 `apps/web` 不出现指向语料目录的字面量，由构建门禁 2 强制。
+路径默认值由各命令与模块自己给出，尚未抽成配置对象：`scripts/split/index.ts`（`--raw` / `--out` / `--book-file`）、`scripts/collect/ranks.ts` 与 `scripts/collect/books.ts`（`resolve('data','library')`）、`scripts/download/config.ts` 与 `scripts/annotate/context.ts`、`scripts/data-check/index.ts`（`--root` 默认 `data/library`）、`apps/admin/src/server/app.ts`（`root` 默认项目根目录）、`apps/web/src/content.config.ts` 与 `apps/web/src/lib/remark-references/load-sources.ts`（相对路径 `../../data/library`）。`scripts/collect/config.ts` 只放采集参数，不含路径。本表是这些默认值的口径声明；当前只要求 `apps/web` 不出现指向语料目录的字面量，由构建门禁 2 强制。
 
 ## 范围
 
@@ -39,7 +39,7 @@
 
 标题体 41–60 字的行仍进候选表并被接受，置信度 0.35、报告中标记 `long-title`；超过 60 字的标题体不进候选。上限衡量的是标题体而非整行 —— 中英双语标题的标题体常在 40 字内，硬拒整行会把整章并进上一章。
 
-`book_chapter.title` 仍受 schema 的 40 字上限约束（本批不改 schema）：落盘标题取标题体前 40 字，报告里的 `candidates[].raw` 保留完整行。两者不一致是刻意的 —— 报告用于诊断，事实源用于统计。
+`book_chapter.title` 受 schema 的 40 字上限约束：落盘标题取标题体前 40 字，报告里的 `candidates[].raw` 保留完整行。两者不一致是刻意的 —— 报告用于诊断，事实源用于统计。
 
 `--encoding` 只接受上表三个取值（`utf-8` / `gb18030` / `utf-16le`），用于覆盖自动探测结果（例如一个坏字节使 UTF-8 探测失败、整本回落 gb18030）。Big5 文本需先转成 UTF-8 再入库；转码后 `novel_source.rawSha256` 记录的是转码后字节，原始编码写进 `novelSource.notes`。
 
@@ -94,6 +94,7 @@
 - 起点样本走起点官方免费章节；非起点样本以 qishuxia 适配器为主，失败/质量不合格走人工 `--from` 导入。
 - 原始文本为连续免费正文章摘录，尽量覆盖免费卷全部连续免费正文章以留切章余量；不对 raw 做固定 30 章截断。
 - 每次抓取/切章尝试写 `data/raw-novel/{slug}.meta.json`（不入库）：`status` 为 `qualified` / `unqualified`，附带原因、来源、时间、raw SHA、实际章数/字数、停止原因与跳过条目；只有合格且切章判据通过的书写入切章事实字段（`novelSource`/`chapters`），`book`/`author` 元数据可先入库为草稿。重新抓取原子替换，失败不覆盖上一版可用 raw。
+- 后台保存的切分规则在尚未落盘事实源时暂存 `.data/split-policies/{slug}.json`（不入库）；成功切章后随 `novel_source.splitPolicy` 写入事实源。
 
 ## 环境变量
 
@@ -104,7 +105,7 @@
 | `DAO_SEARCH_BASE_URL` | 否 | 默认 `https://daosearch.io/api/v1` |
 | `COLLECT_BROWSER_PATH` | 否 | 无头浏览器可执行文件路径，优先于 `collect.browserPath` / `download.browserPath` |
 
-`.env` 与 `.env.*` 已被 `.gitignore` 忽略；`.env.example` 应入库（只放占位名，不放真实密钥；当前仓库尚未创建）。CI 不放这些变量 —— **构建不采集**，事实源全在 git 里。
+`.env` 与 `.env.*` 已被 `.gitignore` 忽略；`.env.example` 已入库，只放占位名，不放真实密钥。CI 不放这些变量 —— **构建不采集**，事实源全在 git 里。
 
 ## 站点
 

@@ -6,31 +6,41 @@
 
 `data/library/**` 是**唯一事实源**（JSON + Markdown，入库、可 diff、可 review）。数据库结构以 Zod schema（`packages/schema`）为准，`docs/db/` 是它的镜像：改 schema 的同一个 commit 必须同步改 `docs/db/`。
 
-`data/raw-novel/`、`data/preprocess-novel/` 不入 git。章节正文**永不入库**，库里只留章号、标题、字数与 SHA-256 指纹。
+`data/raw-novel/**`（含 `.meta.json`）、`data/preprocess-novel/**`、`.data/**`（标注草稿、切分规则暂存、派生缓存）不入 git。章节正文**永不入库**，库里只留章号、标题、字数与 SHA-256 指纹；引文自包含在 `evidence` 里。
 
 ## 命令
 
 ```bash
-pnpm typecheck                               # 全 workspace
+pnpm typecheck                                # 全 workspace
 pnpm lint
-pnpm data:check                              # 事实源全量校验
-pnpm data:split --book <id> --raw <path>     # 切章 + _report.json（--encoding 可覆盖探测）
-pnpm data:ranks --board <id> --period <YM>   # 榜单快照
+pnpm data:check [--ci]                        # 事实源全量校验
+pnpm data:sources                             # DaoSearch /sources → platforms.json
+pnpm data:enrich --book <id>                  # DaoSearch 元数据/metrics/归因链接
+pnpm data:ranks --board <id> --period <YM>    # 榜单快照
 pnpm data:books --from-rank "<书名>" --slug <id>
-pnpm gate:source / gate:dist / gate:md       # 三道构建门禁
+pnpm data:download --book <id> --source qidian|qishuxia --url <url>
+pnpm data:download --book <id> --from <local.txt>
+pnpm data:split --book <id> [--raw <path>]    # 切章 + _report.json（--encoding 可覆盖探测）
+pnpm data:annotate:import --book <id> --file <draft.json>
+pnpm gate:source / gate:dist / gate:md        # 三道构建门禁
+pnpm --filter ./apps/admin serve              # 后台 Hono，仅 127.0.0.1:4322
+pnpm --filter ./apps/admin dev                # 后台 Vite，仅 127.0.0.1:5173（/api 代理 4322）
 ```
 
-自测：`data:check:test`、`data:split:test`、`data:collect:test`、`gate:test`。改对应模块必须让它的自测全绿。
+自测（均离线）：`data:check:test`、`data:split:test`、`data:collect:test`、`data:download:test`、`data:annotate:test`、`--filter ./apps/web test`、`--filter ./apps/admin test`、`gate:test`。改对应模块必须让它的自测全绿。
 
 ## 硬约束
 
 - 静态产物不得含原文；引文单条 ≤100 字，单本累计 ≤3000 字且 ≤正文 3%。
+- 样本判据：`30 章 OR ≥100000 非空白字符`；整章截断，跨线章节完整保留；总硬上限 112000 非空白字符。
+- 正文只抓取免费章节：VIP/订阅/锁定章节永不请求、不解析、不落盘；不跳卷、不跳章；公告/感言等非正文不进入 raw、不计入 30 章；不提供跳过付费/锁定的配置或开关。
 - 采集只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright。默认限速 20 次/分，手动单次运行。
 - 唯一强制开关是 `--force-shrink`（允许采集集合收缩）。不提供泛化 `--force`：能跳校验的开关最终必被用来跳校验。
 - `capturedAt` 是期级常量，不是身份字段；同一期重跑必须零 diff。
-- 后台只绑 `127.0.0.1`，永不部署。
+- 后台只绑 `127.0.0.1`，永不部署；不内置 LLM，不集成外部下载器或 LLM 服务；标注草稿未确认不得进入事实源或静态站。
 - 榜单数据支撑头部定位与抽样框说明，**不支撑任何比例结论**。
 - 泄露防护由 CI 强制：门禁 1（语料不入库）、2（站点源码扫描）、3–6（`data:check`）、8（产物 `{{...}}` 与无前缀链接）、9（Markdown 引文）；门禁 7（体积 ratchet）与 `data:leak` 延后，未实现的不得写进 workflow。
+- 项目许可 MPL-2.0；不复制 AGPL/GPL 代码或规则。
 
 ## 写法
 
@@ -40,7 +50,7 @@ pnpm gate:source / gate:dist / gate:md       # 三道构建门禁
 
 ## 任务卡片
 
-清单在 [`docs/design/tasks.md`](docs/design/tasks.md)，只由主会话修改。
+清单在 [`docs/design/tasks.md`](docs/design/tasks.md)，只由主会话修改；当前无待执行卡片。
 
 - 一张卡片执行完并**验证通过后立即删除**，同时修掉其余卡片指向它的 `依赖`。
 - commit 首行 `T0x <标题>`；卡号在本批次内递增，删除后不复用。
@@ -49,7 +59,7 @@ pnpm gate:source / gate:dist / gate:md       # 三道构建门禁
 
 ## 版本与变更记录
 
-- 版本号在 `CHANGELOG.md` 与 `package.json` 里同步；没有明确要求不得自行 bump。
+- 版本号在 `CHANGELOG.md`、根与各 workspace `package.json` 里同步；没有明确要求不得自行 bump。
 - `CHANGELOG.md` 遵循 Keep a Changelog：`## [vX.Y.Z] - <日期>`，`### Highlights` 每版必写，面向用户。
 - 数据变更（语料、榜单快照）不进版本号，由 `data/library/` 的 diff 承载。
 - CHANGELOG 与 commit 里不出现卡片编号。
@@ -58,6 +68,7 @@ pnpm gate:source / gate:dist / gate:md       # 三道构建门禁
 
 - Windows + pnpm workspace（`apps/*`、`packages/*`）；Node ≥22.18，CI 取 24。
 - 无头浏览器由 `COLLECT_BROWSER_PATH` → BetterWright Chromium → 本机 Chrome/Edge 顺序解析；找不到时命令会列出全部候选路径。
+- 环境变量：`DAO_SEARCH_API_KEY`（只放 `.env.local`/`.env`，不进 git/CI/URL）、`DAO_SEARCH_USER_AGENT`（写明工具名）、`DAO_SEARCH_BASE_URL`；`.env.example` 只放占位名。构建与 CI 不访问外网、不启动真实浏览器。
 
 ## 交付
 

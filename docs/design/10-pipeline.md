@@ -344,25 +344,26 @@ qishuxia 正文存在站内广告注入（如句尾插入其他书名），清�
 - 重新抓取入口：CLI 可重复执行 `data:download` / `data:split`（或后台等价按钮/API）；成功才原子替换 raw 与 meta，失败不覆盖上一版可用 raw；
 - 切章判据失败时 `_report.json` 照常落盘供诊断；raw 与 meta 不被删除。
 
-### 10.5 采集命令形态（设计目标）
+### 10.5 采集命令形态
 
 ```bash
-# DaoSearch 来源同步与元数据（新增）
+# DaoSearch 来源同步与元数据
 pnpm data:sources
 pnpm data:enrich --book <slug>
 
-# 正文下载（新增）
+# 正文下载
 pnpm data:download --book <slug> --source qidian --url <bookUrl>
 pnpm data:download --book <slug> --source qishuxia --url <bookUrl>
 pnpm data:download --book <slug> --from <local.txt>
 
-# 现有
+# 榜单、书目、切章与草稿
 pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
 pnpm data:books --from-rank "书名" --slug <slug>
 pnpm data:split --book <slug>
+pnpm data:annotate:import --book <slug> --file <draft.json>
 ```
 
-- 具体 CLI 名称/参数在任务卡中定格；不提供跳过免费/付费红线的 `--force` 类开关；
+- 以上命令均已实现；不提供跳过免费/付费红线的 `--force` 类开关；
 - 重新抓取是同一命令的平常重跑，不是第二套入口；后台/agent 走等价 API/CLI。
 
 ## 11 标注
@@ -379,16 +380,17 @@ pnpm data:split --book <slug>
 ### 11.2 人工工作台与 agent CLI 草稿
 
 - **项目不内置 LLM 调用**、不配置模型 API key；不引入 Label Studio/Argilla/doccano 等外部服务作为事实源；
-- 人工双栏工作台（`apps/admin`，后续任务实现）：
+- 人工双栏工作台（`apps/admin`，已实现）：
   - 左侧只读本机 `data/preprocess-novel/{slug}/NN.txt`，支持选中文本；
   - 右侧按 18 个维度分组表单；选中即填入 `fromChapter`/`fromChar` 并生成 `evidence`，同时计算 `fromCumulativeChar`；
   - 支持单值/多值维度、四态、置信度、备注、引文预览与删除；
-  - 保存走原子写入 + schema/引文/偏移校验；写后由 `data:check --strict` 本地复核。
-- **外部草稿导入（agent CLI 等）**：
-  - 项目预留草稿格式与导入接口，供 agent CLI 把本项目当工程直接阅读本机语料、生成候选标注 JSON；
-  - 草稿存在本地不入库目录（建议 `.data/annotation-drafts/{bookId}.json` 或等价路径，打包/提交时忽略）；草稿不是事实源；
-  - 导入时逐条校验：维度存在、state/value 组合、引文长度/累计配额、`fromChar`/`toChar` 范围、`chapterSha256` 与当前章节匹配、累计坐标与正文一致；
-  - 校验通过的草稿在后台人工审核中展示（接受/修改/拒绝）；人工确认后才写入 `observations` / `evidences`；`annotator` 记录最终标注者/来源（如人工或 agent-cli 草稿经人工确认），保留审计信息；
+  - 保存走原子写入 + schema/引文/偏移校验；写后由 `data:check --strict` 本地复核；
+  - 设计稿补充（当前未实现）：宽屏模式侧栏收起为 64px，内容区 1600px。
+- **外部草稿导入（agent CLI 等，已实现）**：
+  - `pnpm data:annotate:import --book <slug> --file <draft.json>` 供 agent CLI 等外部工具把本项目当工程直接阅读本机语料、生成候选标注 JSON；
+  - 通过校验的草稿写入 `.data/annotation-drafts/{draftId}.json`（不入库、状态 pending），草稿不是事实源；
+  - 导入时逐条校验：维度存在、state/value 组合、引文长度/累计配额、`fromChar`/`toChar` 范围、`chapterSha256` 与当前章节匹配、累计坐标与正文一致；缺本机切章语料时以退出码 3 返回可执行提示；
+  - 校验通过的草稿由后台「待确认草稿」队列（`GET /api/novels/{id}/annotation-drafts?detail=true`）展示，人工可接受/修改/拒绝；人工确认后才通过 `PUT /books/{id}` 写入 `observations` / `evidences`；`annotator` 记录最终标注者/来源（如 `draft:{producer}`），保留审计信息；
   - 未确认草稿不得出现在静态站/事实源。
 
 ### 11.3 标注流程与门槛
@@ -407,7 +409,7 @@ pnpm data:split --book <slug>
 - 所有位置→累计字数换算依赖 `fromCumulativeChar`（事实源字段），**构建期/CI 不读取原文**即可计算 H1/H2/H3；
 - 派生指标（章节级）由切章/派生步骤写入 `book_chapter.metrics`，不占标注预算，不写入 `observation`；
 - `data:check --strict` 在本地有语料时复核：`fromChar`/`toChar` 与原文一致、`fromCumulativeChar` 与正文非空白前缀一致、证据引文与偏移匹配；`--ci` 只做 schema/引用/引文长度/指纹等无原文检查；
-- 观察渲染与 H1/H2/H3 统一读 `fromCumulativeChar`/`toCumulativeChar`（非空白累计字符；单点观测只填 `from*`，区间才填 `to*`）；当前 `apps/web/src/lib/observation.ts` 把 `fromChar`/`toChar` 当累计字数的逻辑必须改为读累计字段，`fromChar`/`toChar` 只用于文件偏移定位/引文校验；
+- 观察渲染与 H1/H2/H3 统一读 `fromCumulativeChar`/`toCumulativeChar`（非空白累计字符；单点观测只填 `from*`，区间才填 `to*`）；`apps/web/src/lib/observation.ts` 已按累计字段渲染与排序，`fromChar`/`toChar` 只用于文件偏移定位/引文校验；
 - 分析结果按现有设计用于综述页/详情页/矩阵；不引入新的统计阈值，不根据数据调整 H2 的 50%/1000 字等预注册阈值；
 - 章号只作表述单位，不作跨书统计轴；分析脚本/构建代码只读事实源，不读 `data/raw-novel`、`data/preprocess-novel`。
 
@@ -426,13 +428,13 @@ pnpm data:split --book <slug>
 
 | 命令 | 作用 | 状态 |
 | :--- | :--- | :--- |
-| `pnpm data:split --book <id>` | 切章并产出 `_report.json` + 样本 + 写回事实源（仅判据通过） | 已实现（需按本设计更新样本判据/派生指标/累计字段） |
-| `pnpm data:check` | 全量校验事实源 | 已实现（需补新检查） |
+| `pnpm data:split --book <id>` | 切章并产出 `_report.json` + 样本 + 写回事实源（仅判据通过） | 已实现（OR 判据、112000、派生指标与本地 meta） |
+| `pnpm data:check` | 全量校验事实源 | 已实现（`--strict` 本机语料复核 / `--ci` 无原文档） |
 | `pnpm data:ranks ...` | 采起点历史月榜 | 已实现 |
-| `pnpm data:books --from-rank <书名> --slug <id>` | 由榜快照生成书目草稿 | 已实现（作者规则延续） |
-| `pnpm data:sources` / `data:enrich` | DaoSearch 平台字典/核心元数据 | 待实现 |
-| `pnpm data:download ...` | 免费章节正文获取/人工导入/状态记录 | 待实现 |
-| `pnpm data:annotate:import ...` | 外部草稿导入校验 | 待实现（名称以任务卡为准） |
+| `pnpm data:books --from-rank <书名> --slug <id>` | 由榜快照生成书目草稿 | 已实现（作者归属规则） |
+| `pnpm data:sources` / `data:enrich` | DaoSearch 平台字典/核心元数据 | 已实现 |
+| `pnpm data:download ...` | 免费章节正文获取/人工导入/状态记录 | 已实现 |
+| `pnpm data:annotate:import ...` | 外部草稿导入校验 | 已实现 |
 | `pnpm data:leak` | 本地泄露自查 | 延后 |
 
 `data:split` 的参数：`--raw`（默认 `data/raw-novel/{book}.txt`）、`--out`（默认 `data/preprocess-novel/{book}`）、`--book-file`、`--encoding`（只接受 `utf-8` / `gb18030` / `utf-16le`）。
