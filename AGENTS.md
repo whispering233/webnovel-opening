@@ -14,12 +14,13 @@
 pnpm typecheck                               # 全 workspace
 pnpm lint
 pnpm data:check                              # 事实源全量校验
-pnpm data:split --book <id> --raw <path>     # 切章 + _report.json
+pnpm data:split --book <id> --raw <path>     # 切章 + _report.json（--encoding 可覆盖探测）
 pnpm data:ranks --board <id> --period <YM>   # 榜单快照
 pnpm data:books --from-rank "<书名>" --slug <id>
+pnpm gate:source / gate:dist / gate:md       # 三道构建门禁
 ```
 
-自测：`data:check:test`、`data:split:test`、`data:collect:test`。改对应模块必须让它的自测全绿。
+自测：`data:check:test`、`data:split:test`、`data:collect:test`、`gate:test`。改对应模块必须让它的自测全绿。
 
 ## 硬约束
 
@@ -29,6 +30,7 @@ pnpm data:books --from-rank "<书名>" --slug <id>
 - `capturedAt` 是期级常量，不是身份字段；同一期重跑必须零 diff。
 - 后台只绑 `127.0.0.1`，永不部署。
 - 榜单数据支撑头部定位与抽样框说明，**不支撑任何比例结论**。
+- 泄露防护由 CI 强制：门禁 1（语料不入库）、2（站点源码扫描）、3–6（`data:check`）、8（产物 `{{...}}` 与无前缀链接）、9（Markdown 引文）；门禁 7（体积 ratchet）与 `data:leak` 延后，未实现的不得写进 workflow。
 
 ## 写法
 
@@ -54,5 +56,11 @@ pnpm data:books --from-rank "<书名>" --slug <id>
 
 ## 环境
 
-- Windows + pnpm workspace（`apps/*`、`packages/*`）；Node 24。
+- Windows + pnpm workspace（`apps/*`、`packages/*`）；Node ≥22.18，CI 取 24。
 - 无头浏览器由 `COLLECT_BROWSER_PATH` → BetterWright Chromium → 本机 Chrome/Edge 顺序解析；找不到时命令会列出全部候选路径。
+
+## 交付
+
+- 静态站：<https://whispering233.github.io/webnovel-opening/>；Pages Source 必须是 **GitHub Actions**（不是 Deploy from a branch）。
+- `ci.yml`：`check` → `build` → `deploy`，只跑 `ubuntu-latest`；`deploy` 仅 `main` 且非 PR。
+- `release.yml`：推 `v*` tag 后校验 tag、`package.json.version`、`CHANGELOG` 三方一致，再建 Release；Release 不附构建产物。

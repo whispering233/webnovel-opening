@@ -10,6 +10,8 @@
 | 调查研究综述页 | 论文式长文（编号小节 / 摘要 / 脚注 / 参考文献） | 阅读论证 |
 | 后台管理 | 仅 localhost 的 SPA + 本地服务 | 作者自己 |
 
+在线站点：<https://whispering233.github.io/webnovel-opening/>（GitHub Pages 项目站，随 `main` 自动发布）
+
 ## 范围
 
 | 约束 | 取值 |
@@ -46,12 +48,15 @@ apps/web 静态产物                         公开（不含原文）
 pnpm typecheck          # 全 workspace 类型检查
 pnpm lint               # ESLint
 pnpm data:check         # 事实源全量校验
-pnpm data:split --book <id> --raw <path>   # 切章，产出 _report.json
+pnpm data:split --book <id> --raw <path>   # 切章，产出 _report.json（--encoding 可覆盖编码探测）
 pnpm data:ranks --board qidian-monthly-ticket --period 2026-11   # 采榜单
 pnpm data:books --from-rank "<书名>" --slug <id>                  # 由快照建书目草稿
+pnpm gate:source        # 站点源码不得出现语料路径字面量
+pnpm gate:dist          # 构建产物不得残留 {{...}} 或无前缀站内链接
+pnpm gate:md            # Markdown 不得直接粘贴 ≥40 字引文
 ```
 
-自测：`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`。
+自测：`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm gate:test`。
 
 采集只经真实浏览器（`--headless --dump-dom`），不做伪造 UA、不解析挑战脚本、不维护 cookie 池；默认限速 20 次/分，手动单次运行。
 
@@ -68,7 +73,7 @@ data/
 ├── raw-novel/            原始文本（不入库）
 ├── preprocess-novel/     切章产物（不入库）
 └── library/              唯一事实源（入库）
-scripts/                  切章、校验、采集的 CLI
+scripts/                  切章、校验、采集、门禁的 CLI
 docs/                     设计文档，入口见 docs/docs-map.md
 ```
 
@@ -82,12 +87,13 @@ docs/                     设计文档，入口见 docs/docs-map.md
 
 ## 状态
 
-`v0.0.1`：管线与站点骨架可运行，尚无真实书目与观测。
+`v0.0.2`：CI 与构建门禁上线，切章修复完成；仍无真实书目与观测。
 
 | 项 | 现状 |
 | :--- | :--- |
-| 切章管线 | 可用，两本真实语料验证过（其一被判据拒绝） |
-| 静态站 | 四页可构建，产物零 `<script>` 泄露原文 |
+| CI / 站点 | `ci.yml` 三 job 绿；站点已发布，产物不含原文 |
+| 构建门禁 | 源码扫描、产物完整性、Markdown 引文三条，含正反例自测 |
+| 切章管线 | 可用；目录块全篇识别、卷边界只报告、判据失败不写样本 |
 | 榜单快照 | 一期 top100（2026-11 起点月票榜） |
 | 书目 / 观测 / 引文 | 0 / 0 / 0，下一批次补 |
 

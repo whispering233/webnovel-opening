@@ -5,10 +5,18 @@
 
 ## [Unreleased]
 
+## [v0.0.2] - 2026-12-14
+
+### Highlights
+
+- 站点上线了：`main` 合并后自动发布到 GitHub Pages，构建产物不含任何原文。
+- 泄露防护从「本地约定」变成「CI 强制」：语料路径、`dist` 残留、Markdown 引文三类问题会在推送时被拦下。
+- 切章能识别多卷合订本并报告卷边界；中英双语长标题不再把整章并进上一章。
+
 ### Added
 
 - GitHub Actions 管线：`ci.yml` 分 `check` / `build` / `deploy` 三段，`main` 合并后自动发布静态站到 GitHub Pages；`release.yml` 只在 tag、`package.json` 与 `CHANGELOG` 三方一致时建 Release。
-- 三道构建门禁：`gate:source`（站点源码不得出现语料路径）、`gate:dist`（产物不得残留 `{{...}}` 或漏掉部署前缀的站内绕对链接）、`gate:md`（Markdown 不得直接粘贴 ≥40 字引文）。
+- 三道构建门禁：`gate:source`（站点源码不得出现语料路径）、`gate:dist`（产物不得残留 `{{...}}` 或漏掉部署前缀的站内绝对链接）、`gate:md`（Markdown 不得直接粘贴 ≥40 字引文）。三者由 `gate:test` 用合成 fixture 覆盖正反例。
 - 切章报告新增卷边界与「疑似 N 卷合订」提示；`data:split` 新增 `--encoding` 可覆盖编码探测。
 
 ### Changed
