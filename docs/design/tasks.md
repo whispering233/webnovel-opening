@@ -4,18 +4,6 @@
 
 ## 卡片清单
 
-### T05 切章判据、样本合格性与派生指标
-
-- **目标**：`pnpm data:split` 实现 `30 章 OR ≥100000 非空白字` 的样本判据、跨线最后章完整保留、`sample-cap`（≤112000，超出失败）、派生指标自动计算写入 `book_chapter.metrics`；只有样本合格且全部判据通过才写切章事实字段（`novelSource`/`chapters`），并更新本地 meta 状态；失败保留旧样本与 `_report.json`。
-- **改动范围**：`scripts/split/**`；不改 schema、下载器、后台与静态站。
-- **依赖**：无
-- **验收**：
-  1. `pnpm data:split:test` 全绿：样本边界用例（30 章/<100000、<30 章/≥100000、跨线章完整保留、30 章累计 >112000 → `sample-cap` 失败、<30 章且 <100000 失败）、`sample-qualified` 判据、派生指标（对话占比/段落数/平均句长/章末钩子，`sceneCount` 可空）、守恒与原有判据不回归。
-  2. 用 `pnpm data:download --book demo --from <file>` 产出的 raw/meta 运行 `pnpm data:split --book demo`：合格时写入 `novelSource`/`chapters`(+metrics) 且 meta 更新为 `qualified`；不合格/判据失败时只更新本地 meta（`unqualified` + 原因）与 `_report.json`，不写 `novelSource`/`chapters` 且不清理上一版样本。
-  3. `pnpm data:check --ci`（含合格样本）、`pnpm typecheck`、`pnpm lint` 通过。
-- **回滚**：`git revert <sha>`；样本可由 raw 重切重建，无不可逆数据迁移。
-- **参考**：`docs/design/10-pipeline.md`（§6、§7、§10.4、§13）、`docs/design/test.md`（切章判据）、`docs/design/config.md`（范围/切章）。
-
 ### T06 累计坐标渲染与构建期假设计算
 
 - **目标**：静态站不再把 `fromChar`/`toChar` 当作累计字数：位置渲染使用 `fromCumulativeChar`/`toCumulativeChar`；新增纯函数在构建期仅从事实源计算 H1/H2/H3（样本达标率与累计阈值判定），不读取原文。
@@ -32,7 +20,7 @@
 
 - **目标**：提供 `pnpm data:annotate:import` 与校验模块：外部 agent CLI 生成的草稿经 schema、维度、引文长度/单本配额、章节 sha256、文件偏移与累计坐标公式校验后只写入 `.data/annotation-drafts/`（不入库、不写事实源）；项目不内置 LLM。
 - **改动范围**：`scripts/annotate/**`、根 `package.json`（新增 scripts）；不改 schema、`scripts/split`、后台与静态站。
-- **依赖**：T05
+- **依赖**：无
 - **验收**：
   1. `pnpm data:annotate:test` 全绿：合法草稿接受并保存 pending 草稿（含 `producer`/`draftId`）；未知维度、非法 state/value、引文 >100 字、单本累计 >3000 字或 >正文 3%、文件偏移越界、累计坐标与公式不符、`chapterSha256` 不匹配均被拒绝并指出位置。
   2. 运行 `pnpm data:annotate:import --book <id> --file <draft.json>`：成功只写 `.data/annotation-drafts/`，不修改 `data/library/books/{id}.json`；校验失败返回非零且不写草稿；本机缺章节样本时返回可执行提示。
@@ -44,7 +32,7 @@
 
 - **目标**：搭建绑定 `127.0.0.1` 的后台 Hono 服务（原子写入、校验、错误码），实现管道 API：书目读写与校验、本机章节读取、获取状态与重抓/上传、切章报告/触发/排除、标注草稿列表/导入、数据体检；不内置 LLM。
 - **改动范围**：`apps/admin/package.json`、`apps/admin/tsconfig.json`、`apps/admin/src/server/**`；不改 schema、`apps/web`、`scripts/`。
-- **依赖**：T05、T07
+- **依赖**：无、T07
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck` 与服务端集成测试（`pnpm --filter ./apps/admin test`）全绿：`GET /books`、`GET/PUT /books/{id}`（schema、六位置字段、引文、偏移/累计坐标、mtime 冲突）、`GET /novels/{id}/acquisition`、`POST /novels/{id}/download|raw|split`、`GET .../split/report`、`PUT .../split/exclusions`、`GET/POST .../annotation-drafts`、`GET /check`；错误码 1003/1004/1006/1007/1008 按文档返回。
   2. 测试使用临时目录/副本，不改动真实 `data/library`；服务仅监听 `127.0.0.1`，写入均为临时文件 + rename，未确认草稿不进入事实源。
@@ -80,7 +68,7 @@
 
 - **目标**：把本批新增的离线自测（`data:download:test`、`data:annotate:test`、`web test`、`admin test` 等实际存在的脚本）与既有自测一起接入 `.github/workflows/ci.yml` 的 `check` job，并同步 `docs/design/build.md` / `test.md` 的命令口径，跑通全管线（不触发真实网络采集/浏览器）。
 - **改动范围**：`.github/workflows/ci.yml`、`docs/design/build.md`（本地命令/CI 表）、`docs/design/test.md`（自测命令）；不改业务代码与根 `package.json` scripts。
-- **依赖**：T05、T06、T07、T08、T09、T10
+- **依赖**：无、T06、T07、T08、T09、T10
 - **验收**：
   1. CI `check` job 包含所有已实现的离线自测（现有 `data:check:test`、`data:split:test`、`data:collect:test`、`gate:test` 与新增 `data:download:test`、`data:annotate:test`、`web test`、`admin test` 等实际存在的脚本），不引用不存在或已延后的命令。
   2. 本地等价全量命令全绿：`pnpm typecheck && pnpm lint && pnpm data:check --ci` 加上述全部自测与 `gate:test`；不访问网络、不启动真实浏览器。

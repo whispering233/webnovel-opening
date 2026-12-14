@@ -10,14 +10,16 @@ import {
   type VolumeSummary,
 } from './titles.ts';
 import { cleanLines, countNonWhitespace, decodeBuffer, garbageRatio, normalizeText, type CleanLine, type Encoding } from './text.ts';
+import { computeChapterMetrics, type ChapterMetrics } from './metrics.ts';
 
 export type { SplitPolicy };
 
-export const RULE_VERSION = 'split-v2';
+export const RULE_VERSION = 'split-v3';
 
 export const LIMITS = {
   maxChapters: 30,
   maxChars: 100000,
+  maxSampleChars: 112000,
   maxTitleLength: 40,
   longTitleMaxLength: TITLE_BODY_LIMIT,
   tocBodyMaxChars: 20,
@@ -53,6 +55,7 @@ export type ChapterRecord = {
   sha256: string;
   fileName: string;
   droppedLines: number;
+  metrics: ChapterMetrics;
 };
 
 export type SampleFile = { fileName: string; content: string };
@@ -82,9 +85,9 @@ export const selectSample = (chapters: Chapter[]): SampleResult => {
   let chars = 0;
   for (const chapter of chapters) {
     if (chosen.length >= LIMITS.maxChapters) break;
-    if (chosen.length > 0 && chars + chapter.charCount > LIMITS.maxChars) break;
     chosen.push(chapter);
     chars += chapter.charCount;
+    if (chosen.length === LIMITS.maxChapters || chars >= LIMITS.maxChars) break;
   }
 
   let cumulative = 0;
@@ -102,6 +105,7 @@ export const selectSample = (chapters: Chapter[]): SampleResult => {
       sha256: createHash('sha256').update(Buffer.from(chapter.body, 'utf8')).digest('hex'),
       fileName,
       droppedLines: chapter.droppedLines,
+      metrics: computeChapterMetrics(chapter.body, chapter.title),
     };
   });
 
@@ -150,7 +154,7 @@ export type SplitReport = {
     duplicateTitles: string[];
     shortTitles: string[];
   };
-  sample: { chapterCount: number; charCount: number; maxChapters: number; maxChars: number };
+  sample: { chapterCount: number; charCount: number; maxChapters: number; maxChars: number; maxSampleChars: number; qualified: boolean };
   judgments: Judgment[];
   failures: string[];
   warnings: string[];
@@ -196,6 +200,7 @@ const assess = (params: {
   unassignedCandidates: Candidate[];
   garbled: number;
   sampleChars: number;
+  sampleChapterCount: number;
   skippedEmptyHeadings: number[];
   manualBoundaries: number;
 }): Assessment => {
@@ -249,7 +254,14 @@ const assess = (params: {
     judge('duplicate-titles', '重复标题数', duplicateTitles.length === 0, String(duplicateTitles.length), '每标题 ≤2 次'),
     judge('conservation', '全书守恒误差', conservationError <= LIMITS.conservationTolerance, `${(conservationError * 100).toFixed(3)}%`, `≤${LIMITS.conservationTolerance * 100}%`),
     judge('chapter-tail', '章末残留', tailResidue.length === 0, String(tailResidue.length), '0 处'),
-    judge('sample-cap', '样本上限', params.sampleChars <= LIMITS.maxChars, String(params.sampleChars), `≤${LIMITS.maxChars}`),
+    judge(
+      'sample-qualified',
+      '样本合格判据',
+      params.sampleChapterCount === LIMITS.maxChapters || params.sampleChars >= LIMITS.maxChars,
+      `${params.sampleChapterCount} 章 / ${params.sampleChars} 字`,
+      `${LIMITS.maxChapters} 章 OR ≥${LIMITS.maxChars} 字`,
+    ),
+    judge('sample-cap', '样本上限', params.sampleChars <= LIMITS.maxSampleChars, String(params.sampleChars), `≤${LIMITS.maxSampleChars}`),
   ];
 
   const failures = judgments.filter((item) => item.status === 'fail').map((item) => `${item.id}: ${item.value} (${item.threshold})`);
@@ -367,6 +379,7 @@ export const runSplit = (params: {
     unassignedCandidates: outsideCandidates,
     garbled: garbageRatio(normalized),
     sampleChars: sample.sampledCharCount,
+    sampleChapterCount: sample.chapters.length,
     skippedEmptyHeadings: assembly.skippedEmptyHeadings,
     manualBoundaries: policy.manualBoundaries.length,
   });
@@ -407,6 +420,8 @@ export const runSplit = (params: {
       charCount: sample.sampledCharCount,
       maxChapters: LIMITS.maxChapters,
       maxChars: LIMITS.maxChars,
+      maxSampleChars: LIMITS.maxSampleChars,
+      qualified: sample.chapters.length === LIMITS.maxChapters || sample.sampledCharCount >= LIMITS.maxChars,
     },
     judgments: assessment.judgments,
     failures: assessment.failures,

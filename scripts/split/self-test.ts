@@ -1,5 +1,6 @@
 import { parseArgs } from './cli.ts';
-import { LIMITS, planSampleWrites, runSplit } from './pipeline.ts';
+import { LIMITS, planSampleWrites, runSplit, selectSample } from './pipeline.ts';
+import { computeChapterMetrics } from './metrics.ts';
 import { cleanLines } from './text.ts';
 import { detectCandidates, parseChineseNumber } from './titles.ts';
 
@@ -31,12 +32,12 @@ const check = (name: string, condition: boolean, detail = ''): void => {
   results.push({ name, ok: condition, detail });
 };
 
-// 1) UTF-8 干净样本：8 项判据全过
+// 1) UTF-8 干净样本：达到 30 章 OR 判据，全部判据通过
 {
-  const { report, files } = runSplit({ buffer: toBuffer(buildText(5, 2000)), rawFileName: 'clean.txt' });
-  check('utf8-clean 章数', report.counts.chapters === 5, String(report.counts.chapters));
+  const { report, files } = runSplit({ buffer: toBuffer(buildText(30, 2000)), rawFileName: 'clean.txt' });
+  check('utf8-clean 章数', report.counts.chapters === 30, String(report.counts.chapters));
   check('utf8-clean 编码', report.encoding === 'utf-8', report.encoding);
-  check('utf8-clean 样本文件数', files.length === 5, String(files.length));
+  check('utf8-clean 样本文件数', files.length === 30, String(files.length));
   const failed = report.judgments.filter((item) => item.status === 'fail');
   check('utf8-clean 判据全过', failed.length === 0, failed.map((item) => item.id).join(','));
   check('utf8-clean 守恒', report.chars.conservationError === 0, String(report.chars.conservationError));
@@ -269,12 +270,71 @@ const check = (name: string, condition: boolean, detail = ''): void => {
     `failures=${failing.report.failures.length} cleanStale=${blocked.cleanStale}`,
   );
 
-  const passing = runSplit({ buffer: toBuffer(buildText(5, 2000)), rawFileName: 'clean.txt' });
+  const passing = runSplit({ buffer: toBuffer(buildText(30, 2000)), rawFileName: 'clean.txt' });
   const planned = planSampleWrites(passing.report, passing.files);
   check(
     '判据通过才清理旧样本',
     planned.cleanStale === true && planned.files.length === passing.files.length && passing.files.length > 0,
     `${planned.cleanStale}/${planned.files.length}`,
+  );
+}
+
+
+// 19) 样本判据：30 章 OR ≥100000 字；跨线整章保留；112000 硬上限
+{
+  const makeChapters = (sizes: number[]) =>
+    sizes.map((size, i) => ({
+      index: i + 1,
+      title: `第${i + 1}章 测试`,
+      startLine: i,
+      endLine: i,
+      numberValue: i + 1,
+      charCount: size,
+      droppedLines: 0,
+      body: `第${i + 1}章 测试\n${'字'.repeat(Math.max(0, size - 4))}\n`,
+    }));
+  const thirtyShort = selectSample(makeChapters(Array.from({ length: 30 }, () => 2000)));
+  check('样本：30 章且 <100000 合格', thirtyShort.chapters.length === 30 && thirtyShort.sampledCharCount === 60000, `${thirtyShort.chapters.length}/${thirtyShort.sampledCharCount}`);
+  const crosses = makeChapters([...Array.from({ length: 24 }, () => 4000), 5000]);
+  const cross = selectSample(crosses);
+  check('样本：跨 100000 的最后一章完整保留', cross.chapters.length === 25 && cross.chapters.at(-1)?.charCount === 5000 && cross.sampledCharCount === 101000, `${cross.chapters.length}/${cross.chapters.at(-1)?.charCount}/${cross.sampledCharCount}`);
+  const fewLong = runSplit({ buffer: toBuffer(buildText(21, 4800)), rawFileName: 'few-long.txt' });
+  check(
+    '样本：<30 章但 ≥100000 字合格（无 sample-qualified/sample-cap 失败）',
+    fewLong.report.sample.chapterCount === 21 && fewLong.report.sample.charCount >= 100000 && fewLong.report.sample.qualified === true &&
+      !fewLong.report.failures.some((item) => item.startsWith('sample-qualified:') || item.startsWith('sample-cap:')),
+    `${fewLong.report.sample.chapterCount}/${fewLong.report.sample.charCount}/${fewLong.report.failures.join('|')}`,
+  );
+  const unqualified = runSplit({ buffer: toBuffer(buildText(5, 2000)), rawFileName: 'too-short.txt' });
+  check('样本：<30 章且 <100000 字失败 sample-qualified', unqualified.report.sample.qualified === false && unqualified.report.failures.some((item) => item.startsWith('sample-qualified:')) && planSampleWrites(unqualified.report, unqualified.files).cleanStale === false, unqualified.report.failures.join('|'));
+  const first29 = buildText(29, 3000);
+  const overlongTail = `第30章 超长最后章\n${PARAGRAPH.repeat(Math.ceil(27000 / PARAGRAPH.length))}`;
+  const overCap = runSplit({ buffer: toBuffer(`${first29}\n${overlongTail}`), rawFileName: 'over-cap.txt' });
+  check(
+    '样本：30 章累计 >112000 失败 sample-cap',
+    overCap.report.sample.chapterCount === 30 && overCap.report.sample.charCount > 112000 && overCap.report.failures.some((item) => item.startsWith('sample-cap:')) && planSampleWrites(overCap.report, overCap.files).cleanStale === false && overCap.report.sample.maxSampleChars === 112000,
+    `${overCap.report.sample.chapterCount}/${overCap.report.sample.charCount}/${overCap.report.failures.join('|')}`,
+  );
+}
+
+// 20) 派生指标：对话占比 / 段落数 / 平均句长 / 章末钩子 / sceneCount 可空
+{
+  const metrics = computeChapterMetrics('第1章 测试\n“你好。”他说。\n第二段结束？\n', '第1章 测试');
+  check(
+    'metrics：精确计算',
+    metrics.paragraphCount === 2 && metrics.dialogueRatio === 0.214 && metrics.avgSentenceLength === 3.7 && metrics.endsWithHook === true && metrics.sceneCount === null,
+    JSON.stringify(metrics),
+  );
+  const noHook = computeChapterMetrics('第1章 测试\n“你好。”他说。\n第二段结束。\n', '第1章 测试');
+  check('metrics：章末非钩子', noHook.endsWithHook === false, JSON.stringify(noHook));
+  const empty = computeChapterMetrics('第1章 测试\n\n', '第1章 测试');
+  check('metrics：空正文返回合法零值', empty.paragraphCount === 0 && empty.dialogueRatio === 0 && empty.avgSentenceLength === 0 && empty.endsWithHook === false, JSON.stringify(empty));
+
+  const passing = runSplit({ buffer: toBuffer(buildText(30, 2000)), rawFileName: 'metrics.txt' });
+  check(
+    'metrics：切章产物自动带派生指标',
+    passing.chapters.length === 30 && passing.chapters.every((chapter) => chapter.metrics !== null && chapter.metrics.paragraphCount > 0 && chapter.metrics.dialogueRatio >= 0 && chapter.metrics.dialogueRatio <= 1 && Number.isFinite(chapter.metrics.avgSentenceLength)),
+    JSON.stringify(passing.chapters[0]?.metrics),
   );
 }
 

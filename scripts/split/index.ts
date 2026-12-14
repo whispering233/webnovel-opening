@@ -1,5 +1,14 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import {
+  emptyMeta,
+  emptyRange,
+  readAcquisitionMeta,
+  writeAcquisitionMeta,
+  type AcquisitionMeta,
+  type DownloadSource,
+} from '../acquisition-meta.ts';
+import { readFileIfExists, writeFileAtomic } from '../collect/file-io.ts';
 import { bookFileSchema } from '../../packages/schema/src/index.ts';
 import { parseArgs, USAGE } from './cli.ts';
 import { DEFAULT_POLICY, planSampleWrites, runSplit, type ChapterRecord, type SplitPolicy, type SplitReport } from './pipeline.ts';
@@ -38,11 +47,11 @@ const applyToBook = (
   book: ReturnType<typeof bookFileSchema.parse>,
   report: SplitReport,
   chapters: ChapterRecord[],
+  acquiredFrom: string,
 ): { ok: true; data: unknown } | { ok: false; reason: string } => {
   const today = new Date().toISOString().slice(0, 10);
-  const previousBySha = new Map(book.chapters.map((chapter) => [chapter.sha256, chapter]));
   book.novelSource = {
-    acquiredFrom: book.novelSource?.acquiredFrom ?? 'local',
+    acquiredFrom: book.novelSource?.acquiredFrom ?? acquiredFrom,
     acquiredAt: book.novelSource?.acquiredAt ?? today,
     rawFileName: report.rawFileName,
     rawSha256: report.rawSha256,
@@ -65,13 +74,61 @@ const applyToBook = (
     sha256: chapter.sha256,
     fileName: chapter.fileName,
     droppedLines: chapter.droppedLines,
-    metrics: previousBySha.get(chapter.sha256)?.metrics ?? null,
+    metrics: chapter.metrics,
   }));
   const verified = bookFileSchema.safeParse(book);
   if (!verified.success) {
     return { ok: false, reason: `${verified.error.issues[0]?.path.join('.') ?? ''} ${verified.error.issues[0]?.message ?? ''}` };
   }
   return { ok: true, data: verified.data };
+};
+
+const inferSource = (book: ReturnType<typeof bookFileSchema.parse>, existing: AcquisitionMeta | null): DownloadSource => {
+  if (existing) return existing.source;
+  const acquired = book.novelSource?.acquiredFrom;
+  if (acquired === 'qidian' || acquired === 'qishuxia' || acquired === 'manual') return acquired;
+  return 'manual';
+};
+
+const splitMeta = (input: {
+  book: ReturnType<typeof bookFileSchema.parse>;
+  existing: AcquisitionMeta | null;
+  report: SplitReport;
+  status: 'qualified' | 'unqualified';
+  reason: string;
+  now: string;
+}): AcquisitionMeta => {
+  const { book, existing, report, status, reason, now } = input;
+  const source = inferSource(book, existing);
+  const base = existing ?? emptyMeta({ bookId: book.book.id, source, sourceUrl: null, fetchedAt: now, reason });
+  const attempt = {
+    at: now,
+    action: 'split' as const,
+    source,
+    outcome: status === 'qualified' ? ('success' as const) : ('failed' as const),
+    status,
+    reason,
+  };
+  const range = existing
+    ? existing.range
+    : {
+        ...emptyRange(),
+        downloadedChapters: report.counts.chapters,
+        downloadedCharCount: report.chars.rawNonWhitespace,
+      };
+  return {
+    ...base,
+    rawSha256: report.rawSha256,
+    rawFileName: report.rawFileName,
+    range,
+    status,
+    reason,
+    attempts: [...(existing?.attempts ?? []), attempt],
+  };
+};
+
+const writeSplitMeta = (metaPath: string, meta: AcquisitionMeta): void => {
+  writeAcquisitionMeta(metaPath, meta, writeFileAtomic);
 };
 
 const statusLabel = (status: 'pass' | 'fail' | 'na'): string => {
@@ -94,6 +151,9 @@ const main = (): void => {
 
   const bookPath = resolve(args.bookFile ?? join('data', 'library', 'books', `${bookId}.json`));
   const { data: book, policy } = loadBook(bookPath);
+  const metaPath = join(dirname(rawPath), `${bookId}.meta.json`);
+  const existingMeta = readAcquisitionMeta(metaPath, readFileIfExists);
+  const now = new Date().toISOString();
 
   const outDir = resolve(args.out ?? join('data', 'preprocess-novel', bookId));
   const buffer = readFileSync(rawPath);
@@ -105,7 +165,7 @@ const main = (): void => {
   });
 
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, '_report.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  writeFileAtomic(join(outDir, '_report.json'), `${JSON.stringify(report, null, 2)}\n`);
 
   const summary = [
     `书目 ${bookId} · 规则 ${report.ruleVersion}`,
@@ -120,22 +180,27 @@ const main = (): void => {
 
   const plan = planSampleWrites(report, files);
   if (!plan.cleanStale) {
+    const reason = `切章判据未通过：${report.failures.join('；')}`;
+    writeSplitMeta(metaPath, splitMeta({ book, existing: existingMeta, report, status: 'unqualified', reason, now }));
     fail(1, '判据未通过，未写入样本与事实源（不提供绕过开关，_report.json 已落盘供诊断）。');
   }
 
-  // 旧样本只在判据通过之后清理：失败的一轮不碰上一轮的 NN.txt，避免重跑把基线弄丢。
-  clearStaleChapters(outDir);
-  for (const file of plan.files) {
-    writeFileSync(join(outDir, file.fileName), file.content, 'utf8');
-  }
-
-  const applied = applyToBook(book, report, chapters);
-  if (applied.ok) {
-    writeFileSync(bookPath, `${JSON.stringify(applied.data, null, 2)}\n`, 'utf8');
-    process.stdout.write(`已更新 ${bookPath}（novelSource + ${chapters.length} 条 book_chapter）\n`);
-  } else {
+  const applied = applyToBook(book, report, chapters, inferSource(book, existingMeta));
+  if (!applied.ok) {
+    const reason = `写回事实源校验失败：${applied.reason}`;
+    writeSplitMeta(metaPath, splitMeta({ book, existing: existingMeta, report, status: 'unqualified', reason, now }));
     fail(2, `写回后将不符合 schema，已中止：${applied.reason}`);
   }
+
+  clearStaleChapters(outDir);
+  for (const file of plan.files) {
+    writeFileAtomic(join(outDir, file.fileName), file.content);
+  }
+  writeFileAtomic(bookPath, `${JSON.stringify(applied.data, null, 2)}\n`);
+
+  const reason = `样本合格（${report.sample.chapterCount} 章 / ${report.sample.charCount} 字），切章判据全部通过`;
+  writeSplitMeta(metaPath, splitMeta({ book, existing: existingMeta, report, status: 'qualified', reason, now }));
+  process.stdout.write(`已更新 ${bookPath}（novelSource + ${chapters.length} 条 book_chapter + metrics）\n`);
 };
 
 try {
