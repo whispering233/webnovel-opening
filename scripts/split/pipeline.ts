@@ -1,16 +1,27 @@
 import { createHash } from 'node:crypto';
 import type { SplitPolicy } from '../../packages/schema/src/index.ts';
-import { assembleChapters, buildCandidates, type Candidate, type Chapter } from './titles.ts';
-import { cleanLines, countNonWhitespace, decodeBuffer, garbageRatio, normalizeText, type CleanLine } from './text.ts';
+import {
+  assembleChapters,
+  buildCandidates,
+  detectVolumeBoundaries,
+  TITLE_BODY_LIMIT,
+  type Candidate,
+  type Chapter,
+  type VolumeSummary,
+} from './titles.ts';
+import { cleanLines, countNonWhitespace, decodeBuffer, garbageRatio, normalizeText, type CleanLine, type Encoding } from './text.ts';
 
 export type { SplitPolicy };
 
-export const RULE_VERSION = 'split-v1';
+export const RULE_VERSION = 'split-v2';
 
 export const LIMITS = {
   maxChapters: 30,
   maxChars: 100000,
   maxTitleLength: 40,
+  longTitleMaxLength: TITLE_BODY_LIMIT,
+  tocBodyMaxChars: 20,
+  unassignedTolerance: 0.005,
   shortChapter: 300,
   overlongChapter: 12000,
   medianMin: 1500,
@@ -44,11 +55,21 @@ export type ChapterRecord = {
   droppedLines: number;
 };
 
+export type SampleFile = { fileName: string; content: string };
+
 export type SampleResult = {
   chapters: ChapterRecord[];
   sampledCharCount: number;
-  files: Array<{ fileName: string; content: string }>;
+  files: SampleFile[];
 };
+
+export type SampleWritePlan = {
+  cleanStale: boolean;
+  files: SampleFile[];
+};
+
+export const planSampleWrites = (report: SplitReport, files: SampleFile[]): SampleWritePlan =>
+  report.failures.length === 0 ? { cleanStale: true, files } : { cleanStale: false, files: [] };
 
 const percentile = (sorted: number[], ratio: number): number => {
   if (sorted.length === 0) return 0;
@@ -89,7 +110,7 @@ export const selectSample = (chapters: Chapter[]): SampleResult => {
 
 export type SplitOutcome = {
   report: SplitReport;
-  files: Array<{ fileName: string; content: string }>;
+  files: SampleFile[];
   chapters: ChapterRecord[];
 };
 
@@ -116,6 +137,8 @@ export type SplitReport = {
     conservationError: number;
     unassignedRatio: number;
   };
+  unassignedCandidates: Array<{ lineNumber: number; raw: string }>;
+  volumes: VolumeSummary;
   chapterStats: {
     median: number;
     p10: number;
@@ -164,10 +187,13 @@ type Assessment = {
 const assess = (params: {
   chapters: Chapter[];
   candidates: Candidate[];
+  volumes: VolumeSummary;
   rawNonWhitespace: number;
   droppedChars: number;
   inlineRemovedChars: number;
   unassignedChars: number;
+  unassignedRatio: number;
+  unassignedCandidates: Candidate[];
   garbled: number;
   sampleChars: number;
   skippedEmptyHeadings: number[];
@@ -234,14 +260,31 @@ const assess = (params: {
     warnings.push(`${unlabeledShort.length} 个短章标题未命中闲话词：${unlabeledShort.slice(0, 5).map((chapter) => `第${chapter.startLine + 1}行 ${chapter.title}`).join(' / ')}`);
   }
   if (params.unassignedChars > 0) {
-    warnings.push(`章节区间外有 ${params.unassignedChars} 个非空白字符（前言、设定注等），超出守恒容差时用 splitPolicy.dropLeadingLines 排除`);
+    warnings.push(
+      `章节区间外有 ${params.unassignedChars} 个非空白字符（占全书 ${(params.unassignedRatio * 100).toFixed(3)}%），容差 ${LIMITS.unassignedTolerance * 100}%，超阈值时用 splitPolicy.dropLeadingLines / excludedLines 排除`,
+    );
+  }
+  if (params.unassignedRatio > LIMITS.unassignedTolerance && params.unassignedCandidates.length > 0) {
+    const listed = params.unassignedCandidates
+      .slice(0, 10)
+      .map((candidate) => `第${candidate.lineIndex + 1}行 ${candidate.raw.slice(0, 30)}`)
+      .join(' / ');
+    warnings.push(`区间外候选行 ${params.unassignedCandidates.length} 条（超出 ${LIMITS.unassignedTolerance * 100}% 容差）：${listed}`);
+  }
+  if (params.volumes.boundaries.length > 0) {
+    const lines = params.volumes.boundaries.slice(0, 5).map((boundary) => boundary.lineNumber).join('、');
+    warnings.push(
+      `疑似 ${params.volumes.suspected} 卷合订：${params.volumes.boundaries.length} 处卷边界（行 ${lines}），工具不拆卷，请按报告拆成多本逐本重跑`,
+    );
   }
   if (params.skippedEmptyHeadings.length > 0) {
     warnings.push(`${params.skippedEmptyHeadings.length} 个标题行之后紧跟另一个标题行，判为空标题已跳过：第 ${params.skippedEmptyHeadings.slice(0, 5).map((line) => line + 1).join('、')} 行`);
   }
-  const tooLong = candidates.filter((candidate) => candidate.reasonCode === 'too-long');
-  if (tooLong.length > 0) {
-    warnings.push(`${tooLong.length} 个候选因标题超过 ${LIMITS.maxTitleLength} 字被拒（会并入上一章）：${tooLong.slice(0, 3).map((candidate) => `第${candidate.lineIndex + 1}行`).join('、')}`);
+  const longTitled = candidates.filter((candidate) => candidate.reasonCode === 'long-title');
+  if (longTitled.length > 0) {
+    warnings.push(
+      `${longTitled.length} 个候选标题体在 ${LIMITS.maxTitleLength + 1}–${LIMITS.longTitleMaxLength} 字之间，已接受但置信度 0.35（long-title）：${longTitled.slice(0, 3).map((candidate) => `第${candidate.lineIndex + 1}行`).join('、')}`,
+    );
   }
   if (params.manualBoundaries > 0) {
     warnings.push(`${params.manualBoundaries} 条 manualBoundaries 尚未生效（本版只消费 dropLeadingLines 与 excludedLines）`);
@@ -287,25 +330,41 @@ export const runSplit = (params: {
   rawFileName: string;
   policy?: SplitPolicy;
   keepCandidates?: number;
+  forcedEncoding?: Encoding | null;
 }): SplitOutcome => {
   const policy = params.policy ?? DEFAULT_POLICY;
-  const decoded = decodeBuffer(params.buffer);
+  const decoded = decodeBuffer(params.buffer, params.forcedEncoding);
   const normalized = normalizeText(decoded.text);
   const rawLines = normalized.split('\n');
   const lines = applyPolicy(cleanLines(rawLines), policy);
 
   const rawNonWhitespace = countNonWhitespace(normalized);
-  const candidates = buildCandidates(lines, LIMITS.maxTitleLength);
+  const candidates = buildCandidates(lines, {
+    titleMaxLength: LIMITS.maxTitleLength,
+    tocBodyMaxChars: LIMITS.tocBodyMaxChars,
+  });
   const assembly = assembleChapters(lines, candidates);
+  const volumes = detectVolumeBoundaries({ candidates, chapters: assembly.chapters });
   const sample = selectSample(assembly.chapters);
+
+  const firstStart = assembly.chapters[0]?.startLine ?? 0;
+  const lastEnd = assembly.chapters[assembly.chapters.length - 1]?.endLine ?? -1;
+  const outsideCandidates =
+    assembly.chapters.length === 0
+      ? []
+      : candidates.filter((candidate) => candidate.lineIndex < firstStart || candidate.lineIndex > lastEnd);
+  const unassignedRatio = rawNonWhitespace === 0 ? 0 : assembly.unassigned.chars / rawNonWhitespace;
 
   const assessment = assess({
     chapters: assembly.chapters,
     candidates,
+    volumes,
     rawNonWhitespace,
     droppedChars: assembly.droppedChars,
     inlineRemovedChars: assembly.inlineRemovedChars,
     unassignedChars: assembly.unassigned.chars,
+    unassignedRatio,
+    unassignedCandidates: outsideCandidates,
     garbled: garbageRatio(normalized),
     sampleChars: sample.sampledCharCount,
     skippedEmptyHeadings: assembly.skippedEmptyHeadings,
@@ -335,8 +394,13 @@ export const runSplit = (params: {
       inlineRemovedNonWhitespace: assembly.inlineRemovedChars,
       unassignedNonWhitespace: assembly.unassigned.chars,
       conservationError: assessment.conservationError,
-      unassignedRatio: rawNonWhitespace === 0 ? 0 : assembly.unassigned.chars / rawNonWhitespace,
+      unassignedRatio,
     },
+    unassignedCandidates:
+      unassignedRatio > LIMITS.unassignedTolerance
+        ? outsideCandidates.map((candidate) => ({ lineNumber: candidate.lineIndex + 1, raw: candidate.raw }))
+        : [],
+    volumes,
     chapterStats: assessment.chapterStats,
     sample: {
       chapterCount: sample.chapters.length,
@@ -350,8 +414,8 @@ export const runSplit = (params: {
     candidatesTruncated: candidates.length > keep,
     candidates: candidates.slice(0, keep).map((candidate) => ({
       lineNumber: candidate.lineIndex + 1,
-      raw: candidate.raw.slice(0, 60),
-      normalized: candidate.normalized.slice(0, 60),
+      raw: candidate.raw,
+      normalized: candidate.normalized,
       confidence: Number(candidate.confidence.toFixed(2)),
       reasonCode: candidate.reasonCode,
       accepted: candidate.accepted,

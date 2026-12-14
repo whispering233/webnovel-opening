@@ -1,5 +1,6 @@
-export type Encoding = 'utf-8' | 'gb18030' | 'utf-16le';
-export type DetectedBy = 'bom' | 'utf8-fatal-probe' | 'gb18030-fallback';
+export const ENCODINGS = ['utf-8', 'gb18030', 'utf-16le'] as const;
+export type Encoding = (typeof ENCODINGS)[number];
+export type DetectedBy = 'bom' | 'utf8-fatal-probe' | 'gb18030-fallback' | 'cli-override';
 
 export type DecodedText = {
   text: string;
@@ -10,7 +11,10 @@ export type DecodedText = {
 const hasBom = (buf: Uint8Array, bytes: number[]): boolean =>
   bytes.every((byte, index) => buf[index] === byte);
 
-export const decodeBuffer = (buf: Uint8Array): DecodedText => {
+export const decodeBuffer = (buf: Uint8Array, forcedEncoding?: Encoding | null): DecodedText => {
+  if (forcedEncoding) {
+    return { text: new TextDecoder(forcedEncoding).decode(buf), encoding: forcedEncoding, detectedBy: 'cli-override' };
+  }
   if (hasBom(buf, [0xef, 0xbb, 0xbf])) {
     return { text: new TextDecoder('utf-8').decode(buf.subarray(3)), encoding: 'utf-8', detectedBy: 'bom' };
   }

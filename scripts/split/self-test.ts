@@ -1,4 +1,7 @@
-import { runSplit } from './pipeline.ts';
+import { parseArgs } from './cli.ts';
+import { LIMITS, planSampleWrites, runSplit } from './pipeline.ts';
+import { cleanLines } from './text.ts';
+import { detectCandidates, parseChineseNumber } from './titles.ts';
 
 const GB18030_SAMPLE = Buffer.from(
   'tdox1cIgsuLK1LHqzOIxCtXiysfSu7j208PT2tHp1qSx4MLrzL2y4rXEsuLK1LbOwuSjrLK7uqzIzrrO1ebKtdf3xrfE2sjdoaMK1eLKx9K7uPbTw9Pa0enWpLHgwuvMvbLitcSy4srUts7C5KOssru6rMjOus7V5sq11/fGt8TayN2howrV4srH0ru49tPD09rR6dakseDC68y9suK1xLLiytS2zsLko6yyu7qsyM66ztXmyrXX98a3xNrI3aGjCtXiysfSu7j208PT2tHp1qSx4MLrzL2y4rXEsuLK1LbOwuSjrLK7uqzIzrrO1ebKtdf3xrfE2sjdoaMKCrXaMtXCILLiytSx6sziMgrV4srH0ru49tPD09rR6dakseDC68y9suK1xLLiytS2zsLko6yyu7qsyM66ztXmyrXX98a3xNrI3aGjCtXiysfSu7j208PT2tHp1qSx4MLrzL2y4rXEsuLK1LbOwuSjrLK7uqzIzrrO1ebKtdf3xrfE2sjdoaMK1eLKx9K7uPbTw9Pa0enWpLHgwuvMvbLitcSy4srUts7C5KOssru6rMjOus7V5sq11/fGt8TayN2howrV4srH0ru49tPD09rR6dakseDC68y9suK1xLLiytS2zsLko6yyu7qsyM66ztXmyrXX98a3xNrI3aGjCgq12jPVwiCy4srUserM4jMK1eLKx9K7uPbTw9Pa0enWpLHgwuvMvbLitcSy4srUts7C5KOssru6rMjOus7V5sq11/fGt8TayN2howrV4srH0ru49tPD09rR6dakseDC68y9suK1xLLiytS2zsLko6yyu7qsyM66ztXmyrXX98a3xNrI3aGjCtXiysfSu7j208PT2tHp1qSx4MLrzL2y4rXEsuLK1LbOwuSjrLK7uqzIzrrO1ebKtdf3xrfE2sjdoaMK1eLKx9K7uPbTw9Pa0enWpLHgwuvMvbLitcSy4srUts7C5KOssru6rMjOus7V5sq11/fGt8TayN2howoK',
@@ -152,6 +155,127 @@ const check = (name: string, condition: boolean, detail = ''): void => {
   const { report } = runSplit({ buffer: toBuffer(text), rawFileName: 'huge.txt' });
   const cap = report.judgments.find((item) => item.id === 'sample-cap');
   check('sample-cap 拦截超限', cap?.status === 'fail', `${cap?.status} ${cap?.value}`);
+}
+
+// 13) 中文数字：廿/卅 按乘数归一，干 作 千 的错字；正则字符类与解析表必须同步
+{
+  check('parseChineseNumber 廿三', parseChineseNumber('廿三') === 23, String(parseChineseNumber('廿三')));
+  check('parseChineseNumber 卅五', parseChineseNumber('卅五') === 35, String(parseChineseNumber('卅五')));
+  const candidates = detectCandidates(cleanLines(['第廿三章 甲', '第卅五章 乙', '第干章 丙']));
+  const values = candidates.map((item) => item.numberValue).join(',');
+  check('廿/卅/干 正则与解析同步', values === '23,35,1000', values);
+}
+
+// 14) 标题体 41–60 字：接受并标 long-title；超 60 字不进候选
+{
+  const detected = detectCandidates(cleanLines([`第1章 ${'甲'.repeat(50)}`]), LIMITS.maxTitleLength);
+  check(
+    'long-title 进候选并接受',
+    detected.length === 1 && detected[0]?.accepted === true && detected[0]?.reasonCode === 'long-title',
+    JSON.stringify(detected),
+  );
+  check('long-title 置信度 0.35', detected[0]?.confidence === 0.35, String(detected[0]?.confidence));
+  const beyond = detectCandidates(cleanLines([`第1章 ${'甲'.repeat(61)}`]), LIMITS.maxTitleLength);
+  check('标题体超 60 字不进候选', beyond.length === 0, String(beyond.length));
+
+  const body = '甲乙'.repeat(25);
+  const text = ['第1章 甲', PARAGRAPH.repeat(20), `第2章 ${body}`, PARAGRAPH.repeat(20), '第3章 丙', PARAGRAPH.repeat(20)].join('\n');
+  const { report, chapters } = runSplit({ buffer: toBuffer(text), rawFileName: 'long-title.txt' });
+  check('long-title 章未被并入上一章', report.counts.chapters === 3, String(report.counts.chapters));
+  const longCandidate = report.candidates.find((item) => item.reasonCode === 'long-title');
+  check('long-title 报告可见且已接受', longCandidate?.accepted === true, JSON.stringify(longCandidate));
+  check('报告 raw 保留完整行', (longCandidate?.raw.length ?? 0) > LIMITS.maxTitleLength, String(longCandidate?.raw.length));
+  check('落盘标题取标题体前 40 字', chapters[1]?.title === '甲乙'.repeat(20), String(chapters[1]?.title.length));
+}
+
+// 15) 多卷目录块：全篇扫描（第 400 行之后仍命中），整段标 toc 排除
+{
+  const lines: string[] = [];
+  for (let chapter = 1; chapter <= 3; chapter += 1) {
+    lines.push(`第${chapter}章 卷一起始${chapter}`);
+    for (let paragraph = 0; paragraph < 140; paragraph += 1) lines.push(PARAGRAPH);
+  }
+  lines.push('第2卷 折返');
+  for (let entry = 1; entry <= 8; entry += 1) lines.push(`第${entry}章 卷二目录${entry}`);
+  lines.push('');
+  for (let chapter = 1; chapter <= 3; chapter += 1) {
+    lines.push(`第${chapter}章 卷二正文${chapter}`);
+    for (let paragraph = 0; paragraph < 140; paragraph += 1) lines.push(PARAGRAPH);
+  }
+  const { report } = runSplit({ buffer: toBuffer(lines.join('\n')), rawFileName: 'multi-toc.txt' });
+  const toc = report.candidates.filter((item) => item.reasonCode === 'toc');
+  check('多卷目录块整段排除', toc.length === 8, `toc=${toc.length}`);
+  check('目录块在 400 行之后仍被扫到', toc.every((item) => item.lineNumber > 400), toc.map((item) => item.lineNumber).join(','));
+  check('目录排除后章数不变', report.counts.chapters === 6, String(report.counts.chapters));
+}
+
+// 16) 卷边界：卷标题与章号重置两类信号，疑似卷数 = 边界数 + 1
+{
+  const byHeading = ['第1卷 风起', '第1章 甲', PARAGRAPH.repeat(30), '第2章 乙', PARAGRAPH.repeat(30)].join('\n');
+  const heading = runSplit({ buffer: toBuffer(byHeading), rawFileName: 'vol-heading.txt' }).report.volumes;
+  check(
+    '卷标题产生卷边界',
+    heading.boundaries.length === 1 && heading.boundaries.some((item) => item.signals.includes('volume-heading')),
+    JSON.stringify(heading),
+  );
+  check('疑似卷数 = 边界数 + 1（卷标题）', heading.suspected === heading.boundaries.length + 1, `${heading.suspected}/${heading.boundaries.length}`);
+
+  const byReset = ['第1章 甲', PARAGRAPH.repeat(30), '第2章 乙', PARAGRAPH.repeat(30), '第3章 丙', PARAGRAPH.repeat(30), '第1章 丁', PARAGRAPH.repeat(30)].join('\n');
+  const reset = runSplit({ buffer: toBuffer(byReset), rawFileName: 'vol-reset.txt' }).report.volumes;
+  check(
+    '章号重置产生卷边界',
+    reset.boundaries.length === 1 && reset.boundaries.some((item) => item.signals.includes('chapter-number-reset')),
+    JSON.stringify(reset),
+  );
+  check('疑似卷数 = 边界数 + 1（章号重置）', reset.suspected === reset.boundaries.length + 1, `${reset.suspected}/${reset.boundaries.length}`);
+}
+
+// 17) CLI：--force 不再是合法参数，--encoding 只接受三种取值
+{
+  let forceError = '';
+  try {
+    parseArgs(['--book', 'demo', '--force']);
+  } catch (error) {
+    forceError = (error as Error).message;
+  }
+  check('--force 不再是合法参数', forceError.includes('未知参数') && forceError.includes('--force'), forceError.split('\n')[0] ?? '');
+
+  const parsed = parseArgs(['--book', 'demo', '--encoding', 'gb18030', '--out', 'tmp/x']);
+  check('--encoding 被接受', parsed.encoding === 'gb18030' && parsed.out === 'tmp/x', `${parsed.encoding}/${parsed.out}`);
+
+  let encodingError = '';
+  try {
+    parseArgs(['--book', 'demo', '--encoding', 'big5']);
+  } catch (error) {
+    encodingError = (error as Error).message;
+  }
+  check('--encoding 拒绝其他取值', encodingError.includes('big5'), encodingError);
+
+  const forced = runSplit({ buffer: toBuffer(buildText(2, 1200)), rawFileName: 'forced.txt', forcedEncoding: 'utf-8' });
+  check(
+    '--encoding 覆盖探测结果',
+    forced.report.encoding === 'utf-8' && forced.report.detectedBy === 'cli-override',
+    `${forced.report.encoding}/${forced.report.detectedBy}`,
+  );
+}
+
+// 18) 判据失败不清理旧样本；判据通过才清理
+{
+  const failing = runSplit({ buffer: toBuffer(buildText(1, 120000)), rawFileName: 'huge.txt' });
+  const blocked = planSampleWrites(failing.report, failing.files);
+  check(
+    '判据失败不清旧样本',
+    failing.report.failures.length > 0 && blocked.cleanStale === false && blocked.files.length === 0,
+    `failures=${failing.report.failures.length} cleanStale=${blocked.cleanStale}`,
+  );
+
+  const passing = runSplit({ buffer: toBuffer(buildText(5, 2000)), rawFileName: 'clean.txt' });
+  const planned = planSampleWrites(passing.report, passing.files);
+  check(
+    '判据通过才清理旧样本',
+    planned.cleanStale === true && planned.files.length === passing.files.length && passing.files.length > 0,
+    `${planned.cleanStale}/${planned.files.length}`,
+  );
 }
 
 const failed = results.filter((item) => !item.ok);

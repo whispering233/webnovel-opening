@@ -1,35 +1,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { bookFileSchema } from '../../packages/schema/src/index.ts';
-import { DEFAULT_POLICY, runSplit, type ChapterRecord, type SplitPolicy, type SplitReport } from './pipeline.ts';
+import { parseArgs, USAGE } from './cli.ts';
+import { DEFAULT_POLICY, planSampleWrites, runSplit, type ChapterRecord, type SplitPolicy, type SplitReport } from './pipeline.ts';
 
-type CliArgs = {
-  book: string;
-  raw: string;
-  out: string;
-  bookFile: string;
-  force: boolean;
-};
-
-const parseArgs = (argv: string[]): CliArgs => {
-  const get = (flag: string): string | undefined => {
-    const index = argv.indexOf(flag);
-    return index >= 0 ? argv[index + 1] : undefined;
-  };
-  const book = get('--book');
-  if (!book) {
-    throw new Error('缺少 --book <bookId>');
-  }
-  return {
-    book,
-    raw: get('--raw') ?? join('data', 'raw-novel', `${book}.txt`),
-    out: get('--out') ?? join('data', 'preprocess-novel', book),
-    bookFile: get('--book-file') ?? join('data', 'library', 'books', `${book}.json`),
-    force: argv.includes('--force'),
-  };
-};
-
-const fail = (code: number, message: string): never => {
+const fail: (code: number, message: string) => never = (code, message) => {
   process.stderr.write(`${message}\n`);
   process.exit(code);
 };
@@ -107,23 +82,33 @@ const statusLabel = (status: 'pass' | 'fail' | 'na'): string => {
 
 const main = (): void => {
   const args = parseArgs(process.argv.slice(2));
-  const rawPath = resolve(args.raw);
+  if (args.help) {
+    process.stdout.write(USAGE);
+    return;
+  }
+  const bookId = args.book;
+  if (bookId === null) fail(2, `缺少 --book <bookId>\n${USAGE}`);
+
+  const rawPath = resolve(args.raw ?? join('data', 'raw-novel', `${bookId}.txt`));
   if (!existsSync(rawPath)) fail(2, `原始文本不存在：${rawPath}`);
 
-  const bookPath = resolve(args.bookFile);
+  const bookPath = resolve(args.bookFile ?? join('data', 'library', 'books', `${bookId}.json`));
   const { data: book, policy } = loadBook(bookPath);
 
-  const outDir = resolve(args.out);
+  const outDir = resolve(args.out ?? join('data', 'preprocess-novel', bookId));
   const buffer = readFileSync(rawPath);
-  const { report, files, chapters } = runSplit({ buffer, rawFileName: basename(rawPath), policy });
+  const { report, files, chapters } = runSplit({
+    buffer,
+    rawFileName: basename(rawPath),
+    policy,
+    forcedEncoding: args.encoding,
+  });
 
   mkdirSync(outDir, { recursive: true });
-  // 旧样本先清掉：报告永远与目录里的 NN.txt 保持同一轮产物，不会新旧混杂。
-  clearStaleChapters(outDir);
   writeFileSync(join(outDir, '_report.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 
   const summary = [
-    `书目 ${args.book} · 规则 ${report.ruleVersion}`,
+    `书目 ${bookId} · 规则 ${report.ruleVersion}`,
     `编码 ${report.encoding}（${report.detectedBy}）· 原始 ${report.rawSha256.slice(0, 12)}`,
     `全书 ${report.counts.chapters} 章 ${report.chars.rawNonWhitespace} 字 · 样本 ${report.sample.chapterCount} 章 ${report.sample.charCount} 字 · 丢弃行 ${report.counts.droppedLines}`,
     `守恒：章节 ${report.chars.chapterNonWhitespace} + 丢弃 ${report.chars.droppedNonWhitespace} + 行内 ${report.chars.inlineRemovedNonWhitespace} vs 原文 ${report.chars.rawNonWhitespace}（误差 ${(report.chars.conservationError * 100).toFixed(3)}%）`,
@@ -133,11 +118,14 @@ const main = (): void => {
   ];
   process.stdout.write(`${summary.join('\n')}\n`);
 
-  if (report.failures.length > 0 && !args.force) {
-    fail(1, '判据未通过，未写入样本与事实源（加 --force 可强制）。');
+  const plan = planSampleWrites(report, files);
+  if (!plan.cleanStale) {
+    fail(1, '判据未通过，未写入样本与事实源（不提供绕过开关，_report.json 已落盘供诊断）。');
   }
 
-  for (const file of files) {
+  // 旧样本只在判据通过之后清理：失败的一轮不碰上一轮的 NN.txt，避免重跑把基线弄丢。
+  clearStaleChapters(outDir);
+  for (const file of plan.files) {
     writeFileSync(join(outDir, file.fileName), file.content, 'utf8');
   }
 
@@ -148,7 +136,6 @@ const main = (): void => {
   } else {
     fail(2, `写回后将不符合 schema，已中止：${applied.reason}`);
   }
-  if (report.failures.length > 0) fail(1, '已强制写入，但判据未过。');
 };
 
 try {
