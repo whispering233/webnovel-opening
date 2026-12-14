@@ -4,18 +4,6 @@
 
 ## 卡片清单
 
-### T06 累计坐标渲染与构建期假设计算
-
-- **目标**：静态站不再把 `fromChar`/`toChar` 当作累计字数：位置渲染使用 `fromCumulativeChar`/`toCumulativeChar`；新增纯函数在构建期仅从事实源计算 H1/H2/H3（样本达标率与累计阈值判定），不读取原文。
-- **改动范围**：`apps/web/src/lib/observation.ts`、`apps/web/src/lib/hypotheses.ts`（或等价统计模块）、`apps/web/src/**/*.test.ts`、`apps/web/package.json`（仅新增 test script）；不改 schema、后台、语料与采集。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/web test` 全绿：`formatObservation` 使用累计坐标字段（单点/区间/空值），不再用 `fromChar` 折算累计字数；H1/H2/H3 纯函数仅读事实源字段并覆盖缺失值与 `absent`/`na` 不计入、跨书按累计轴比较的断言。
-  2. `pnpm --filter ./apps/web typecheck && pnpm --filter ./apps/web build` 通过；构建不读取 `data/raw-novel/`、`data/preprocess-novel/`（门禁 2/8 通过）。
-  3. 用 fixture 渲染检查 tooltip/详情同时展示文件偏移与累计字数；未新增浏览器 E2E 或 Web 依赖。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/10-pipeline.md`（§12 分析）、`docs/design/20-rendering.md`（主视图）、`docs/design/00-master-design.md`（§3.1 假设）、`docs/db/20-db-analysis.md`（两套坐标）。
-
 ### T07 标注草稿导入 CLI 与坐标校验
 
 - **目标**：提供 `pnpm data:annotate:import` 与校验模块：外部 agent CLI 生成的草稿经 schema、维度、引文长度/单本配额、章节 sha256、文件偏移与累计坐标公式校验后只写入 `.data/annotation-drafts/`（不入库、不写事实源）；项目不内置 LLM。
@@ -68,7 +56,7 @@
 
 - **目标**：把本批新增的离线自测（`data:download:test`、`data:annotate:test`、`web test`、`admin test` 等实际存在的脚本）与既有自测一起接入 `.github/workflows/ci.yml` 的 `check` job，并同步 `docs/design/build.md` / `test.md` 的命令口径，跑通全管线（不触发真实网络采集/浏览器）。
 - **改动范围**：`.github/workflows/ci.yml`、`docs/design/build.md`（本地命令/CI 表）、`docs/design/test.md`（自测命令）；不改业务代码与根 `package.json` scripts。
-- **依赖**：无、T06、T07、T08、T09、T10
+- **依赖**：T07、T08、T09、T10
 - **验收**：
   1. CI `check` job 包含所有已实现的离线自测（现有 `data:check:test`、`data:split:test`、`data:collect:test`、`gate:test` 与新增 `data:download:test`、`data:annotate:test`、`web test`、`admin test` 等实际存在的脚本），不引用不存在或已延后的命令。
   2. 本地等价全量命令全绿：`pnpm typecheck && pnpm lint && pnpm data:check --ci` 加上述全部自测与 `gate:test`；不访问网络、不启动真实浏览器。

@@ -17,13 +17,18 @@ export const formatObservation = (observation: Observation, dimension: Dimension
   switch (dimension.valueType) {
     case 'position': {
       const chapterLabel = observation.fromChapter === null ? '' : `第${observation.fromChapter}章`;
-      const charStart = observation.fromChar;
-      const charLabel = charStart === null ? null : `第${charStart.toLocaleString('zh-CN')}字`;
+      const cumulativeStart = observation.fromCumulativeChar;
+      const cumulativeEnd = observation.toCumulativeChar;
+      const cumulativeLabel =
+        cumulativeStart === null
+          ? '—'
+          : `${cumulativeStart.toLocaleString('zh-CN')}${cumulativeEnd === null ? '' : `–${cumulativeEnd.toLocaleString('zh-CN')}`}`;
+      const offsetLabel = `${observation.fromChar ?? '—'}${observation.toChar === null ? '' : `–${observation.toChar}`}`;
       return {
         primary: chapterLabel,
-        secondary: charLabel,
-        sortValue: charStart,
-        title: `${chapterLabel || '章号缺失'} · 累计 ${charStart ?? '—'}–${observation.toChar ?? '—'} 字`,
+        secondary: cumulativeStart === null ? null : `累计 ${cumulativeLabel} 字`,
+        sortValue: cumulativeStart,
+        title: `${chapterLabel || '章号缺失'} · 文件偏移 ${offsetLabel} · 累计 ${cumulativeLabel} 字`,
       };
     }
     case 'ref': {
