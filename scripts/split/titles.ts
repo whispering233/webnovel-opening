@@ -74,7 +74,10 @@ export const normalizeTitle = (raw: string): string =>
     .replace(/[：:]\s*/gu, ' ')
     .trim();
 
+const VOLUME_SENTENCE_END = /[。！？!?；;，,]$/u;
+
 const matchVolumeHeading = (line: string): { numberValue: number | null; title: string } | null => {
+  if (VOLUME_SENTENCE_END.test(line)) return null;
   const di = VOLUME_HEADING_DI.exec(line);
   if (di) return { numberValue: parseChineseNumber(di[1] ?? ''), title: (di[2] ?? '').trim() };
   const bare = VOLUME_HEADING_BARE.exec(line);

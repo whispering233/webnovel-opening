@@ -221,6 +221,14 @@ const check = (name: string, condition: boolean, detail = ''): void => {
   );
   check('疑似卷数 = 边界数 + 1（卷标题）', heading.suspected === heading.boundaries.length + 1, `${heading.suspected}/${heading.boundaries.length}`);
 
+  const bodySentence = ['第1章 甲', PARAGRAPH.repeat(30), '第六卷看完。', PARAGRAPH.repeat(10)].join('\n');
+  const sentenceReport = runSplit({ buffer: toBuffer(bodySentence), rawFileName: 'vol-sentence.txt' }).report;
+  check(
+    '正文句子不被当作卷标题候选',
+    !sentenceReport.candidates.some((item) => item.raw === '第六卷看完。'),
+    sentenceReport.candidates.map((item) => `${item.raw}:${item.reasonCode}`).join('|'),
+  );
+
   const byReset = ['第1章 甲', PARAGRAPH.repeat(30), '第2章 乙', PARAGRAPH.repeat(30), '第3章 丙', PARAGRAPH.repeat(30), '第1章 丁', PARAGRAPH.repeat(30)].join('\n');
   const reset = runSplit({ buffer: toBuffer(byReset), rawFileName: 'vol-reset.txt' }).report.volumes;
   check(
