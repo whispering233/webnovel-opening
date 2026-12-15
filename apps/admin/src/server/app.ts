@@ -124,6 +124,30 @@ const errorFromOutcome = (source: DownloadSource, message: string): { code: stri
   return { code: '1004', data: { reason: message } };
 };
 
+type DownloadProgressPhase = 'idle' | 'preparing' | 'catalog' | 'downloading' | 'writing' | 'done' | 'failed';
+
+type DownloadProgressState = {
+  active: boolean;
+  phase: DownloadProgressPhase;
+  message: string;
+  current: number;
+  total: number;
+  source: DownloadSource | null;
+  startedAt: string | null;
+  updatedAt: string | null;
+};
+
+const IDLE_DOWNLOAD_PROGRESS: DownloadProgressState = {
+  active: false,
+  phase: 'idle',
+  message: '当前没有进行中的抓取。',
+  current: 0,
+  total: 0,
+  source: null,
+  startedAt: null,
+  updatedAt: null,
+};
+
 const qidianUrlFromBook = (root: string, id: string): string | null => {
   const bookPath = join(root, 'data', 'library', 'books', `${id}.json`);
   if (!existsSync(bookPath)) return null;
@@ -143,6 +167,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
   const now = deps.now ?? (() => new Date().toISOString());
   const app = new Hono();
   let collectInFlight = false;
+  const downloadProgress = new Map<string, DownloadProgressState>();
 
   app.onError((error, c) => {
     if (error instanceof ApiError) return c.json(fail(error.code, error.data ?? { message: error.message }));
@@ -340,6 +365,11 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     }
   });
 
+  app.get('/api/novels/:id/download/progress', (c) => {
+    const state = downloadProgress.get(c.req.param('id')) ?? IDLE_DOWNLOAD_PROGRESS;
+    return c.json(ok(state));
+  });
+
   app.post('/api/novels/:id/download', async (c) => {
     const id = c.req.param('id');
     const contentType = c.req.header('content-type') ?? '';
@@ -441,7 +471,45 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         ((target: string) => fetchDom(target, { browserPath: deps.browserPath ?? resolveBrowser() })),
       sleep: deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms))),
     };
-    const outcome = await runWebDownload({ bookId: id, source, sourceUrl: resolvedUrl, files, fetcher });
+    const startedAt = now();
+    const reportProgress = (patch: Partial<DownloadProgressState>): void => {
+      const previous = downloadProgress.get(id) ?? IDLE_DOWNLOAD_PROGRESS;
+      downloadProgress.set(id, {
+        ...previous,
+        active: true,
+        source,
+        startedAt,
+        updatedAt: now(),
+        ...patch,
+      });
+    };
+    reportProgress({ phase: 'preparing', message: '正在准备抓取…', current: 0, total: 0 });
+    let outcome: Awaited<ReturnType<typeof runWebDownload>>;
+    try {
+      outcome = await runWebDownload({
+        bookId: id,
+        source,
+        sourceUrl: resolvedUrl,
+        files,
+        fetcher,
+        onProgress: (event) => reportProgress(event),
+      });
+    } catch (error) {
+      reportProgress({
+        active: false,
+        phase: 'failed',
+        message: `抓取失败：${error instanceof Error ? error.message : String(error)}`,
+      });
+      throw error;
+    }
+    const previous = downloadProgress.get(id) ?? IDLE_DOWNLOAD_PROGRESS;
+    downloadProgress.set(id, {
+      ...previous,
+      active: false,
+      phase: outcome.ok ? 'done' : 'failed',
+      message: outcome.ok ? '抓取完成' : `抓取失败：${outcome.error ?? outcome.meta.reason}`,
+      updatedAt: now(),
+    });
     if (!outcome.ok) {
       const mapped = errorFromOutcome(source, outcome.error ?? outcome.meta.reason);
       return c.json(fail(mapped.code, { ...mapped.data, meta: outcome.meta }));

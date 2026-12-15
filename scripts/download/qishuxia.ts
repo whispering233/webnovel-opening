@@ -22,6 +22,13 @@ export type QishuxiaDownloadResult = {
   rawText: string;
 };
 
+export type QishuxiaDownloadProgress = {
+  phase: 'catalog' | 'downloading';
+  message: string;
+  current: number;
+  total: number;
+};
+
 export const normalizeQishuxiaBookUrl = (input: string): { bookId: string; bookUrl: string } => {
   let url: URL;
   try {
@@ -45,12 +52,18 @@ export const qishuxiaSearchDelay = (lastSearchAtMs: number | null, nowMs: number
   return Math.max(0, QISHUXIA_SEARCH_INTERVAL_MS - elapsed);
 };
 
+const chapterListSegment = (html: string): string => {
+  const sectionList = /<ul\b[^>]*id=["']section-list["'][^>]*>([\s\S]*?)<\/ul>/iu.exec(html);
+  if (sectionList?.[1]) return sectionList[1];
+  const marker = html.search(/>\s*正文\s*</u);
+  return marker >= 0 ? html.slice(marker) : html;
+};
+
 export const parseQishuxiaBookPage = (html: string, baseUrl: string): QishuxiaBookMeta => {
   const title =
     stripTags(/<h1\b[^>]*>([\s\S]*?)<\/h1>/iu.exec(html)?.[1] ?? '') ||
     stripTags(/<title\b[^>]*>([\s\S]*?)<\/title>/iu.exec(html)?.[1] ?? '');
-  const marker = html.search(/>\s*正文\s*</u);
-  const segment = marker >= 0 ? html.slice(marker) : html;
+  const segment = chapterListSegment(html);
   const seen = new Set<string>();
   const chapters: QishuxiaChapterLink[] = [];
   for (const anchor of segment.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/giu)) {
@@ -95,6 +108,7 @@ export const parseQishuxiaChapterPage = (html: string): string => {
 export const downloadQishuxia = async (input: {
   sourceUrl: string;
   fetcher: PageFetcher;
+  onProgress?: (event: QishuxiaDownloadProgress) => void;
 }): Promise<QishuxiaDownloadResult> => {
   const { bookUrl } = normalizeQishuxiaBookUrl(input.sourceUrl);
   const fetchPaced = createPacedFetch({
@@ -102,8 +116,13 @@ export const downloadQishuxia = async (input: {
     rateLimitPerMinute: DOWNLOAD.qishuxiaRateLimitPerMinute,
     retry: DOWNLOAD.retry,
   });
+  input.onProgress?.({ phase: 'catalog', message: '正在读取奇书网书籍页与目录…', current: 0, total: 0 });
   const bookHtml = await fetchPaced(bookUrl);
   const book = parseQishuxiaBookPage(bookHtml, bookUrl);
+  const plannedTotal = Math.min(
+    book.chapters.filter((link) => parseChapterNumber(link.title) !== null).length,
+    DOWNLOAD.targetChapters,
+  );
   const range = emptyRange();
   const chapters: DownloadedChapter[] = [];
   let expected = 1;
@@ -127,10 +146,22 @@ export const downloadQishuxia = async (input: {
       stopped = true;
       break;
     }
+    input.onProgress?.({
+      phase: 'downloading',
+      message: `正在抓取：${link.title}`,
+      current: chapters.length,
+      total: plannedTotal,
+    });
     const chapterHtml = await fetchPaced(link.url);
     const content = parseQishuxiaChapterPage(chapterHtml);
     if (content.trim() === '') throw new Error(`章节正文为空：${link.title}`);
     chapters.push({ title: link.title, content, url: link.url });
+    input.onProgress?.({
+      phase: 'downloading',
+      message: `已抓取 ${chapters.length}/${plannedTotal} 章：${link.title}`,
+      current: chapters.length,
+      total: plannedTotal,
+    });
     if (range.startedAt === null) range.startedAt = link.title;
     downloadedChars += countNonWhitespace(content);
     expected += 1;

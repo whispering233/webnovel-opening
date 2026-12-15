@@ -38,6 +38,17 @@ export type AcquisitionRange = {
   skippedChapters: string[];
 };
 
+export type DownloadProgress = {
+  active: boolean;
+  phase: 'idle' | 'preparing' | 'catalog' | 'downloading' | 'writing' | 'done' | 'failed';
+  message: string;
+  current: number;
+  total: number;
+  source: string | null;
+  startedAt: string | null;
+  updatedAt: string | null;
+};
+
 export type AcquisitionMeta = {
   bookId: string;
   source: string;
@@ -335,6 +346,9 @@ export const uploadRaw = (id: string, file: File, overwrite: boolean): Promise<u
 
 export const downloadNovel = (id: string, payload: { source: string; url?: string }): Promise<AcquisitionMeta> =>
   apiFetch(`/novels/${encodeURIComponent(id)}/download`, jsonInit('POST', payload));
+
+export const getDownloadProgress = (id: string): Promise<DownloadProgress> =>
+  apiFetch<DownloadProgress>(`/novels/${encodeURIComponent(id)}/download/progress`);
 
 export const splitNovel = (id: string, payload: { dropLeadingLines?: number }): Promise<SplitReportData> =>
   apiFetch(`/novels/${encodeURIComponent(id)}/split`, jsonInit('POST', payload));

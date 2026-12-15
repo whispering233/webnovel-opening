@@ -137,7 +137,20 @@
 - `source=qidian` 且省略 `url` 时，服务端读取 `data/library/books/{id}.json` 的 `platformId` / `platformBookId` 推导起点书籍页；无法推导时返回 1001。`source=qishuxia` 且 `url` 为空时返回 1001。
 - 红线：只抓免费卷内从第 1 章起逐章连续的无锁免费正文章；公告/感言等非正文不进入下载范围也不计数；遇付费/订阅/断档/卷尾即停；VIP/锁定章节永不请求、不解析、不落盘。不提供跳过锁定的参数。
 - 成功返回 `data`：与 `GET /novels/{id}/acquisition` 相同结构（此时 `status` 可能仍为 `unqualified`，需再切章判定样本）。
-- 外部站点不可用/结构变化返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间。
+- 外部站点不可用/结构变化返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间；`data.reason` 给出具体失败原因。
+
+## GET /novels/{id}/download/progress
+
+读取后台当前进程内该书的网页抓取进度，供页面进度条轮询；仅内存状态，不落盘、不属于事实源。同步 `POST /novels/{id}/download` 执行期间可读取阶段与已完成章数；空闲或进程重启后返回 `phase: "idle"`、`active: false`。
+
+`data`：`{ active, phase, message, current, total, source, startedAt, updatedAt }`。
+
+| 字段 | 说明 |
+| :--- | :--- |
+| `phase` | `idle` / `preparing` / `catalog` / `downloading` / `writing` / `done` / `failed` |
+| `current` / `total` | `downloading` 时分别表示已完成章数与该来源的进度总数（qidian 为计划免费章节数，qishuxia 最多 30 章）；其余阶段可为 0 或沿用最后值 |
+| `message` | 当前阶段的中文状态说明（如正在抓取的章节标题） |
+| `source` / `startedAt` / `updatedAt` | 抓取来源与时间戳；空闲时为 `null` |
 
 ## GET /novels/{id}/chapter/{no}
 

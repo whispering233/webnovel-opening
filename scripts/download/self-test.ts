@@ -290,6 +290,17 @@ const makeFetcher = (pages: Map<string, string>, requests: string[], sleeps: num
   const bookHtml = `<html><head><title>十日终焉</title></head><body><h1>十日终焉</h1><h3>最新章节</h3><a href="/book/42586/999.html">第999章 最新</a><h3>正文</h3><a href="101.html">第一章 空屋</a><a href="102.html">第二章 说谎</a><a href="https://www.qishuxia.com/book/42586/103.html">第三章 迷雾</a><a href="101.html">第一章 重复</a></body></html>`;
   const parsedBook = parseQishuxiaBookPage(bookHtml, 'https://www.qishuxia.com/book/42586/');
   check('qishuxia：只取正文后的唯一章节链接', parsedBook.title === '十日终焉' && parsedBook.chapters.length === 3 && parsedBook.chapters[0]?.url === 'https://www.qishuxia.com/book/42586/101.html' && parsedBook.chapters[2]?.title === '第三章 迷雾', JSON.stringify(parsedBook.chapters));
+  const liveShapeHtml = `<html><body><h1>测试书</h1><div class="book"><a class="btn-read" href="/book/49375/30819865.html">开始阅读</a><ul class="section-list"><li><a href="999.html">第999章 最新</a></li></ul></div><h2 class="layout-tit">《测试书》正文</h2><ul id="section-list" class="section-list fix"><li><a href="30819865.html">第一章</a></li><li><a href="30819866.html">上架感言！</a></li><li><a href="30819867.html">第二章</a></li></ul></body></html>`;
+  const parsedLive = parseQishuxiaBookPage(liveShapeHtml, 'https://www.qishuxia.com/book/49375/');
+  check(
+    'qishuxia：优先解析 section-list 正文目录',
+    parsedLive.chapters.length === 3 &&
+      parsedLive.chapters[0]?.title === '第一章' &&
+      parsedLive.chapters[1]?.title === '上架感言！' &&
+      parsedLive.chapters[2]?.url === 'https://www.qishuxia.com/book/49375/30819867.html' &&
+      !parsedLive.chapters.some((chapter) => chapter.title === '开始阅读' || chapter.title.includes('最新')),
+    JSON.stringify(parsedLive.chapters),
+  );
   const chapterHtml = '<html><body><div id="content">第一段<br><br>第二段<br>天才一秒记住本站地址：www.qishuxia.com<br>第三段</div></body></html>';
   check('qishuxia：章节正文提取并清广告', parseQishuxiaChapterPage(chapterHtml) === '第一段\n第二段\n第三段', parseQishuxiaChapterPage(chapterHtml));
 }

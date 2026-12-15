@@ -29,12 +29,20 @@ export type DownloadFileDeps = {
   log: (message: string) => void;
 };
 
+export type DownloadProgressEvent = {
+  phase: 'preparing' | 'catalog' | 'downloading' | 'writing';
+  message: string;
+  current: number;
+  total: number;
+};
+
 export type WebDownloadInput = {
   bookId: string;
   source: 'qidian' | 'qishuxia';
   sourceUrl: string;
   files: DownloadFileDeps;
   fetcher: PageFetcher;
+  onProgress?: (event: DownloadProgressEvent) => void;
 };
 
 export type ManualDownloadInput = {
@@ -88,15 +96,16 @@ const failOutcome = (input: {
 };
 
 export const runWebDownload = async (input: WebDownloadInput): Promise<DownloadOutcome> => {
-  const { bookId, source, sourceUrl, files, fetcher } = input;
+  const { bookId, source, sourceUrl, files, fetcher, onProgress } = input;
   const metaPath = metaPathFor(files, bookId);
   const rawPath = rawPathFor(files, bookId);
   const existing = readAcquisitionMeta(metaPath, files.readText);
   try {
+    onProgress?.({ phase: 'preparing', message: '正在准备抓取…', current: 0, total: 0 });
     const result =
       source === 'qidian'
-        ? await downloadQidian({ sourceUrl, fetcher })
-        : await downloadQishuxia({ sourceUrl, fetcher });
+        ? await downloadQidian({ sourceUrl, fetcher, onProgress })
+        : await downloadQishuxia({ sourceUrl, fetcher, onProgress });
     if (result.chapters.length === 0) {
       return failOutcome({
         bookId,
@@ -107,6 +116,12 @@ export const runWebDownload = async (input: WebDownloadInput): Promise<DownloadO
         error: `未获取到免费正文章：${result.range.stoppedAt ?? '未知原因'}`,
       });
     }
+    onProgress?.({
+      phase: 'writing',
+      message: '正在写入本地 raw 与状态文件…',
+      current: result.chapters.length,
+      total: result.chapters.length,
+    });
     const now = files.now();
     const rawSha256 = sha256Text(result.rawText);
     const reason = `已下载 ${result.chapters.length} 章，待切章`;

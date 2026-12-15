@@ -106,11 +106,7 @@ export const BookEditPage = ({ id }: { id: string }) => {
         id={id}
         title={book ? book.book.title : id}
         current="meta"
-        lede={
-          <>
-            保存走 <code>PUT /api/books/{'{id}'}</code>，服务端按 schema 复核位置字段、引文与累计坐标；写入事实源后需人工 review 与 git commit。
-          </>
-        }
+        lede="编辑书目基础信息；保存后可在「正文获取与切章」「标注工作台」继续处理，也可以补齐外部元数据。"
       />
 
       {book?.book.sourceUrl ? (

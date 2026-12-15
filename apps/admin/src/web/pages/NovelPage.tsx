@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { SplitPolicy } from '@webnovel/schema';
-import type { AcquisitionMeta, SplitJudgment, SplitReportData } from '../api.ts';
-import { ApiError, downloadNovel, getAcquisition, getBook, getSplitReport, saveExclusions, splitNovel, uploadRaw } from '../api.ts';
+import type { AcquisitionMeta, DownloadProgress, SplitJudgment, SplitReportData } from '../api.ts';
+import { ApiError, downloadNovel, getAcquisition, getBook, getDownloadProgress, getSplitReport, saveExclusions, splitNovel, uploadRaw } from '../api.ts';
 import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
 import { NavLink } from '../components/NavLink.tsx';
@@ -69,12 +69,14 @@ const ActionErrorNotice = ({ error }: { error: unknown }) => {
           ? `限流或额度受限：请等待 ${retry} 秒后重试。`
           : '限流或额度受限：请稍后重试。'
         : ACTION_ERROR_MESSAGES[error.code];
+    const reason = typeof error.data?.reason === 'string' && error.data.reason.trim() !== '' ? error.data.reason.trim() : null;
     return (
       <div className="notice notice-error" role="alert">
         <p className="notice-title">
           操作失败（{error.code}：{error.message}）
         </p>
         {mapped ? <p>{mapped}</p> : null}
+        {reason ? <p>失败原因：{reason}</p> : null}
       </div>
     );
   }
@@ -362,6 +364,7 @@ export const NovelPage = ({ id }: { id: string }) => {
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
   const [nextStep, setNextStep] = useState<'split' | 'annotate' | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [overwrite, setOverwrite] = useState(false);
   const [downloadSource, setDownloadSource] = useState<'qidian' | 'qishuxia'>('qidian');
@@ -414,6 +417,28 @@ export const NovelPage = ({ id }: { id: string }) => {
     if (platformId === null) return;
     setDownloadSource(platformId === 'qidian' ? 'qidian' : 'qishuxia');
   }, [id, platformId]);
+
+  useEffect(() => {
+    if (busy !== 'download') return;
+    let cancelled = false;
+    setDownloadProgress(null);
+    const tick = async (): Promise<void> => {
+      try {
+        const progress = await getDownloadProgress(id);
+        if (!cancelled) setDownloadProgress(progress);
+      } catch {
+        return;
+      }
+    };
+    void tick();
+    const timer = window.setInterval(() => {
+      void tick();
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [busy, id]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -636,6 +661,27 @@ export const NovelPage = ({ id }: { id: string }) => {
                 {busy === 'download' ? '抓取中…' : downloadLabel}
               </button>
             </div>
+            {busy === 'download' ? (
+              <div className="download-progress" role="status" aria-live="polite">
+                <div className="row-between">
+                  <span>{downloadProgress?.message ?? '正在准备抓取…'}</span>
+                  {downloadProgress && downloadProgress.total > 0 ? (
+                    <span className="small muted">
+                      {downloadProgress.current}/{downloadProgress.total} 章
+                    </span>
+                  ) : null}
+                </div>
+                <progress
+                  className="download-progress-bar"
+                  max={downloadProgress && downloadProgress.total > 0 ? downloadProgress.total : undefined}
+                  value={downloadProgress && downloadProgress.total > 0 ? downloadProgress.current : undefined}
+                  aria-label="抓取进度"
+                />
+                <p className="small muted">
+                  单次只抓这一本书，按章串行请求（单章间隔约 3 秒，限速 20 次/分）；同步等待抓取完成后才写入本地文件。
+                </p>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

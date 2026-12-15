@@ -48,11 +48,11 @@
 
 ## 离线自测命令（CI `check` job 同口径）
 
-- 下载/状态：`pnpm data:download:test`（全离线；起点免费卷与逐章锁判定，含「VIP 卷内未锁条目仍不可越过免费卷」「免费卷含公告/感言排除」，被锁定/付费章节不得触发请求；断档/卷尾即停、qishuxia GBK 解码与广告清洗、人工导入、`meta.json` qualified/unqualified 原因与原子替换、失败不覆盖上一版 raw、重抓入口幂等）。
+- 下载/状态：`pnpm data:download:test`（全离线；起点免费卷与逐章锁判定，含「VIP 卷内未锁条目仍不可越过免费卷」「免费卷含公告/感言排除」，被锁定/付费章节不得触发请求；断档/卷尾即停、qishuxia GBK 解码、`#section-list` 升序目录解析与广告清洗、人工导入、`meta.json` qualified/unqualified 原因与原子替换、失败不覆盖上一版 raw、重抓入口幂等）。
 - DaoSearch 元数据与标题/作者归属：`pnpm data:collect:test`（全离线；`/sources` → `platforms.json` 的 metricKeys/syncedAt 与 24h 缓存语义；`/books` → `book`/`book_metric`/`sourceUrl` 映射与 `ongoing→serializing`、`completed→completed`、period 映射；归因链接非空；不把 `latest_chapter` 当章节进度；`book.title` 冲突优先级与 `altTitles` 去重、`platformTitle` 不改写；作者按 `platformAuthorIds` 命中 → 同名回填 → `{platformId}-a{platformAuthorId}` 新建 → 无 ID 人工补录，冲突报错不猜；番茄只用 `page.authorId`）。
 - 标注草稿：`pnpm data:annotate:test`（全离线；草稿 schema/未知字段、18 维度存在性与 state/value 组合、引文单条 ≤100 字与单本累计 ≤3000 字/≤正文 3%、`NN.txt` 文件偏移边界、`fromCumulativeChar`/`toCumulativeChar` 与公式一致、`chapterSha256` 匹配；合法草稿只保存为 pending 且不改事实源，校验失败不写草稿，缺本机样本给出可执行提示）。
 - 坐标与假设：`pnpm --filter ./apps/web test`（`formatObservation` 使用 `fromCumulativeChar`/`toCumulativeChar` 且不以 `fromChar` 折算累计；H1/H2/H3 纯函数按累计轴计算，覆盖缺失值、`absent`/`na` 未完成与缺失第 3 章；不含浏览器 E2E）。
-- 后台服务：`pnpm --filter ./apps/admin test`（临时事实源副本与临时目录；`GET/PUT /books` schema、六位置字段、引文、偏移/累计坐标、mtime 冲突；`GET /books` 的 `assessedDimensionCount` 按 `dimensionId` 去重并覆盖 `assessed`/`absent`/`na`、0 与 18 边界；acquisition、upload/download、split report/trigger/exclusions、annotation-drafts、check；`POST /novels/{id}/download` 的 qidian 省略 `url` 推导成功、qidian 无法推导返回 1001、qishuxia 缺 `url` 返回 1001；`GET /ranks`、`GET /ranks/history`、`POST /ranks/collect`、`POST /books/from-rank`、`POST /sources/sync`、`POST /books/{id}/enrich`；空状态与提示文案不含 CLI 指令；错误码 1001–1008；断言监听 `127.0.0.1` 且草稿未确认不入事实源）。
+- 后台服务：`pnpm --filter ./apps/admin test`（临时事实源副本与临时目录；`GET/PUT /books` schema、六位置字段、引文、偏移/累计坐标、mtime 冲突；`GET /books` 的 `assessedDimensionCount` 按 `dimensionId` 去重并覆盖 `assessed`/`absent`/`na`、0 与 18 边界；acquisition、upload/download、`GET /novels/{id}/download/progress` 同步抓取进度、split report/trigger/exclusions、annotation-drafts、check；`POST /novels/{id}/download` 的 qidian 省略 `url` 推导成功、qidian 无法推导返回 1001、qishuxia 缺 `url` 返回 1001；`GET /ranks`、`GET /ranks/history`、`POST /ranks/collect`、`POST /books/from-rank`、`POST /sources/sync`、`POST /books/{id}/enrich`；空状态与提示文案不含 CLI 指令；错误码 1001–1008；断言监听 `127.0.0.1` 且草稿未确认不入事实源）。
 - 坐标校验细分：`pnpm data:check:test` 覆盖 `fromChar/toChar` 相对 `NN.txt` 含空白偏移、`fromCumulativeChar/toCumulativeChar` 非空白累计坐标（单点只填 `from*`、`to*` 为空；区间 from≤to 且上界 `novel_source.sampledCharCount`）、`absent/na` 六个位置字段全空、`--ci` 无原文校验与 `--strict` 本机语料复核。
 
 门禁自测命令：`pnpm gate:test`（源码扫描 / `dist` 完整性 / Markdown 引文三条门禁各自的正例与反例，全部在临时目录里构造后再删除）。
@@ -116,7 +116,7 @@
 3. 综述页：禁用 JS 后正文、目录、脚注仍完整
 4. 后台导航与入口：顶部 5 项导航居中、点击区 ≥40px、按阶段高亮；单书三页共享工作区头部与二级 Tabs；书目/正文/标注列表区分空事实源与筛选无结果，按状态筛选与清空筛选；标注列表显示 `已评估 x/18` 与未完成/已完成筛选
 5. 后台标注台：选中文本 → 标记 → `fromChar`/`toChar` 与 `sha256` 对应关系正确，`fromCumulativeChar`/`toCumulativeChar` 显示正确；从草稿队列页内导入一份外部草稿 JSON（含被拒草稿）→ 草稿不出现在事实源，人工确认后才入库并记录来源；草稿被修改越界/引文超限时拒绝
-6. 后台正文获取/切章：`unqualified` 状态及原因可见 → qidian URL 只读推导并抓取成功、qishuxia 手填 URL、首次/再次文案正确、错误提示不暴露 `client` 错误码且按错误码映射；上传 txt 成功原子替换；勾选排除后重跑，产物质量与指纹变化可解释；全部为不合格时不写事实源；切章合格后提供去标注工作台入口
+6. 后台正文获取/切章：`unqualified` 状态及原因可见 → qidian URL 只读推导并抓取成功、qishuxia 手填 URL、首次/再次文案正确、抓取期间进度条显示当前阶段与已完成章数/总数并说明单本同步串行、错误提示不暴露 `client` 错误码且按错误码映射并展示失败原因；上传 txt 成功原子替换；勾选排除后重跑，产物质量与指纹变化可解释；全部为不合格时不写事实源；切章合格后提供去标注工作台入口
 7. 排行榜/元数据：按期快照采用 1:3 双栏与单一期号控制，单榜单显示静态信息，切换期号自动读取、无快照月份显示采集入口，搜索即时筛选当前期；快照表单行、无归因链接/来源/逐行采集时间列，书目状态列两态图标，采集按钮文案为「采集该期榜单 / 重新采集该期榜单」，左栏「抓取本期书目数据」跳过已有书目且不自动 enrich、失败明细可展开；快照级展示抓取时间；多源记录并列时显示来源缩写徽标；书目编辑页补齐元数据后来源归因链接可见，生成书目成功后可进入编辑页补齐元数据
 
 ## 样本

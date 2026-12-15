@@ -602,6 +602,75 @@ test('POST /novels/:id/download 推导 qidian URL 与错误码', async () => {
   }
 });
 
+test('GET /novels/:id/download/progress 返回同步抓取进度', async () => {
+  const root = makeRoot();
+  try {
+    const book = baseBook('progress-book');
+    book.book.platformId = 'qidian';
+    book.book.platformBookId = '1050460263';
+    writeFileSync(join(root, 'data/library/books/progress-book.json'), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
+    const catalogHtml =
+      '<div class="volume"><h3>第一卷：免费<span class="free">免费</span></h3><ul class="cf">' +
+      '<li data-rid="1"><h2 class="book_name"><a href="//www.qidian.com/chapter/1/9001/">第一章：一</a></h2></li>' +
+      '<li data-rid="2"><h2 class="book_name"><a href="//www.qidian.com/chapter/1/9002/">第二章：二</a></h2></li>' +
+      '</ul></div>';
+    const chapterHtml = (name: string, text: string): string =>
+      `<script id="vite-plugin-ssr_pageContext" type="application/json">${JSON.stringify({
+        pageContext: { pageProps: { chapterInfo: { isBuy: 0, vipStatus: 0, chapterName: name, content: `<p>${text}</p>` } } },
+      })}</script>`;
+    let releaseChapterOne: () => void = () => {};
+    const chapterOneGate = new Promise<void>((resolve) => {
+      releaseChapterOne = resolve;
+    });
+    let markChapterOneStarted: () => void = () => {};
+    const chapterOneStarted = new Promise<void>((resolve) => {
+      markChapterOneStarted = resolve;
+    });
+    const app = createApp({
+      root,
+      now: () => '2026-12-15T00:00:00Z',
+      sleep: async () => {},
+      fetchPage: async (url: string) => {
+        if (url === 'https://www.qidian.com/book/1050460263/catalog/') return catalogHtml;
+        if (url === 'https://www.qidian.com/chapter/1/9001/') {
+          markChapterOneStarted();
+          await chapterOneGate;
+          return chapterHtml('第一章：一', '第一段正文。');
+        }
+        if (url === 'https://www.qidian.com/chapter/1/9002/') return chapterHtml('第二章：二', '第二段正文。');
+        throw new Error(`unexpected URL: ${url}`);
+      },
+    });
+
+    const idle = dataOf<{ active: boolean; phase: string }>(await jsonCall(app, '/api/novels/progress-book/download/progress'));
+    assert.equal(idle.active, false);
+    assert.equal(idle.phase, 'idle');
+
+    const pending = jsonCall(app, '/api/novels/progress-book/download', postJson({ source: 'qidian' }));
+    await chapterOneStarted;
+    const during = dataOf<{ active: boolean; phase: string; current: number; total: number; source: string }>(
+      await jsonCall(app, '/api/novels/progress-book/download/progress'),
+    );
+    assert.equal(during.active, true);
+    assert.equal(during.phase, 'downloading');
+    assert.equal(during.current, 0);
+    assert.equal(during.total, 2);
+    assert.equal(during.source, 'qidian');
+
+    releaseChapterOne();
+    expectCode(await pending, '0');
+    const after = dataOf<{ active: boolean; phase: string; current: number; total: number }>(
+      await jsonCall(app, '/api/novels/progress-book/download/progress'),
+    );
+    assert.equal(after.active, false);
+    assert.equal(after.phase, 'done');
+    assert.equal(after.current, 2);
+    assert.equal(after.total, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('榜单查询与采集 API', async () => {
   const root = makeRoot();
   const fixture = readFileSync(join(repoRoot, 'scripts', 'collect', 'fixtures', 'qidian-rank-page.html'), 'utf8');

@@ -31,6 +31,13 @@ export type QidianDownloadResult = {
   rawText: string;
 };
 
+export type QidianDownloadProgress = {
+  phase: 'catalog' | 'downloading';
+  message: string;
+  current: number;
+  total: number;
+};
+
 export const normalizeQidianBookUrl = (input: string): { bookId: string; bookUrl: string; catalogUrl: string } => {
   let url: URL;
   try {
@@ -159,6 +166,7 @@ export const parseQidianChapterHtml = (html: string): QidianChapterPage => {
 export const downloadQidian = async (input: {
   sourceUrl: string;
   fetcher: PageFetcher;
+  onProgress?: (event: QidianDownloadProgress) => void;
 }): Promise<QidianDownloadResult> => {
   const { catalogUrl } = normalizeQidianBookUrl(input.sourceUrl);
   const fetchPaced = createPacedFetch({
@@ -166,6 +174,7 @@ export const downloadQidian = async (input: {
     rateLimitPerMinute: DOWNLOAD.rateLimitPerMinute,
     retry: DOWNLOAD.retry,
   });
+  input.onProgress?.({ phase: 'catalog', message: '正在读取起点目录…', current: 0, total: 0 });
   const catalogHtml = await fetchPaced(catalogUrl);
   const volumes = parseQidianCatalog(catalogHtml);
   const first = volumes[0];
@@ -214,6 +223,12 @@ export const downloadQidian = async (input: {
 
   const downloaded: DownloadedChapter[] = [];
   for (const chapter of planned) {
+    input.onProgress?.({
+      phase: 'downloading',
+      message: `正在抓取：${chapter.title}`,
+      current: downloaded.length,
+      total: planned.length,
+    });
     const chapterHtml = await fetchPaced(chapter.url);
     const parsed = parseQidianChapterHtml(chapterHtml);
     if (parsed.locked) {
@@ -223,6 +238,12 @@ export const downloadQidian = async (input: {
     }
     if (parsed.content.trim() === '') throw new Error(`章节正文为空：${chapter.title}`);
     downloaded.push({ title: chapter.title, content: parsed.content, url: chapter.url });
+    input.onProgress?.({
+      phase: 'downloading',
+      message: `已抓取 ${downloaded.length}/${planned.length} 章：${chapter.title}`,
+      current: downloaded.length,
+      total: planned.length,
+    });
     if (range.startedAt === null) range.startedAt = chapter.title;
   }
 
