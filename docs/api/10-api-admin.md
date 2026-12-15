@@ -221,7 +221,7 @@
 `data`：`{ boards, platforms, boardId, periodKey, periods, records, books }`
 
 - `boards`：`platforms.json.boards` 的榜单定义（`id`、`platformId`、`name`、`periodType`、`notes`）；
-- `platforms`：`[{ id, name, syncedAt }]`，供来源状态卡展示；
+- `platforms`：`[{ id, name, syncedAt }]`，供榜单页左栏「平台来源」折叠区展示；
 - `periods`：该榜已有快照的期号数组（升序）；
 - `records`：选中期的 `RankRecord` 数组；按 `rank` 升序，同一键多源记录全部并列返回，不自动取舍；不提供分页；
 - `books`：`records` 中已绑定书目的摘要 `[{ id, title, sourceUrl }]`（按 `bookId` 去重），供页面显示书名链接与 DaoSearch 归因链接。
