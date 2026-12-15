@@ -11,7 +11,7 @@
 | 鉴权 | 无。信任边界由"仅本机"承担，不提供跨机访问能力 |
 | 传输 | JSON（`Content-Type: application/json`）；章节正文接口返回 `text/plain; charset=utf-8` |
 | 方法 | `GET` 只读；`PUT` 覆盖写；`POST` 触发动作 |
-| 写入落点 | 事实源写 `data/library/**`；本机语料/状态写 `data/raw-novel/**`、`data/preprocess-novel/**`；标注草稿写 `.data/annotation-drafts/**`、切分规则暂存写 `.data/split-policies/**`（均不入库）；全部采用 atomic write（临时文件 + rename） |
+| 写入落点 | 事实源写 `data/library/**`；本机语料/状态写 `data/raw-novel/**`、`data/preprocess-novel/**`；来源缓存写 `.data/daosearch/sources.json`；标注草稿写 `.data/annotation-drafts/**`、切分规则暂存写 `.data/split-policies/**`（均不入库）；全部采用 atomic write（临时文件 + rename） |
 
 ## 公共响应体
 
@@ -54,6 +54,9 @@
 | GET | `/books` | 书目列表 | 10-api-admin | 已实现 |
 | GET | `/books/{id}` | 单书详情 | 10-api-admin | 已实现 |
 | PUT | `/books/{id}` | 覆盖写单书 | 10-api-admin | 已实现 |
+| POST | `/books/from-rank` | 从榜单生成书目草稿（单本/批量） | 10-api-admin | 未实现 |
+| POST | `/books/{id}/enrich` | 单书元数据补齐（DaoSearch + 官方页） | 10-api-admin | 未实现 |
+| POST | `/sources/sync` | 同步 DaoSearch 来源到 `platforms.json` | 10-api-admin | 未实现 |
 | GET | `/dictionaries/{name}` | 读字典 | 10-api-admin | 未实现 |
 | PUT | `/dictionaries/{name}` | 写字典 | 10-api-admin | 未实现 |
 | GET | `/novels/{id}/acquisition` | 读取本机抓取/样本状态 | 10-api-admin | 已实现 |
@@ -65,8 +68,9 @@
 | GET | `/novels/{id}/split/report` | 切章报告 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/split` | 触发切章 | 10-api-admin | 已实现 |
 | PUT | `/novels/{id}/split/exclusions` | 保存排除清单 | 10-api-admin | 已实现 |
-| GET | `/ranks` | 查询名次记录 | 10-api-admin | 未实现 |
-| POST | `/ranks/collect` | 触发采集 | 10-api-admin | 未实现 |
+| GET | `/ranks` | 查询榜单快照（按期视图） | 10-api-admin | 未实现 |
+| GET | `/ranks/history` | 按书查询跨期名次 | 10-api-admin | 未实现 |
+| POST | `/ranks/collect` | 单期同步采集（已结束月份、top100） | 10-api-admin | 未实现 |
 | GET | `/check` | 数据体检报告 | 10-api-admin | 已实现 |
 | GET | `/review/{name}` | 读综述章节 | 10-api-admin | 未实现 |
 | PUT | `/review/{name}` | 写综述章节 | 10-api-admin | 未实现 |
@@ -78,4 +82,6 @@
 | git 操作接口 | 提交与推送由人执行，后台不代替 git |
 | 静态构建接口 | 构建由命令行或 CI 执行，避免后台长期持有构建进程 |
 | 鉴权与 CORS 配置 | 只在本机 127.0.0.1，且无跨源消费方 |
-| 分页 | 数据量在几百条量级，一次返回即可 |
+| 分页 | 数据量在几百条量级，一次返回即可；按书历史单次最多返回 50 本 |
+| 后台历史区间回填、批量 enrich | 批次型长任务由维护者离线执行，后台页面不提供入口，也不展示 CLI 命令 |
+| 后台页面 CLI 操作指引 | 页面承接的交互在页内闭环，见 `docs/design/30-admin.md` |

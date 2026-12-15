@@ -37,6 +37,50 @@
 
 冲突检测：`PUT` 请求可带 `If-Match: "<mtimeMs>"`、`X-Expected-Mtime: <mtimeMs>` 或查询参数 `expectedMtime`；与当前 mtime 不一致时返回 1006，`data` 含 `expectedMtime` 与 `currentMtime`。写入成功后返回 `data`：`{ path, updatedAt, mtimeMs }`；服务端不执行 `git add`。人工确认的标注草稿内容也通过本接口落盘；`annotation-drafts` 本身不自动写入事实源。`state∈{absent,na}` 时六个位置字段必须全空；保存/导入时累计坐标由服务端结合本机正文复核（缺语料时返回 1003 或拒绝无法校验的坐标）。
 
+## POST /books/from-rank（未实现）
+
+从榜单记录生成书目草稿（单本或批量）。
+
+| 字段 | 必选 | 说明 |
+| :--- | :--- | :--- |
+| items | 是 | 1–100 项的数组；每项 `{ platformId, platformBookId, slug? }` |
+| items[].platformId | 是 | 平台 id（须在 `platforms.json` 中声明） |
+| items[].platformBookId | 是 | 平台书籍 id |
+| items[].slug | 否 | 缺省为 `{platformId}-{platformBookId}`；须满足 `fileId`（小写字母/数字/连字符，1–40） |
+
+规则：
+
+- 按 `(platformId, platformBookId)` 在所有已采快照中取最新一期记录（`periodKey` 最大；同期按 `sourceKind` 优先级 `api > crawl > manual`）；不存在则该行失败（1002）。
+- 生成字段与 `data:books` 一致：`title`/`platformCategory`/`status` 取快照记录，`importanceTier=untiered`、`includedReason=["由榜单快照生成，待确认"]`、`notes` 标注待确认；其余分析字段为空；作者按作者匹配规则处理；不覆盖已有书目（同 slug 文件或已有同 `(platformId, platformBookId)` 书目时跳过）。
+- 批内 slug 重复、slug 非法、作者无法匹配等以逐行失败/跳过返回。
+- 成功生成后回填所有期、所有来源中同 `(platformId, platformBookId)` 记录的 `bookId`；榜单名次等其他字段不改。
+- 逐本独立校验与写入，单本失败不影响其他本；请求体非法（空数组、超 100 项、缺字段）返回 1001。
+
+`data`：`{ results: [{ platformBookId, platformId, slug, status: "created" | "skipped" | "failed", code?, reason?, periodKey?, authorId? }] }`。顶层 `code` 为 `"0"` 表示批处理完成，逐项结果以 `results` 为准。
+
+## POST /books/{id}/enrich（未实现）
+
+同步调用 DaoSearch 单书接口与官方页（起点/番茄）交叉校验，补齐元数据、`metrics` 与 `sourceUrl`，不覆盖已有 `book.title`。请求体为空。
+
+成功 `data`：`{ bookId, authorId, changed, warnings }`；无变化时 `changed=false`。
+
+| 失败 | 码 |
+| :--- | :--- |
+| 书目不存在 | 1002 |
+| DaoSearch 密钥缺失、网络或响应异常 | 1007 |
+| 额度或速率受限 | 1008，`data.retryAfterSeconds` 可能给出 |
+| 书目或 authors 不符合 schema | 1004 |
+
+`warnings` 为官方页不可用等非阻断提示；服务端按仓库根目录读取 `.env.local`/`.env` 与环境变量，不向页面泄露密钥。
+
+## POST /sources/sync（未实现）
+
+同步 DaoSearch `/sources` 到 `data/library/platforms.json`（等价 `pnpm data:sources`）。缓存 `.data/daosearch/sources.json` 24 小时内直接复用；写回时只更新平台名称、`metricKeys`、`syncedAt`（并补充新平台），保留 `boards` 不变。
+
+请求体为空。成功 `data`：`{ platformCount, written, fromCache, platforms: [{ id, name, syncedAt }] }`。
+
+服务端按仓库根目录读取 `.env.local`/`.env` 与环境变量。失败：密钥缺失、网络或响应异常 1007；额度或速率受限 1008（`data.retryAfterSeconds`）。
+
 ## GET /dictionaries/{name}（未实现）
 
 `name` ∈ `dimensions` / `paradigms` / `motifs` / `platforms`。
@@ -78,7 +122,7 @@
 `data`：`{ bookId, source, sourceUrl, fetchedAt, rawSha256, rawFileName, range: { freeVolume, startedAt, stoppedAt, downloadedChapters, downloadedCharCount, excludedNotices, skippedChapters }, status, reason, attempts }`；`attempts` 元素为 `{ at, action, source, outcome, status, reason }`（与 `docs/design/10-pipeline.md` §10.4 一致）。
 
 - `status` 为 `qualified` 或 `unqualified`；`reason` 说明样本合格或不合格原因（不足 30 章**且**未达 100000 字、切章判据失败、下载失败、待切章等）。
-- 文件不存在返回 1003，`data.hint` 提示先抓取/上传并切章。
+- 文件不存在返回 1003，`data.hint` 为自然语言提示（先抓取/上传并切章），不含 CLI 命令；页面不以红色错误渲染该状态。
 
 ## POST /novels/{id}/download
 
@@ -166,26 +210,55 @@
 
 ## GET /ranks（未实现）
 
+查询榜单快照（按期视图）。
+
 | 参数 | 必选 | 说明 |
 | :--- | :--- | :--- |
-| book | 否 | 按书过滤 |
-| board | 否 | 按榜单过滤 |
-| period | 否 | 按期号过滤 |
+| board | 否 | 榜单 id；缺省取 `platforms.json` 中第一个榜单；未知榜单返回 1001 |
+| period | 否 | 期号 `YYYY-MM`；缺省取该榜已采期号的最大值；没有快照时期号为 null、`records` 为空数组 |
+| q | 否 | 在 `platformTitle` / `platformAuthorName` / `platformBookId` 中做关键字过滤（不区分大小写） |
 
-`data`：记录数组。同一键存在多源记录时全部返回，不自动取舍。
+`data`：`{ boards, platforms, boardId, periodKey, periods, records, books }`
+
+- `boards`：`platforms.json.boards` 的榜单定义（`id`、`platformId`、`name`、`periodType`、`notes`）；
+- `platforms`：`[{ id, name, syncedAt }]`，供来源状态卡展示；
+- `periods`：该榜已有快照的期号数组（升序）；
+- `records`：选中期的 `RankRecord` 数组；按 `rank` 升序，同一键多源记录全部并列返回，不自动取舍；不提供分页；
+- `books`：`records` 中已绑定书目的摘要 `[{ id, title, sourceUrl }]`（按 `bookId` 去重），供页面显示书名链接与 DaoSearch 归因链接。
+
+## GET /ranks/history（未实现）
+
+按书查看跨期名次；只读。
+
+| 参数 | 必选 | 说明 |
+| :--- | :--- | :--- |
+| q | 是 | 书名 / 作者名 / 平台书号子串，不区分大小写；空白返回 1001 |
+
+`data`：`{ matchedBooks, truncated, books: [{ platformId, platformBookId, bookId, platformTitle, platformAuthorName, sourceUrl, records }] }`
+
+- 按 `(platformId, platformBookId)` 聚合；单次最多返回 50 本，`matchedBooks` 为命中总数，超出时 `truncated=true`；
+- 每本的 `records` 含该书在所有期、所有来源的记录（同键多源并列，不自动取舍），按 `periodKey` 降序、`rank` 升序排列，元素为 `RankRecord`；
+- 顶层 `platformTitle` / `platformAuthorName` 取最新一期记录；`bookId` 为空或已绑定书目 id；`sourceUrl` 为已绑定书目的 DaoSearch 归因链接（无则 null）；
+- 无匹配返回 `books: []`，不视为错误。
 
 ## POST /ranks/collect（未实现）
 
-触发采集，等价于 CLI 的 `pnpm data:ranks`；只支持按榜抓起点页面（Q8=A 已将 DaoSearch `rank-history`/`/history` 延后，不提供按书抓历史名次模式）。
+后台单期同步采集（top100、已结束月份）。只支持月度榜的起点页面采集；不提供当前月、区间批量、top 可选、分类榜，也不接入 DaoSearch `rank-history`/`/history`。
 
-| 字段 | 说明 |
-| :--- | :--- |
-| `platform` | 平台 id（当前 `qidian`） |
-| `board` | 榜单 id，如 `qidian-monthly-ticket` |
-| `period` | 期号，形如 `2026-11` |
-| `top` | 取前 N 名（≤500） |
+| 字段 | 必选 | 说明 |
+| :--- | :--- | :--- |
+| boardId | 是 | 榜单 id，须存在且 `periodType=month` |
+| period | 是 | 期号 `YYYY-MM`，须早于服务端当前月份（当前月进行中，不作历史快照） |
+| confirmShrink | 否 | 仅在拒绝后用户显式二次确认时传 `true`，等价本次 `force-shrink`；不保存开关 |
 
-数据源不可用时返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间。同一期重跑零 diff、收缩保护拒绝需 CLI `--force-shrink`。
+约束与行为：
+
+- 复用 CLI 采集逻辑与参数：top 固定 100（`COLLECT.topN`）、限速 20 次/分、单页失败重试 1 次、`capturedAt` 期级常量、同源替换、零 diff 不写盘、schema 校验后原子写；
+- 同步执行；同一时间仅允许一个采集请求（并发请求返回 1006，`data.kind: "collect-busy"`）；服务端请求超时须覆盖正常抓取与单页重试的最坏时长；
+- 成功写盘或无变化返回 `code: "0"`，`data`：`{ boardId, periodKey, status: "written" | "unchanged", recordCount }`；
+- 收缩保护拒绝（新集合真子集 / 名次缺号 / 同排名换人）返回 `code: "1006"`，`data`：`{ boardId, periodKey, kind: "shrink-refusal", reasons: string[] }`，不写盘；页面展示差异，用户确认后带 `confirmShrink: true` 重新请求；`kind` 非 `shrink-refusal` 时页面不展示收缩确认；
+- 二次确认会重新采集（约 40–55 秒）并接受本次结果，写入以该次采集为准；
+- 首页 0 条、页面结构异常或浏览器/外部页面不可用返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间。
 
 ## GET /check
 
