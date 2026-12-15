@@ -1,0 +1,40 @@
+{
+  "book": {
+    "id": "qidian-1035420986",
+    "title": "玄鉴仙族",
+    "altTitles": [],
+    "platformId": "qidian",
+    "platformBookId": "1035420986",
+    "platformCategory": [
+      "仙侠",
+      "修真文明"
+    ],
+    "platformTags": [],
+    "status": "serializing",
+    "genderChannel": "unknown",
+    "wordCount": null,
+    "publishStartYear": null,
+    "synopsis": null,
+    "importanceTier": "untiered",
+    "includedReason": [
+      "由榜单快照生成，待确认"
+    ],
+    "sourceKind": "crawl",
+    "sourceUrl": null,
+    "createdAt": "2026-12-15",
+    "updatedAt": "2026-12-15",
+    "notes": "由榜单快照生成，待人工确认"
+  },
+  "authors": [
+    {
+      "authorId": "qidian-a430784443",
+      "role": "author",
+      "order": 1
+    }
+  ],
+  "novelSource": null,
+  "chapters": [],
+  "observations": [],
+  "evidences": [],
+  "metrics": []
+}

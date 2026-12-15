@@ -1,0 +1,74 @@
+{
+  "book": {
+    "id": "qidian-1050460263",
+    "title": "神宠供应商",
+    "altTitles": [],
+    "platformId": "qidian",
+    "platformBookId": "1050460263",
+    "platformCategory": [
+      "轻小说",
+      "原生幻想"
+    ],
+    "platformTags": [
+      "御兽流",
+      "轻松",
+      "宠物",
+      "航海",
+      "穿越"
+    ],
+    "status": "serializing",
+    "genderChannel": "male",
+    "wordCount": 1108052,
+    "publishStartYear": 2026,
+    "synopsis": "海洋纪元，人类与变异海兽共存。\n\n体长百米的大王乌贼拉动战船，穿过危险的海峡；\n\n身如岛屿的巨型鲸鱼上，有人建立国家；\n\n海盗、商船、大秘宝、传说中的航路…时值大航海时代，洛羽穿越而来，成为了一名见习御兽师。\n\n多年之后…“什么叫我的宠兽不合法？”\n\n“我这就是正经御兽！”\n\n拥有「史上最强生物学家」「进化狂潮发起人」「究极繁育大师」「大地之神缔造者」「神宠供应商」等众多头衔的洛羽反驳道。",
+    "importanceTier": "untiered",
+    "includedReason": [
+      "由榜单快照生成，待确认"
+    ],
+    "sourceKind": "api",
+    "sourceUrl": "https://daosearch.io/qidian/book/1050460263/divine-pet-supplier",
+    "createdAt": "2026-12-15",
+    "updatedAt": "2026-12-15",
+    "notes": "由榜单快照生成，待人工确认"
+  },
+  "authors": [
+    {
+      "authorId": "qidian-a400116550",
+      "role": "author",
+      "order": 1
+    }
+  ],
+  "novelSource": null,
+  "chapters": [],
+  "observations": [],
+  "evidences": [],
+  "metrics": [
+    {
+      "metricKey": "monthly_votes",
+      "value": 32393,
+      "unit": null,
+      "period": "month",
+      "observedAt": "2026-12-15T09:15:14Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1050460263/divine-pet-supplier"
+    },
+    {
+      "metricKey": "recommendation_votes",
+      "value": 430017,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-15T09:15:14Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1050460263/divine-pet-supplier"
+    },
+    {
+      "metricKey": "fans",
+      "value": 1288221,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-15T09:15:14Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1050460263/divine-pet-supplier"
+    }
+  ]
+}

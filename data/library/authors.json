@@ -1,1 +1,47 @@
-[]
+[
+  {
+    "id": "qidian-a400116550",
+    "name": "轻泉流响",
+    "aliases": [],
+    "platformAuthorIds": {
+      "qidian": "400116550"
+    },
+    "notes": null
+  },
+  {
+    "id": "qidian-a430784443",
+    "name": "季越人",
+    "aliases": [],
+    "platformAuthorIds": {
+      "qidian": "430784443"
+    },
+    "notes": null
+  },
+  {
+    "id": "qidian-a4362088",
+    "name": "爱潜水的乌贼",
+    "aliases": [],
+    "platformAuthorIds": {
+      "qidian": "4362088"
+    },
+    "notes": null
+  },
+  {
+    "id": "qidian-a4362453",
+    "name": "辰东",
+    "aliases": [],
+    "platformAuthorIds": {
+      "qidian": "4362453"
+    },
+    "notes": null
+  },
+  {
+    "id": "qidian-a3780268",
+    "name": "纯洁滴小龙",
+    "aliases": [],
+    "platformAuthorIds": {
+      "qidian": "3780268"
+    },
+    "notes": null
+  }
+]

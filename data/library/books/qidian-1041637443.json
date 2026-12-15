@@ -1,0 +1,297 @@
+{
+  "book": {
+    "id": "qidian-1041637443",
+    "title": "捞尸人",
+    "altTitles": [
+      "Corpse Retriever"
+    ],
+    "platformId": "qidian",
+    "platformBookId": "1041637443",
+    "platformCategory": [
+      "悬疑灵异",
+      "灵异民俗"
+    ],
+    "platformTags": [
+      "诡异",
+      "民俗",
+      "悬疑流"
+    ],
+    "status": "completed",
+    "genderChannel": "male",
+    "wordCount": 6518191,
+    "publishStartYear": 2024,
+    "synopsis": "人知鬼恐怖，鬼晓人心毒。\n\n这是一本传统灵异小说。",
+    "importanceTier": "untiered",
+    "includedReason": [
+      "由榜单快照生成，待确认"
+    ],
+    "sourceKind": "api",
+    "sourceUrl": "https://daosearch.io/qidian/book/1041637443/the-corpse-retriever",
+    "createdAt": "2026-12-15",
+    "updatedAt": "2026-12-15",
+    "notes": "由榜单快照生成，待人工确认"
+  },
+  "authors": [
+    {
+      "authorId": "qidian-a3780268",
+      "role": "author",
+      "order": 1
+    }
+  ],
+  "novelSource": {
+    "acquiredFrom": "qishuxia",
+    "acquiredAt": "2026-12-15",
+    "rawFileName": "qidian-1041637443.txt",
+    "rawSha256": "f9de88726bf5cd64d4e99c61b0df39bd5e9120c3c64bc72983ae9821b003ee66",
+    "encoding": "utf-8",
+    "chapterCount": 12,
+    "totalCharCount": 104437,
+    "sampledChapterCount": 12,
+    "sampledCharCount": 104437,
+    "droppedLineCount": 0,
+    "splitRuleVersion": "split-v3",
+    "splitPolicy": {
+      "dropLeadingLines": 0,
+      "excludedLines": [],
+      "manualBoundaries": []
+    },
+    "notes": null
+  },
+  "chapters": [
+    {
+      "index": 1,
+      "title": "第一章",
+      "charCount": 7621,
+      "charLength": 7846,
+      "cumulativeCharCount": 7621,
+      "sha256": "c825f34f10e9992332a32ec7fc2ef5a22aef668d657ec06612e6576792ff0259",
+      "fileName": "01.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.23,
+        "paragraphCount": 224,
+        "avgSentenceLength": 32,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 2,
+      "title": "第二章",
+      "charCount": 9135,
+      "charLength": 9449,
+      "cumulativeCharCount": 16756,
+      "sha256": "683f556d198c7ed905c197cfed6bc4f84cbd621e81eb0e2d5a996ddd0f79c666",
+      "fileName": "02.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.185,
+        "paragraphCount": 313,
+        "avgSentenceLength": 26.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 3,
+      "title": "第三章",
+      "charCount": 9853,
+      "charLength": 10197,
+      "cumulativeCharCount": 26609,
+      "sha256": "59cfbc537f12b6600246e37cc072e6c55cac26cfe6a29d1c39e95ab9c3be3c81",
+      "fileName": "03.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.341,
+        "paragraphCount": 343,
+        "avgSentenceLength": 24.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 4,
+      "title": "第四章",
+      "charCount": 11153,
+      "charLength": 11510,
+      "cumulativeCharCount": 37762,
+      "sha256": "7c89885a1076e1e35a60ed32ecc0bca3a92aa860f0fbd8c024e344f162158a8a",
+      "fileName": "04.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.145,
+        "paragraphCount": 356,
+        "avgSentenceLength": 29.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 5,
+      "title": "第五章",
+      "charCount": 9069,
+      "charLength": 9371,
+      "cumulativeCharCount": 46831,
+      "sha256": "a4bfa2160d8425b45a4bfc47c5b589b8b7c5383ecb851fcdd47f4305c08be05b",
+      "fileName": "05.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.336,
+        "paragraphCount": 301,
+        "avgSentenceLength": 27.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 6,
+      "title": "第六章",
+      "charCount": 9939,
+      "charLength": 10304,
+      "cumulativeCharCount": 56770,
+      "sha256": "e7543f35b7f8bcd2da5454fac4ffbc87858df55c560837be8ffce0675cb1e31b",
+      "fileName": "06.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.371,
+        "paragraphCount": 364,
+        "avgSentenceLength": 24.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 7,
+      "title": "第七章",
+      "charCount": 8039,
+      "charLength": 8357,
+      "cumulativeCharCount": 64809,
+      "sha256": "c0e4a2fe74c78b5313f650feec19f9d7d64bb9ca6ce5ed669191d062f6028e96",
+      "fileName": "07.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.216,
+        "paragraphCount": 317,
+        "avgSentenceLength": 24.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 8,
+      "title": "第八章",
+      "charCount": 9641,
+      "charLength": 9996,
+      "cumulativeCharCount": 74450,
+      "sha256": "ec7d9ed7d3395ce5ff2da7e53e0d870b0d5d8473406842a6a45539eebb00f63a",
+      "fileName": "08.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.201,
+        "paragraphCount": 354,
+        "avgSentenceLength": 25.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 9,
+      "title": "第九章",
+      "charCount": 8825,
+      "charLength": 9129,
+      "cumulativeCharCount": 83275,
+      "sha256": "44918e6194a0db19f058710fd3e75b813c7cb9eebf5d355b8c541ed58eb16d3a",
+      "fileName": "09.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.176,
+        "paragraphCount": 303,
+        "avgSentenceLength": 27.9,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 10,
+      "title": "第十章",
+      "charCount": 5061,
+      "charLength": 5243,
+      "cumulativeCharCount": 88336,
+      "sha256": "11ac2be2076d571cf5174f5a06e8df734a6117bc90f94d42de545ede5d06ecaa",
+      "fileName": "10.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.277,
+        "paragraphCount": 181,
+        "avgSentenceLength": 25.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 11,
+      "title": "第十一章",
+      "charCount": 4861,
+      "charLength": 5028,
+      "cumulativeCharCount": 93197,
+      "sha256": "c2b1b048375c4b601fe78b1f8811fccb0a87e707a67a200988e93a1420d2cc9d",
+      "fileName": "11.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.077,
+        "paragraphCount": 166,
+        "avgSentenceLength": 27.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 12,
+      "title": "第十二章",
+      "charCount": 11240,
+      "charLength": 11652,
+      "cumulativeCharCount": 104437,
+      "sha256": "cd479f11efbbe49bc0eaf2cd1cb267f0a4a2d30ef9bd529395fe263d538be3c3",
+      "fileName": "12.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.178,
+        "paragraphCount": 411,
+        "avgSentenceLength": 25.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    }
+  ],
+  "observations": [],
+  "evidences": [],
+  "metrics": [
+    {
+      "metricKey": "monthly_votes",
+      "value": 3906,
+      "unit": null,
+      "period": "month",
+      "observedAt": "2026-12-15T16:08:13Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1041637443/the-corpse-retriever"
+    },
+    {
+      "metricKey": "recommendation_votes",
+      "value": 7033486,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-15T16:08:13Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1041637443/the-corpse-retriever"
+    },
+    {
+      "metricKey": "fans",
+      "value": 22352663,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-15T16:08:13Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1041637443/the-corpse-retriever"
+    }
+  ]
+}
