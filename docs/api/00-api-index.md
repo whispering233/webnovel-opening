@@ -61,6 +61,7 @@
 | PUT | `/dictionaries/{name}` | 写字典 | 10-api-admin | 未实现 |
 | GET | `/novels/{id}/acquisition` | 读取本机抓取/样本状态 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/download` | 重新抓取免费章节或导入本地 txt | 10-api-admin | 已实现 |
+| GET | `/novels/{id}/download/progress` | 读取当前进程内抓取进度（内存态） | 10-api-admin | 已实现 |
 | GET | `/novels/{id}/chapter/{no}` | 读本机章节正文 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/raw` | 上传原始 txt 摘录 | 10-api-admin | 已实现 |
 | GET | `/novels/{id}/annotation-drafts` | 列出本地标注草稿 | 10-api-admin | 已实现 |

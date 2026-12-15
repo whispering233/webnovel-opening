@@ -121,7 +121,7 @@
 
 `data`：`{ bookId, source, sourceUrl, fetchedAt, rawSha256, rawFileName, range: { freeVolume, startedAt, stoppedAt, downloadedChapters, downloadedCharCount, excludedNotices, skippedChapters }, status, reason, attempts }`；`attempts` 元素为 `{ at, action, source, outcome, status, reason }`（与 `docs/design/10-pipeline.md` §10.4 一致）。
 
-- `status` 为 `qualified` 或 `unqualified`；`reason` 说明样本合格或不合格原因（不足 30 章**且**未达 100000 字、切章判据失败、下载失败、待切章等）。
+- `status` 为 `qualified` 或 `unqualified`；`reason` 说明样本合格或不合格原因（不足 30 章**且**未达 100000 字、切章判据失败、下载失败、待切章等）；切章判据失败时以中文判据名、实际值与阈值记录。
 - 文件不存在返回 1003，`data.hint` 为自然语言提示（先抓取/上传并切章），不含 CLI 命令；页面不以红色错误渲染该状态。
 
 ## POST /novels/{id}/download
@@ -174,7 +174,7 @@
 
 | 字段 | 内容 |
 | :--- | :--- |
-| candidates | 候选标题行：`lineNo` / `raw` / `normalized` / `confidence` / `reasonCode` |
+| candidates | 候选标题行：`lineNo` / `raw` / `normalized` / `confidence` / `reasonCode` / `accepted`（`accepted=false` 的目录/卷候选不参与切章） |
 | metrics | 判据结果：章数、字数分位、短章占比、超长章数、重复标题数、守恒误差、样本合格判据（30 章 OR ≥100000 字）、样本总上限（≤112000）、派生指标/卷边界（如适用） |
 | failures | 未通过的判据逐条列出（样本不合格如 `sample-qualified` / `sample-cap` 也在此列） |
 | ruleVersion | 本次切章使用的规则集标识 |
