@@ -1,0 +1,33 @@
+import type { RankRecord } from '@webnovel/schema';
+
+const STATUS_LABELS: Record<RankRecord['platformStatus'], string> = {
+  serializing: '连载',
+  completed: '完本',
+  unknown: '未知',
+};
+
+const SOURCE_LABELS: Record<RankRecord['sourceKind'], string> = {
+  api: 'API',
+  crawl: '页面采集',
+  manual: '手工录入',
+};
+
+export const statusLabel = (status: RankRecord['platformStatus']): string => STATUS_LABELS[status];
+
+export const sourceLabel = (sourceKind: RankRecord['sourceKind']): string => SOURCE_LABELS[sourceKind];
+
+export const previousMonthValue = (now: Date = new Date()): string => {
+  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}`;
+};
+
+export type RankSelectionItem = {
+  platformId: string;
+  platformBookId: string;
+  title: string;
+  slug: string;
+};
+
+export type RankSelectionMap = Record<string, RankSelectionItem>;
+
+export const rankSelectionKey = (platformId: string, platformBookId: string): string => `${platformId}:${platformBookId}`;

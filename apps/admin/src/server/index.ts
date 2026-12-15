@@ -39,6 +39,8 @@ const server = createServer(async (req, res) => {
   }
 });
 
+server.requestTimeout = 600_000;
+
 server.listen(port, HOST, () => {
   process.stdout.write(`admin server listening on http://${HOST}:${port}\n`);
 });

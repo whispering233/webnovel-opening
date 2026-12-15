@@ -54,7 +54,7 @@
 | GET | `/books` | 书目列表 | 10-api-admin | 已实现 |
 | GET | `/books/{id}` | 单书详情 | 10-api-admin | 已实现 |
 | PUT | `/books/{id}` | 覆盖写单书 | 10-api-admin | 已实现 |
-| POST | `/books/from-rank` | 从榜单生成书目草稿（单本/批量） | 10-api-admin | 未实现 |
+| POST | `/books/from-rank` | 从榜单生成书目草稿（单本/批量） | 10-api-admin | 已实现 |
 | POST | `/books/{id}/enrich` | 单书元数据补齐（DaoSearch + 官方页） | 10-api-admin | 未实现 |
 | POST | `/sources/sync` | 同步 DaoSearch 来源到 `platforms.json` | 10-api-admin | 未实现 |
 | GET | `/dictionaries/{name}` | 读字典 | 10-api-admin | 未实现 |
@@ -68,9 +68,9 @@
 | GET | `/novels/{id}/split/report` | 切章报告 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/split` | 触发切章 | 10-api-admin | 已实现 |
 | PUT | `/novels/{id}/split/exclusions` | 保存排除清单 | 10-api-admin | 已实现 |
-| GET | `/ranks` | 查询榜单快照（按期视图） | 10-api-admin | 未实现 |
-| GET | `/ranks/history` | 按书查询跨期名次 | 10-api-admin | 未实现 |
-| POST | `/ranks/collect` | 单期同步采集（已结束月份、top100） | 10-api-admin | 未实现 |
+| GET | `/ranks` | 查询榜单快照（按期视图） | 10-api-admin | 已实现 |
+| GET | `/ranks/history` | 按书查询跨期名次 | 10-api-admin | 已实现 |
+| POST | `/ranks/collect` | 单期同步采集（已结束月份、top100） | 10-api-admin | 已实现 |
 | GET | `/check` | 数据体检报告 | 10-api-admin | 已实现 |
 | GET | `/review/{name}` | 读综述章节 | 10-api-admin | 未实现 |
 | PUT | `/review/{name}` | 写综述章节 | 10-api-admin | 未实现 |

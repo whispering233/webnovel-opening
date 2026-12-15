@@ -1,4 +1,4 @@
-import type { BookFile, SplitPolicy } from '@webnovel/schema';
+import type { BookFile, RankRecord, SplitPolicy } from '@webnovel/schema';
 
 export type SampleStatus = 'qualified' | 'unqualified' | 'missing';
 
@@ -138,6 +138,72 @@ export type CheckData = {
   corpus: CheckSection;
 };
 
+export type RankBoard = {
+  id: string;
+  platformId: string;
+  name: string;
+  periodType: string;
+  notes: string | null;
+};
+
+export type PlatformStatus = {
+  id: string;
+  name: string;
+  syncedAt: string | null;
+};
+
+export type RankSnapshotBook = {
+  id: string;
+  title: string;
+  sourceUrl: string | null;
+};
+
+export type RanksData = {
+  boards: RankBoard[];
+  platforms: PlatformStatus[];
+  boardId: string;
+  periodKey: string | null;
+  periods: string[];
+  records: RankRecord[];
+  books: RankSnapshotBook[];
+};
+
+export type RankHistoryBookView = {
+  platformId: string;
+  platformBookId: string;
+  bookId: string | null;
+  platformTitle: string | null;
+  platformAuthorName: string | null;
+  sourceUrl: string | null;
+  records: RankRecord[];
+};
+
+export type RankHistoryData = {
+  matchedBooks: number;
+  truncated: boolean;
+  books: RankHistoryBookView[];
+};
+
+export type RankCollectOutcome = {
+  boardId: string;
+  periodKey: string;
+  status: 'written' | 'unchanged';
+  recordCount: number;
+};
+
+export type BookDraftItemResult = {
+  platformBookId: string;
+  platformId: string;
+  slug: string;
+  status: 'created' | 'skipped' | 'failed';
+  code?: string;
+  reason?: string;
+  periodKey?: string;
+  authorId?: string;
+};
+
+export type BookDraftBatchResult = { results: BookDraftItemResult[] };
+
 export type ErrorData = {
   hint?: string;
   issues?: Array<{ path?: string; message?: string }>;
@@ -146,6 +212,10 @@ export type ErrorData = {
   message?: string;
   reason?: string;
   retryAfterSeconds?: number;
+  kind?: string;
+  reasons?: string[];
+  boardId?: string;
+  periodKey?: string;
 };
 
 export class ApiError extends Error {
@@ -198,6 +268,7 @@ export const errorSummary = (error: unknown): { message: string; code: string; h
       }
     }
     if (error.data?.reason) details.push(error.data.reason);
+    if (error.data?.reasons) details.push(...error.data.reasons);
     if (error.data?.message) details.push(error.data.message);
     return { message: error.message, code: error.code, hint: error.data?.hint ?? null, details };
   }
@@ -262,3 +333,22 @@ export const getChapter = async (id: string, no: number): Promise<{ text: string
 };
 
 export const getCheck = (): Promise<CheckData> => apiFetch<CheckData>('/check');
+
+export const getRanks = (params: { board?: string; period?: string; q?: string }): Promise<RanksData> => {
+  const search = new URLSearchParams();
+  if (params.board) search.set('board', params.board);
+  if (params.period) search.set('period', params.period);
+  if (params.q) search.set('q', params.q);
+  const query = search.toString();
+  return apiFetch<RanksData>(`/ranks${query ? `?${query}` : ''}`);
+};
+
+export const getRankHistory = (q: string): Promise<RankHistoryData> =>
+  apiFetch<RankHistoryData>(`/ranks/history?q=${encodeURIComponent(q)}`);
+
+export const collectRank = (payload: { boardId: string; period: string; confirmShrink?: boolean }): Promise<RankCollectOutcome> =>
+  apiFetch<RankCollectOutcome>('/ranks/collect', jsonInit('POST', payload));
+
+export const createBookDraftsFromRank = (
+  items: Array<{ platformId: string; platformBookId: string; slug?: string }>,
+): Promise<BookDraftBatchResult> => apiFetch<BookDraftBatchResult>('/books/from-rank', jsonInit('POST', { items }));

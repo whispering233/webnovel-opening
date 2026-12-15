@@ -6,6 +6,7 @@ import { BookEditPage } from './pages/BookEditPage.tsx';
 import { BooksPage } from './pages/BooksPage.tsx';
 import { CheckPage } from './pages/CheckPage.tsx';
 import { NovelPage } from './pages/NovelPage.tsx';
+import { RanksPage } from './pages/RanksPage.tsx';
 
 const useRoute = (): Route => {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
@@ -28,6 +29,9 @@ export const App = () => {
           <NavLink to={routePath({ name: 'books' })} current={isBooks}>
             书目
           </NavLink>
+          <NavLink to={routePath({ name: 'ranks' })} current={route.name === 'ranks'}>
+            榜单
+          </NavLink>
           <NavLink to={routePath({ name: 'check' })} current={route.name === 'check'}>
             数据体检
           </NavLink>
@@ -38,6 +42,7 @@ export const App = () => {
         {route.name === 'book-edit' ? <BookEditPage id={route.id} /> : null}
         {route.name === 'novel' ? <NovelPage id={route.id} /> : null}
         {route.name === 'annotate' ? <AnnotatePage id={route.id} /> : null}
+        {route.name === 'ranks' ? <RanksPage /> : null}
         {route.name === 'check' ? <CheckPage /> : null}
       </main>
     </div>

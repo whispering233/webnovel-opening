@@ -16,6 +16,7 @@ import { runManualImport, runWebDownload, type DownloadFileDeps } from '../../..
 import { runImport } from '../../../../scripts/annotate/store.ts';
 import { countNonWhitespace, decodeBuffer } from '../../../../scripts/split/text.ts';
 import { validateBookForApi } from './book-validation.ts';
+import { ApiError } from './api-error.ts';
 import { buildCheckData } from './check-service.ts';
 import {
   fail,
@@ -27,6 +28,7 @@ import {
   writeFileAtomic,
 } from './io.ts';
 import { readSplitReportFile, runSplitService, saveSplitExclusions } from './split-service.ts';
+import { collectRankPeriod, generateBooksFromRank, getRankHistoryView, getRanksView } from './rank-service.ts';
 
 export type AdminAppDeps = {
   root?: string;
@@ -35,17 +37,6 @@ export type AdminAppDeps = {
   sleep?: (ms: number) => Promise<void>;
   browserPath?: string | null;
 };
-
-class ApiError extends Error {
-  code: string;
-  data?: unknown;
-
-  constructor(code: string, message: string, data?: unknown) {
-    super(message);
-    this.code = code;
-    this.data = data;
-  }
-}
 
 const defaultRoot = (): string => resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 
@@ -136,6 +127,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
   const root = deps.root ?? defaultRoot();
   const now = deps.now ?? (() => new Date().toISOString());
   const app = new Hono();
+  let collectInFlight = false;
 
   app.onError((error, c) => {
     if (error instanceof ApiError) return c.json(fail(error.code, error.data ?? { message: error.message }));
@@ -229,6 +221,66 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     writeFileAtomic(bookPath, `${JSON.stringify(result.bookFile, null, 2)}\n`);
     const mtimeMs = statSync(bookPath).mtimeMs;
     return c.json(ok({ path: bookPath, updatedAt: result.updatedAt, mtimeMs }));
+  });
+
+  app.post('/api/books/from-rank', async (c) => {
+    const body = await readJsonBody(c.req.raw);
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return c.json(fail('1001', { message: '请求体必须是对象' }));
+    }
+    const data = generateBooksFromRank({ root, now, items: (body as Record<string, unknown>).items });
+    return c.json(ok(data));
+  });
+
+  app.get('/api/ranks', (c) => {
+    const data = getRanksView({
+      root,
+      board: c.req.query('board'),
+      period: c.req.query('period'),
+      q: c.req.query('q'),
+    });
+    return c.json(ok(data));
+  });
+
+  app.get('/api/ranks/history', (c) => {
+    const data = getRankHistoryView({ root, q: c.req.query('q') ?? '' });
+    return c.json(ok(data));
+  });
+
+  app.post('/api/ranks/collect', async (c) => {
+    const body = await readJsonBody(c.req.raw);
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return c.json(fail('1001', { message: '请求体必须是对象' }));
+    }
+    const record = body as Record<string, unknown>;
+    if (typeof record.boardId !== 'string' || record.boardId.trim() === '') {
+      return c.json(fail('1001', { path: 'boardId', message: 'boardId 必须是非空字符串' }));
+    }
+    if (typeof record.period !== 'string') {
+      return c.json(fail('1001', { path: 'period', message: 'period 必须是 YYYY-MM' }));
+    }
+    if (record.confirmShrink !== undefined && typeof record.confirmShrink !== 'boolean') {
+      return c.json(fail('1001', { path: 'confirmShrink', message: 'confirmShrink 必须是布尔值' }));
+    }
+    if (collectInFlight) {
+      return c.json(fail('1006', { boardId: record.boardId, periodKey: record.period, kind: 'collect-busy' }));
+    }
+    collectInFlight = true;
+    try {
+      const data = await collectRankPeriod({
+        root,
+        now,
+        fetchPage: deps.fetchPage,
+        sleep: deps.sleep,
+        browserPath: deps.browserPath,
+        boardId: record.boardId,
+        period: record.period,
+        confirmShrink: record.confirmShrink === true,
+      });
+      return c.json(ok(data));
+    } finally {
+      collectInFlight = false;
+    }
   });
 
   app.get('/api/novels/:id/acquisition', (c) => {

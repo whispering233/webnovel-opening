@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { BookFile } from '@webnovel/schema';
+import type { BookFile, RankRecord } from '@webnovel/schema';
 import { createApp } from './app.ts';
 import type { Envelope } from './io.ts';
 
@@ -499,6 +499,341 @@ test('后台服务与管线 API 集成', async () => {
     assert.equal(filteredBooks.length, 1);
     assert.equal(filteredBooks[0]?.id, 'test-book');
     assert.equal(filteredBooks[0]?.sampleStatus, 'qualified');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('榜单查询与采集 API', async () => {
+  const root = makeRoot();
+  const fixture = readFileSync(join(repoRoot, 'scripts', 'collect', 'fixtures', 'qidian-rank-page.html'), 'utf8');
+  const now = () => '2026-12-15T00:00:00Z';
+  try {
+    const app = createApp({ root, now, sleep: async () => {}, fetchPage: async () => fixture });
+    const empty = dataOf<{
+      boards: Array<{ id: string }>;
+      platforms: Array<{ id: string; syncedAt: string | null }>;
+      boardId: string;
+      periodKey: string | null;
+      periods: string[];
+      records: RankRecord[];
+      books: Array<{ id: string; title: string; sourceUrl: string | null }>;
+    }>(await jsonCall(app, '/api/ranks'));
+    assert.equal(empty.boards[0]?.id, 'qidian-monthly-ticket');
+    assert.ok(empty.platforms.some((platform) => platform.id === 'qidian'));
+    assert.equal(empty.periodKey, null);
+    assert.deepEqual(empty.periods, []);
+    assert.deepEqual(empty.records, []);
+    assert.deepEqual(empty.books, []);
+    expectCode(await jsonCall(app, '/api/ranks/history?q='), '1001');
+
+    const collectBody = { boardId: 'qidian-monthly-ticket', period: '2026-11' };
+    expectCode(await jsonCall(app, '/api/ranks/collect', postJson({ ...collectBody, period: '2026-12' })), '1001');
+    expectCode(await jsonCall(app, '/api/ranks/collect', postJson({ ...collectBody, boardId: 'nope' })), '1001');
+    expectCode(await jsonCall(app, '/api/ranks/collect', postJson({ ...collectBody, period: '2026-13' })), '1001');
+    const written = dataOf<{ boardId: string; periodKey: string; status: string; recordCount: number }>(
+      await jsonCall(app, '/api/ranks/collect', postJson(collectBody)),
+    );
+    assert.deepEqual(written, { boardId: 'qidian-monthly-ticket', periodKey: '2026-11', status: 'written', recordCount: 2 });
+    const unchanged = dataOf<{ status: string; recordCount: number }>(await jsonCall(app, '/api/ranks/collect', postJson(collectBody)));
+    assert.equal(unchanged.status, 'unchanged');
+    const rankFile = join(root, 'data', 'library', 'ranks', 'qidian-monthly-ticket-2026-11.json');
+    const stored = JSON.parse(readFileSync(rankFile, 'utf8')) as { records: RankRecord[] };
+    assert.equal(stored.records.length, 2);
+    assert.equal(new Set(stored.records.map((record) => record.capturedAt)).size, 1);
+
+    const oneRecordHtml = fixture.slice(0, fixture.indexOf('<li data-rid="2"')) + '</ul></div></div></div></body></html>';
+    const shrinkApp = createApp({ root, now, sleep: async () => {}, fetchPage: async () => oneRecordHtml });
+    const refused = await jsonCall(shrinkApp, '/api/ranks/collect', postJson(collectBody));
+    expectCode(refused, '1006');
+    const refusedData = refused.body.data as { kind?: string; reasons?: string[]; periodKey?: string };
+    assert.equal(refusedData.kind, 'shrink-refusal');
+    assert.equal(refusedData.periodKey, '2026-11');
+    assert.ok((refusedData.reasons?.length ?? 0) > 0);
+    assert.equal(JSON.parse(readFileSync(rankFile, 'utf8')).records.length, 2);
+    const confirmed = dataOf<{ status: string; recordCount: number }>(
+      await jsonCall(shrinkApp, '/api/ranks/collect', postJson({ ...collectBody, confirmShrink: true })),
+    );
+    assert.equal(confirmed.status, 'written');
+    assert.equal(confirmed.recordCount, 1);
+
+    const brokenApp = createApp({
+      root,
+      now,
+      sleep: async () => {},
+      fetchPage: async () => '<html><head><title>2026年11月</title></head><body></body></html>',
+    });
+    expectCode(await jsonCall(brokenApp, '/api/ranks/collect', postJson({ ...collectBody, period: '2026-10' })), '1007');
+    const rateLimited = createApp({
+      root,
+      now,
+      sleep: async () => {},
+      fetchPage: async () => {
+        throw new Error('HTTP 429 too many requests');
+      },
+    });
+    const limited = await jsonCall(rateLimited, '/api/ranks/collect', postJson({ ...collectBody, period: '2026-10' }));
+    expectCode(limited, '1008');
+    assert.equal((limited.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 60);
+
+    let markEntered: () => void = () => {};
+    let releaseFetch: () => void = () => {};
+    const entered = new Promise<void>((resolve) => {
+      markEntered = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseFetch = resolve;
+    });
+    const busyRoot = makeRoot();
+    const busyApp = createApp({
+      root: busyRoot,
+      now,
+      sleep: async () => {},
+      fetchPage: async () => {
+        markEntered();
+        await gate;
+        return fixture;
+      },
+    });
+    const first = busyApp.request('/api/ranks/collect', postJson(collectBody));
+    await entered;
+    const busy = await jsonCall(busyApp, '/api/ranks/collect', postJson({ ...collectBody, period: '2026-10' }));
+    expectCode(busy, '1006');
+    assert.equal((busy.body.data as { kind?: string }).kind, 'collect-busy');
+    releaseFetch();
+    const firstBody = (await (await first).json()) as Envelope;
+    assert.equal(firstBody.code, '0');
+    rmSync(busyRoot, { recursive: true, force: true });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('榜单快照查询与按书历史', async () => {
+  const root = makeRoot();
+  const ranksDir = join(root, 'data', 'library', 'ranks');
+  mkdirSync(ranksDir, { recursive: true });
+  const rec = (over: Partial<RankRecord>): RankRecord => ({
+    boardId: 'qidian-monthly-ticket',
+    platformBookId: '1050460263',
+    bookId: null,
+    platformTitle: '神宠供应商',
+    platformAuthorId: '400116550',
+    platformAuthorName: '轻泉流响',
+    platformCategory: ['轻小说', '原生幻想'],
+    platformStatus: 'serializing',
+    periodType: 'month',
+    periodKey: '2026-11',
+    rank: 1,
+    rankBucket: null,
+    metricKey: null,
+    metricValue: null,
+    capturedAt: '2026-12-14T00:00:00Z',
+    sourceKind: 'crawl',
+    sourceUrl: null,
+    ...over,
+  });
+  const writeRank = (periodKey: string, records: RankRecord[]): void => {
+    writeFileSync(
+      join(ranksDir, `qidian-monthly-ticket-${periodKey}.json`),
+      `${JSON.stringify({ boardId: 'qidian-monthly-ticket', periodKey, records }, null, 2)}\n`,
+      'utf8',
+    );
+  };
+  writeRank('2026-10', [rec({ periodKey: '2026-10', rank: 18, bookId: 'shen-chong' })]);
+  writeRank('2026-11', [
+    rec({ rank: 1, bookId: 'shen-chong' }),
+    rec({ rank: 1, sourceKind: 'api', platformTitle: '神宠供应商', capturedAt: '2026-12-15T00:00:00Z', bookId: 'shen-chong' }),
+    rec({ rank: 2, platformBookId: '999', platformTitle: '另一本书', platformAuthorId: '777', platformAuthorName: '另一作者', platformCategory: [] }),
+  ]);
+  const book = baseBook('shen-chong');
+  book.book.title = '神宠供应商';
+  book.book.platformBookId = '1050460263';
+  book.book.sourceUrl = 'https://daosearch.io/qidian/book/1050460263';
+  writeFileSync(join(root, 'data/library/books/shen-chong.json'), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
+  try {
+    const app = createApp({ root, now: () => '2026-12-15T00:00:00Z' });
+    const snapshot = dataOf<{
+      boardId: string;
+      periodKey: string | null;
+      periods: string[];
+      records: RankRecord[];
+      books: Array<{ id: string; title: string; sourceUrl: string | null }>;
+    }>(await jsonCall(app, '/api/ranks?board=qidian-monthly-ticket&period=2026-11'));
+    assert.deepEqual(snapshot.periods, ['2026-10', '2026-11']);
+    assert.equal(snapshot.periodKey, '2026-11');
+    assert.equal(snapshot.records.length, 3);
+    assert.equal(snapshot.records[0]?.sourceKind, 'api');
+    assert.equal(snapshot.records.filter((record) => record.platformBookId === '1050460263').length, 2);
+    assert.deepEqual(snapshot.books, [
+      { id: 'shen-chong', title: '神宠供应商', sourceUrl: 'https://daosearch.io/qidian/book/1050460263' },
+    ]);
+    const filtered = dataOf<{ records: RankRecord[] }>(
+      await jsonCall(app, '/api/ranks?q=' + encodeURIComponent('另一')),
+    ).records;
+    assert.equal(filtered.length, 1);
+    assert.equal(filtered[0]?.platformBookId, '999');
+
+    const history = dataOf<{
+      matchedBooks: number;
+      truncated: boolean;
+      books: Array<{
+        platformId: string;
+        platformBookId: string;
+        bookId: string | null;
+        platformTitle: string | null;
+        sourceUrl: string | null;
+        records: RankRecord[];
+      }>;
+    }>(await jsonCall(app, '/api/ranks/history?q=' + encodeURIComponent('神宠')));
+    assert.equal(history.matchedBooks, 1);
+    assert.equal(history.truncated, false);
+    assert.equal(history.books[0]?.bookId, 'shen-chong');
+    assert.equal(history.books[0]?.sourceUrl, 'https://daosearch.io/qidian/book/1050460263');
+    assert.equal(history.books[0]?.records.length, 3);
+    assert.equal(history.books[0]?.records[0]?.periodKey, '2026-11');
+    const byId = dataOf<{ matchedBooks: number }>(await jsonCall(app, '/api/ranks/history?q=999'));
+    assert.equal(byId.matchedBooks, 1);
+    const byAuthor = dataOf<{ matchedBooks: number }>(await jsonCall(app, '/api/ranks/history?q=' + encodeURIComponent('轻泉')));
+    assert.equal(byAuthor.matchedBooks, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('按书历史 50 本截断', async () => {
+  const root = makeRoot();
+  const ranksDir = join(root, 'data', 'library', 'ranks');
+  mkdirSync(ranksDir, { recursive: true });
+  const records: RankRecord[] = Array.from({ length: 51 }, (_, index) => ({
+    boardId: 'qidian-monthly-ticket',
+    platformBookId: String(1000 + index),
+    bookId: null,
+    platformTitle: '同名书',
+    platformAuthorId: '1',
+    platformAuthorName: '作者',
+    platformCategory: [],
+    platformStatus: 'serializing',
+    periodType: 'month',
+    periodKey: '2026-11',
+    rank: index + 1,
+    rankBucket: null,
+    metricKey: null,
+    metricValue: null,
+    capturedAt: '2026-12-14T00:00:00Z',
+    sourceKind: 'crawl',
+    sourceUrl: null,
+  }));
+  writeFileSync(
+    join(ranksDir, 'qidian-monthly-ticket-2026-11.json'),
+    `${JSON.stringify({ boardId: 'qidian-monthly-ticket', periodKey: '2026-11', records }, null, 2)}\n`,
+    'utf8',
+  );
+  try {
+    const app = createApp({ root, now: () => '2026-12-15T00:00:00Z' });
+    const history = dataOf<{ matchedBooks: number; truncated: boolean; books: unknown[] }>(
+      await jsonCall(app, '/api/ranks/history?q=' + encodeURIComponent('同名书')),
+    );
+    assert.equal(history.matchedBooks, 51);
+    assert.equal(history.truncated, true);
+    assert.equal(history.books.length, 50);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('从榜单生成书目 API 与 bookId 回填', async () => {
+  const root = makeRoot();
+  const ranksDir = join(root, 'data', 'library', 'ranks');
+  mkdirSync(ranksDir, { recursive: true });
+  const rec = (over: Partial<RankRecord>): RankRecord => ({
+    boardId: 'qidian-monthly-ticket',
+    platformBookId: '1050460263',
+    bookId: null,
+    platformTitle: '神宠供应商',
+    platformAuthorId: '400116550',
+    platformAuthorName: '轻泉流响',
+    platformCategory: ['轻小说', '原生幻想'],
+    platformStatus: 'serializing',
+    periodType: 'month',
+    periodKey: '2026-11',
+    rank: 1,
+    rankBucket: null,
+    metricKey: null,
+    metricValue: null,
+    capturedAt: '2026-12-14T00:00:00Z',
+    sourceKind: 'crawl',
+    sourceUrl: null,
+    ...over,
+  });
+  const writeRank = (periodKey: string, records: RankRecord[]): void => {
+    writeFileSync(
+      join(ranksDir, `qidian-monthly-ticket-${periodKey}.json`),
+      `${JSON.stringify({ boardId: 'qidian-monthly-ticket', periodKey, records }, null, 2)}\n`,
+      'utf8',
+    );
+  };
+  writeRank('2026-10', [rec({ periodKey: '2026-10', rank: 18 })]);
+  writeRank('2026-11', [
+    rec({ rank: 1 }),
+    rec({ rank: 2, platformBookId: '999', platformTitle: '另一本书', platformAuthorId: '777', platformAuthorName: '另一作者', platformCategory: [] }),
+    rec({ rank: 3, platformBookId: '888', platformTitle: '第三本', platformAuthorId: '666', platformAuthorName: '第三作者', platformCategory: [] }),
+  ]);
+  try {
+    const app = createApp({ root, now: () => '2026-12-15T00:00:00Z' });
+    const payload = {
+      items: [
+        { platformId: 'qidian', platformBookId: '1050460263' },
+        { platformId: 'qidian', platformBookId: '999', slug: 'custom-book' },
+        { platformId: 'qidian', platformBookId: 'missing' },
+        { platformId: 'nope', platformBookId: '1' },
+        { platformId: 'qidian', platformBookId: '888', slug: 'Bad Slug' },
+        { platformId: 'qidian', platformBookId: '888', slug: 'custom-book' },
+      ],
+    };
+    const generated = dataOf<{
+      results: Array<{ platformBookId: string; platformId: string; slug: string; status: string; code?: string; periodKey?: string; authorId?: string }>;
+    }>(await jsonCall(app, '/api/books/from-rank', postJson(payload)));
+    assert.equal(generated.results.length, 6);
+    assert.equal(generated.results[0]?.status, 'created');
+    assert.equal(generated.results[0]?.slug, 'qidian-1050460263');
+    assert.equal(generated.results[0]?.periodKey, '2026-11');
+    assert.equal(generated.results[0]?.authorId, 'qidian-a400116550');
+    assert.equal(generated.results[1]?.status, 'created');
+    assert.equal(generated.results[1]?.slug, 'custom-book');
+    assert.equal(generated.results[2]?.status, 'failed');
+    assert.equal(generated.results[2]?.code, '1002');
+    assert.equal(generated.results[3]?.status, 'failed');
+    assert.equal(generated.results[3]?.code, '1001');
+    assert.equal(generated.results[4]?.status, 'failed');
+    assert.equal(generated.results[4]?.code, '1001');
+    assert.equal(generated.results[5]?.status, 'failed');
+    assert.equal(generated.results[5]?.code, '1001');
+
+    const bookDoc = JSON.parse(readFileSync(join(root, 'data/library/books/qidian-1050460263.json'), 'utf8')) as BookFile;
+    assert.equal(bookDoc.book.title, '神宠供应商');
+    assert.equal(bookDoc.book.importanceTier, 'untiered');
+    assert.deepEqual(bookDoc.book.includedReason, ['由榜单快照生成，待确认']);
+    assert.equal(bookDoc.authors[0]?.authorId, 'qidian-a400116550');
+    const oct = JSON.parse(readFileSync(join(ranksDir, 'qidian-monthly-ticket-2026-10.json'), 'utf8')) as { records: RankRecord[] };
+    const nov = JSON.parse(readFileSync(join(ranksDir, 'qidian-monthly-ticket-2026-11.json'), 'utf8')) as { records: RankRecord[] };
+    assert.equal(oct.records[0]?.bookId, 'qidian-1050460263');
+    assert.equal(nov.records.find((record) => record.platformBookId === '1050460263')?.bookId, 'qidian-1050460263');
+    assert.equal(nov.records.find((record) => record.platformBookId === '999')?.bookId, 'custom-book');
+    assert.equal(nov.records.find((record) => record.platformBookId === '888')?.bookId, null);
+
+    const skipped = dataOf<{ results: Array<{ status: string; reason?: string }> }>(
+      await jsonCall(app, '/api/books/from-rank', postJson({ items: [{ platformId: 'qidian', platformBookId: '1050460263', slug: 'another-slug' }] })),
+    );
+    assert.equal(skipped.results[0]?.status, 'skipped');
+    assert.ok(skipped.results[0]?.reason?.includes('qidian-1050460263'));
+
+    const view = dataOf<{ records: RankRecord[]; books: Array<{ id: string; title: string; sourceUrl: string | null }> }>(
+      await jsonCall(app, '/api/ranks?period=2026-11'),
+    );
+    assert.equal(view.records.find((record) => record.platformBookId === '1050460263')?.bookId, 'qidian-1050460263');
+    assert.ok(view.books.some((book) => book.id === 'qidian-1050460263' && book.title === '神宠供应商'));
+    expectCode(await jsonCall(app, '/api/books/from-rank', postJson({ items: [] })), '1001');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

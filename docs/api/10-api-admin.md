@@ -37,7 +37,7 @@
 
 冲突检测：`PUT` 请求可带 `If-Match: "<mtimeMs>"`、`X-Expected-Mtime: <mtimeMs>` 或查询参数 `expectedMtime`；与当前 mtime 不一致时返回 1006，`data` 含 `expectedMtime` 与 `currentMtime`。写入成功后返回 `data`：`{ path, updatedAt, mtimeMs }`；服务端不执行 `git add`。人工确认的标注草稿内容也通过本接口落盘；`annotation-drafts` 本身不自动写入事实源。`state∈{absent,na}` 时六个位置字段必须全空；保存/导入时累计坐标由服务端结合本机正文复核（缺语料时返回 1003 或拒绝无法校验的坐标）。
 
-## POST /books/from-rank（未实现）
+## POST /books/from-rank
 
 从榜单记录生成书目草稿（单本或批量）。
 
@@ -208,7 +208,7 @@
 
 `data`：`{ draftId, status: "pending", itemCount, warnings }`。人工确认后的观测通过 `PUT /books/{id}` 写入事实源；草稿被拒绝或未确认时不得出现在事实源、静态站或构建产物中。项目内不调用 LLM；`producer` 记录草稿来源（如外部 agent CLI 标识）。
 
-## GET /ranks（未实现）
+## GET /ranks
 
 查询榜单快照（按期视图）。
 
@@ -226,7 +226,7 @@
 - `records`：选中期的 `RankRecord` 数组；按 `rank` 升序，同一键多源记录全部并列返回，不自动取舍；不提供分页；
 - `books`：`records` 中已绑定书目的摘要 `[{ id, title, sourceUrl }]`（按 `bookId` 去重），供页面显示书名链接与 DaoSearch 归因链接。
 
-## GET /ranks/history（未实现）
+## GET /ranks/history
 
 按书查看跨期名次；只读。
 
@@ -241,7 +241,7 @@
 - 顶层 `platformTitle` / `platformAuthorName` 取最新一期记录；`bookId` 为空或已绑定书目 id；`sourceUrl` 为已绑定书目的 DaoSearch 归因链接（无则 null）；
 - 无匹配返回 `books: []`，不视为错误。
 
-## POST /ranks/collect（未实现）
+## POST /ranks/collect
 
 后台单期同步采集（top100、已结束月份）。只支持月度榜的起点页面采集；不提供当前月、区间批量、top 可选、分类榜，也不接入 DaoSearch `rank-history`/`/history`。
 
