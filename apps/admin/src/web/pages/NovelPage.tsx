@@ -645,6 +645,9 @@ export const NovelPage = ({ id }: { id: string }) => {
               <label className="field">
                 <span className="label-text">书籍页 URL（必填）</span>
                 <input value={downloadUrl} onChange={(event) => setDownloadUrl(event.target.value)} placeholder="https://www.qishuxia.com/book/..." />
+                <span className="small muted">
+                  奇书网页面虽有整本 TXT，但整本会超出样本范围并可能包含付费内容；这里只逐章抓取连续正文章，达到 30 章或约 10 万字即停。
+                </span>
               </label>
             )}
             <div className="notice notice-info">
@@ -678,7 +681,9 @@ export const NovelPage = ({ id }: { id: string }) => {
                   aria-label="抓取进度"
                 />
                 <p className="small muted">
-                  单次只抓这一本书，按章串行请求（单章间隔约 3 秒，限速 20 次/分）；同步等待抓取完成后才写入本地文件。
+                  {downloadSource === 'qishuxia'
+                    ? '奇书网虽有整本 TXT，但整本会超出样本范围并可能包含付费内容；这里只逐章抓取连续章节，达到 30 章或约 10 万字即停。单次只抓这一本书，按章串行请求（单章间隔约 3 秒，限速 20 次/分）；同步等待抓取完成后才写入本地文件。'
+                    : '单次只抓这一本书，按章串行请求（单章间隔约 3 秒，限速 20 次/分）；同步等待抓取完成后才写入本地文件。'}
                 </p>
               </div>
             ) : null}
