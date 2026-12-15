@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fetchDomWithRetry, resolveBrowser } from './browser.ts';
 import { COLLECT } from './config.ts';
 import { collectBoard, type CollectDeps } from './collect.ts';
@@ -29,12 +29,19 @@ const main = async (): Promise<number> => {
   const args = parseArgs(process.argv.slice(2));
   const browserPath = resolveBrowser();
   const libraryRoot = resolve('data', 'library');
+  const booksDir = join(libraryRoot, 'books');
 
   const deps: CollectDeps = {
     fetchPage: (url) => fetchDomWithRetry(url, { browserPath }),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null),
     writeFile: (path, content) => writeFileSync(path, content, 'utf8'),
+    listBookFiles: () =>
+      existsSync(booksDir)
+        ? readdirSync(booksDir)
+            .filter((name) => name.endsWith('.json'))
+            .map((name) => join(booksDir, name))
+        : [],
     now: () => new Date().toISOString(),
     log: (message) => process.stdout.write(`${message}\n`),
   };

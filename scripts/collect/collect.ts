@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { platformsFileSchema, rankFileSchema, type RankRecord } from '../../packages/schema/src/index.ts';
+import { bookFileSchema, platformsFileSchema, rankFileSchema, type RankRecord } from '../../packages/schema/src/index.ts';
 import { COLLECT } from './config.ts';
 import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
 import { buildRankUrl, expandPeriods, parseRankPage } from './qidian-rank.ts';
@@ -8,6 +8,7 @@ export type CollectDeps = {
   sleep: (ms: number) => Promise<void>;
   readFile: (path: string) => string | null;
   writeFile: (path: string, content: string) => void;
+  listBookFiles: () => string[];
   now: () => string;
   log: (message: string) => void;
 };
@@ -21,10 +22,16 @@ export type CollectOptions = {
   libraryRoot: string;
 };
 
+export type CollectPeriodOutcome =
+  | { periodKey: string; status: 'written'; recordCount: number }
+  | { periodKey: string; status: 'unchanged'; recordCount: number }
+  | { periodKey: string; status: 'refused'; recordCount: number; kind: 'shrink-refusal' | 'empty'; reasons: string[] };
+
 export type CollectResult = {
   written: string[];
   unchanged: string[];
   refused: string[];
+  periods: CollectPeriodOutcome[];
 };
 
 const parseJson = <T>(raw: string, label: string, decode: (value: unknown) => T): T => {
@@ -48,6 +55,29 @@ const loadBoard = (libraryRoot: string, boardId: string, readFile: CollectDeps['
   return { board, template: board.sourceUrlTemplate };
 };
 
+const buildBookIdResolver = (
+  platformId: string,
+  deps: CollectDeps,
+): ((platformBookId: string) => string | null) => {
+  const owners = new Map<string, string>();
+  for (const file of deps.listBookFiles()) {
+    const raw = deps.readFile(file);
+    if (raw === null) continue;
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    const parsed = bookFileSchema.safeParse(json);
+    if (!parsed.success) continue;
+    const { book } = parsed.data;
+    if (book.platformId !== platformId) continue;
+    owners.set(book.platformBookId, book.id);
+  }
+  return (platformBookId) => owners.get(platformBookId) ?? null;
+};
+
 export const collectBoard = async (options: CollectOptions, deps: CollectDeps): Promise<CollectResult> => {
   const { board, template } = loadBoard(options.libraryRoot, options.boardId, deps.readFile);
 
@@ -59,7 +89,8 @@ export const collectBoard = async (options: CollectOptions, deps: CollectDeps): 
 
   const interval = Math.ceil(60_000 / COLLECT.rateLimitPerMinute);
   const pageCount = pagesNeeded(options.top, COLLECT.pageSize);
-  const result: CollectResult = { written: [], unchanged: [], refused: [] };
+  const result: CollectResult = { written: [], unchanged: [], refused: [], periods: [] };
+  const resolveBookId = buildBookIdResolver(board.platformId, deps);
 
   for (const period of periods) {
     deps.log(`[${board.id} ${period}] 抓取 ${pageCount} 页，每页间隔 ${interval} ms`);
@@ -110,6 +141,7 @@ export const collectBoard = async (options: CollectOptions, deps: CollectDeps): 
     if (incoming.length === 0) {
       deps.log(`  [WARN] ${period} 没有采到任何记录，跳过`);
       result.refused.push(period);
+      result.periods.push({ periodKey: period, status: 'refused', recordCount: 0, kind: 'empty', reasons: ['该期没有采到任何记录'] });
       continue;
     }
     if (incoming.length > options.top) incoming.splice(options.top);
@@ -118,16 +150,18 @@ export const collectBoard = async (options: CollectOptions, deps: CollectDeps): 
     const existingRaw = deps.readFile(file);
     const existing = existingRaw === null ? [] : parseJson(existingRaw, file, (value) => rankFileSchema.parse(value).records);
 
-    const outcome = mergeCrawl({ existing, incoming, forceShrink: options.forceShrink });
+    const outcome = mergeCrawl({ existing, incoming, forceShrink: options.forceShrink, bookIdResolver: resolveBookId });
     if (outcome.kind === 'refused') {
       deps.log(`  [REFUSED] ${period}：${outcome.details.join('；')}`);
       deps.log('            确认要接受这次收缩，请加 --force-shrink 重跑');
       result.refused.push(period);
+      result.periods.push({ periodKey: period, status: 'refused', recordCount: incoming.length, kind: 'shrink-refusal', reasons: outcome.details });
       continue;
     }
     if (outcome.kind === 'unchanged') {
       deps.log(`  [SKIP] ${period} 与既有快照一致（${incoming.length} 条）`);
       result.unchanged.push(period);
+      result.periods.push({ periodKey: period, status: 'unchanged', recordCount: outcome.records.length });
       continue;
     }
 
@@ -140,12 +174,14 @@ export const collectBoard = async (options: CollectOptions, deps: CollectDeps): 
     if (options.dryRun) {
       deps.log(`  [DRY] ${period} 将写入 ${outcome.records.length} 条（新增 ${outcome.added}，删除 ${outcome.removed}，换人 ${outcome.rewritten}）→ ${file}`);
       result.written.push(period);
+      result.periods.push({ periodKey: period, status: 'written', recordCount: outcome.records.length });
       continue;
     }
 
     deps.writeFile(file, `${JSON.stringify(verified.data, null, 2)}\n`);
     deps.log(`  [WRITE] ${period} ${outcome.records.length} 条（新增 ${outcome.added}，删除 ${outcome.removed}，换人 ${outcome.rewritten}）→ ${file}`);
     result.written.push(period);
+    result.periods.push({ periodKey: period, status: 'written', recordCount: outcome.records.length });
   }
 
   return result;

@@ -2,21 +2,10 @@
 
 清单约定见仓库根 [`AGENTS.md`](../../AGENTS.md)「任务卡片」。
 
-### T01 修复榜单 bookId 绑定与重抓幂等
-- **目标**：已有/新建书目能绑定到所有期同 `(platformId, platformBookId)` 的榜单记录；重抓保留既有 `bookId`，平台作者/分类/状态字段变化能被识别；共享采集逻辑返回逐期结果（状态、记录数、拒绝原因，区分零记录异常与收缩保护）。
-- **改动范围**：`scripts/collect/**`（`merge.ts`、`collect.ts`、`book-draft.ts`、`books.ts`、`ranks.ts`、`self-test.ts` 及同目录必要辅助模块）。不改后台、不改 schema、不改文档。
-- **依赖**：无
-- **验收**：
-  1. `pnpm data:collect:test` 全绿，新增覆盖：按书目回填与重抓保留 `bookId`、`sameExceptCapturedAt` 比对平台作者/分类/状态、`data:books` 拒绝重复平台书目并回填所有期 `bookId`、`collectBoard` 逐期结果区分零记录异常与收缩拒绝
-  2. `pnpm typecheck` 通过
-  3. `git diff --stat` 仅含改动范围内文件，未改动 `data/library/**`
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/10-pipeline.md` §8.2.3、§8.3；`docs/db/10-db-library.md` `rank_record`
-
 ### T02 榜单数据管理端到端（后台 API 与榜单页）
 - **目标**：后台新增「榜单」页双 Tab（按期快照 / 按书历史），可按已结束月份单期 top100 同步采集（收缩/换人/缺号拒绝后页内展示差异并二次确认），查看多源并列记录与归因链接，勾选未绑定记录生成书目草稿（默认 slug `{platformId}-{platformBookId}` 可改）并回填全期 `bookId`。
 - **改动范围**：`apps/admin/src/server/**`、`apps/admin/src/web/**`（榜单页、组件、路由、导航、API 客户端、样式）、`docs/api/00-api-index.md`、`docs/api/10-api-admin.md`、`docs/design/30-admin.md`（仅对应接口与榜单状态/细节同步）。不改 `scripts/collect/**`、不改 schema。
-- **依赖**：T01
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter ./apps/admin test` 全绿，覆盖 GET `/ranks`（按期/过滤/多源并列/`books` 摘要）、GET `/ranks/history`（按书聚合/50 本截断/`sourceUrl`）、POST `/ranks/collect`（未结束月份 1001、成功与 unchanged、收缩拒绝 1006 且 `kind=shrink-refusal`、`confirmShrink` 二次确认、并发 1006 且 `kind=collect-busy`、零记录或外部异常 1007）、POST `/books/from-rank`（默认/自定义/非法 slug、最新一期取数、跳过已有、批量逐行结果、全期回填 `bookId`）
   2. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin build` 通过；`docs/api/00-api-index.md` 上述 4 个接口状态改为「已实现」，`docs/design/30-admin.md` 排行榜状态改为「已实现」
@@ -49,7 +38,7 @@
 ### T05 历史榜单回填与零 diff 验证
 - **目标**：事实源补齐 `2025-01` 至 `2026-11` 共 23 期起点月票榜 top100 快照，并完成同轮重抓零 diff 验证。
 - **改动范围**：`data/library/ranks/qidian-monthly-ticket-*.json`（仅榜单快照）。不改代码与文档。
-- **依赖**：T01
+- **依赖**：无
 - **验收**：
   1. `data/library/ranks/` 存在 2025-01..2025-12（12 期）与 2026-01..2026-11（11 期）各 100 条快照；`pnpm data:check --ci` 通过
   2. 立即重跑 `pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100`：退出码 0 且 `git diff --quiet -- data/library/ranks/qidian-monthly-ticket-2026-11.json` 为真（零 diff）

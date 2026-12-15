@@ -11,7 +11,7 @@ import {
   type BookFile,
   type RankRecord,
 } from '../../packages/schema/src/index.ts';
-import { createBookFromRank, type BookDraftDeps } from './book-draft.ts';
+import { createBookFromRank, BookDraftError, type BookDraftDeps } from './book-draft.ts';
 import {
   createDaoSearchClient,
   mapDaoSearchPeriod,
@@ -195,6 +195,57 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     same.kind,
   );
 
+  const preserved = mergeCrawl({
+    existing: [rec({ bookId: 'bound-book', capturedAt: '2026-01-01T00:00:00Z' })],
+    incoming: [rec({ bookId: null })],
+    forceShrink: false,
+  });
+  check(
+    '合并：重抓保留既有 bookId',
+    preserved.kind === 'unchanged' &&
+      (preserved.kind === 'unchanged' ? preserved.records[0]?.bookId : null) === 'bound-book',
+    preserved.kind,
+  );
+
+  const resolved = mergeCrawl({
+    existing: [],
+    incoming: [rec({ bookId: null })],
+    forceShrink: false,
+    bookIdResolver: () => 'owner-book',
+  });
+  check(
+    '合并：无既有记录时按书目回填 bookId',
+    resolved.kind === 'write' && resolved.records[0]?.bookId === 'owner-book',
+    resolved.kind,
+  );
+
+  const fillBound = mergeCrawl({
+    existing: [rec({ capturedAt: '2026-01-01T00:00:00Z' })],
+    incoming: [rec({ capturedAt: '2026-12-14T00:00:00Z' })],
+    forceShrink: false,
+    bookIdResolver: () => 'owner-book',
+  });
+  check(
+    '合并：已有记录回填 bookId 触发写入',
+    fillBound.kind === 'write' && fillBound.records[0]?.bookId === 'owner-book',
+    fillBound.kind,
+  );
+
+  const drifts: Array<{ name: string; patch: Partial<RankRecord> }> = [
+    { name: '平台作者 id', patch: { platformAuthorId: '99999' } },
+    { name: '平台作者名', patch: { platformAuthorName: '新作者' } },
+    { name: '平台分类', patch: { platformCategory: ['轻小说', '都市'] } },
+    { name: '连载状态', patch: { platformStatus: 'completed' } },
+  ];
+  for (const drift of drifts) {
+    const outcome = mergeCrawl({
+      existing: [rec({ capturedAt: '2026-01-01T00:00:00Z' })],
+      incoming: [rec({ capturedAt: '2026-12-14T00:00:00Z', ...drift.patch })],
+      forceShrink: false,
+    });
+    check(`合并：${drift.name}漂移触发写入`, outcome.kind === 'write', outcome.kind);
+  }
+
   const withApi = mergeCrawl({
     existing: [rec({ sourceKind: 'api', platformBookId: '9', rank: 9 })],
     incoming: [rec({})],
@@ -271,6 +322,7 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
         files.set(path, content);
         writes.push(path);
       },
+      listBookFiles: () => [...files.keys()].filter((path) => path.startsWith(join(libRoot, 'books'))),
       now: () => '2026-12-14T00:00:00Z',
       log: () => {},
     };
@@ -286,6 +338,11 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
 
   check('全流程：写入一期', first.written.length === 1, JSON.stringify(first));
   check('全流程：记录数', written.records.length === 2, String(written.records.length));
+  check(
+    '全流程：逐期结果含状态与记录数',
+    first.periods.length === 1 && first.periods[0]?.status === 'written' && first.periods[0]?.recordCount === 2,
+    JSON.stringify(first.periods),
+  );
   check('全流程：首页不足即停，只请求 1 页', world.requests() === 1, String(world.requests()));
   check(
     '全流程：capturedAt 期级常量',
@@ -298,6 +355,61 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
   const writesBefore = world.writes.length;
   const second = await collectBoard({ ...options, periodSpec: '2026-11' }, world.deps);
   check('重跑：零写盘', world.writes.length === writesBefore && second.unchanged.length === 1, `${world.writes.length} vs ${writesBefore} / ${second.unchanged.length}`);
+  check(
+    '重跑：逐期结果为 unchanged',
+    second.periods.length === 1 && second.periods[0]?.status === 'unchanged' && second.periods[0]?.recordCount === 2,
+    JSON.stringify(second.periods),
+  );
+
+  const bookDoc = JSON.stringify(
+    bookFileSchema.parse({
+      book: {
+        id: 'shen-chong',
+        title: '神宠供应商',
+        altTitles: [],
+        platformId: 'qidian',
+        platformBookId: '1050460263',
+        platformCategory: [],
+        platformTags: [],
+        status: 'serializing',
+        genderChannel: 'unknown',
+        wordCount: null,
+        publishStartYear: null,
+        synopsis: null,
+        importanceTier: 'untiered',
+        includedReason: ['测试'],
+        sourceKind: 'crawl',
+        sourceUrl: null,
+        createdAt: '2026-12-14',
+        updatedAt: '2026-12-14',
+        notes: null,
+      },
+      authors: [],
+      novelSource: null,
+      chapters: [],
+      observations: [],
+      evidences: [],
+      metrics: [],
+    }),
+  );
+  world.files.set(join(libRoot, 'books', 'shen-chong.json'), bookDoc);
+  const bound = await collectBoard(options, world.deps);
+  const boundRaw = world.files.get(target) ?? '';
+  const boundRecords = (JSON.parse(boundRaw) as { records: RankRecord[] }).records;
+  check(
+    '全流程：有书目时回填 bookId',
+    bound.written.length === 1 &&
+      boundRecords.find((record) => record.platformBookId === '1050460263')?.bookId === 'shen-chong' &&
+      boundRecords.filter((record) => record.platformBookId !== '1050460263').every((record) => record.bookId === null),
+    JSON.stringify(boundRecords.map((record) => record.bookId)),
+  );
+  const writesAfterBind = world.writes.length;
+  const boundAgain = await collectBoard(options, world.deps);
+  check(
+    '全流程：回填后重抓保留 bookId 且零写盘',
+    boundAgain.unchanged.length === 1 && world.writes.length === writesAfterBind,
+    `${boundAgain.unchanged.length} / ${world.writes.length} vs ${writesAfterBind}`,
+  );
 
   const dryWorld = makeWorld([fixture]);
   const dry = await collectBoard({ ...options, dryRun: true }, dryWorld.deps);
@@ -307,6 +419,14 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
   shrinkWorld.files.set(target, writtenRaw);
   const shrunk = await collectBoard(options, shrinkWorld.deps);
   check('收缩：拒绝写盘', shrunk.refused.length === 1 && shrinkWorld.writes.length === 0, JSON.stringify(shrunk));
+  check(
+    '收缩：逐期结果标记 shrink-refusal 与原因',
+    shrunk.periods.length === 1 &&
+      shrunk.periods[0]?.status === 'refused' &&
+      shrunk.periods[0]?.kind === 'shrink-refusal' &&
+      (shrunk.periods[0]?.reasons.length ?? 0) > 0,
+    JSON.stringify(shrunk.periods),
+  );
 
   const forceWorld = makeWorld([fixture.slice(0, fixture.indexOf('<li data-rid="2"')) + '</ul></div></div></div></body></html>']);
   forceWorld.files.set(target, writtenRaw);
@@ -383,6 +503,7 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     const writes: string[] = [];
     const deps: BookDraftDeps = {
       listRankFiles: () => [...files.keys()].filter((path) => path.includes('ranks')),
+      listBookFiles: () => [...files.keys()].filter((path) => path.startsWith(join(libRoot, 'books'))),
       readFile: (path) => files.get(path) ?? null,
       writeFile: (path, content) => {
         files.set(path, content);
@@ -408,6 +529,49 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     check('草稿：状态来自快照', book.book.status === 'serializing', String(book.book.status));
     check('草稿：新建作者', result.authorCreated && result.authorId === 'qidian-a400116550', result.authorId);
     check('草稿：作者写进 authors.json', world.files.get(join(libRoot, 'authors.json'))?.includes('轻泉流响') === true, '');
+    const backfilled = [...world.files.entries()]
+      .filter(([path]) => path.includes('ranks'))
+      .every(([, content]) => {
+        const doc = JSON.parse(content) as { records: RankRecord[] };
+        return doc.records.every((record) => record.bookId === 'shen-chong');
+      });
+    check(
+      '草稿：回填所有期榜单 bookId',
+      backfilled && result.backfilledRankFiles.length === 2,
+      JSON.stringify(result.backfilledRankFiles),
+    );
+  }
+
+  {
+    const world = makeWorld({ ranks: twoPeriods });
+    const result = createBookFromRank(
+      { platformId: 'qidian', platformBookId: '1050460263', slug: 'qidian-1050460263', libraryRoot: libRoot },
+      world.deps,
+    );
+    check(
+      '草稿：按平台书籍定位并取最新一期',
+      result.bookId === 'qidian-1050460263' && result.periodKey === '2026-11' && result.platformBookId === '1050460263',
+      JSON.stringify(result),
+    );
+  }
+
+  {
+    const world = makeWorld({ ranks: twoPeriods });
+    const created = createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps);
+    let code = '';
+    try {
+      createBookFromRank({ title: '神宠供应商', slug: 'other-slug', libraryRoot: libRoot }, world.deps);
+    } catch (error) {
+      code = error instanceof BookDraftError ? error.code : 'unknown';
+    }
+    check('草稿：同平台书目已存在时报 exists', created.bookId === 'shen-chong' && code === 'exists', code);
+    let missingCode = '';
+    try {
+      createBookFromRank({ platformId: 'qidian', platformBookId: '9999', slug: 'nope', libraryRoot: libRoot }, world.deps);
+    } catch (error) {
+      missingCode = error instanceof BookDraftError ? error.code : 'unknown';
+    }
+    check('草稿：平台书籍不存在时报 not-found', missingCode === 'not-found', missingCode);
   }
 
   {

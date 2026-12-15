@@ -5,11 +5,18 @@ export type MergeOutcome =
   | { kind: 'write'; records: RankRecord[]; added: number; removed: number; rewritten: number }
   | { kind: 'refused'; details: string[] };
 
+const sameStringArray = (left: string[], right: string[]): boolean =>
+  left.length === right.length && left.every((value, index) => value === right[index]);
+
 const sameExceptCapturedAt = (left: RankRecord, right: RankRecord): boolean =>
   left.boardId === right.boardId &&
   left.platformBookId === right.platformBookId &&
   left.bookId === right.bookId &&
   left.platformTitle === right.platformTitle &&
+  left.platformAuthorId === right.platformAuthorId &&
+  left.platformAuthorName === right.platformAuthorName &&
+  sameStringArray(left.platformCategory, right.platformCategory) &&
+  left.platformStatus === right.platformStatus &&
   left.periodType === right.periodType &&
   left.periodKey === right.periodKey &&
   left.rank === right.rank &&
@@ -25,10 +32,18 @@ export const mergeCrawl = (input: {
   existing: RankRecord[];
   incoming: RankRecord[];
   forceShrink: boolean;
+  bookIdResolver?: (platformBookId: string) => string | null;
 }): MergeOutcome => {
   const others = input.existing.filter((record) => record.sourceKind !== 'crawl');
   const oldCrawl = input.existing.filter((record) => record.sourceKind === 'crawl');
-  const incoming = input.incoming;
+  const incoming = input.incoming.map((record) => {
+    if (record.bookId !== null) return record;
+    const previous = input.existing.find(
+      (candidate) => candidate.sourceKind === record.sourceKind && candidate.platformBookId === record.platformBookId,
+    );
+    const bookId = previous?.bookId ?? input.bookIdResolver?.(record.platformBookId) ?? null;
+    return bookId === null ? record : { ...record, bookId };
+  });
 
   if (oldCrawl.length === 0) {
     return { kind: 'write', records: [...others, ...incoming], added: incoming.length, removed: 0, rewritten: 0 };

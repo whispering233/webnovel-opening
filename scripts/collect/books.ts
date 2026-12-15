@@ -24,6 +24,7 @@ const main = (): number => {
   const args = parseArgs(process.argv.slice(2));
   const libraryRoot = resolve('data', 'library');
   const ranksDir = join(libraryRoot, 'ranks');
+  const booksDir = join(libraryRoot, 'books');
 
   const deps: BookDraftDeps = {
     listRankFiles: () =>
@@ -31,6 +32,12 @@ const main = (): number => {
         ? readdirSync(ranksDir)
             .filter((name) => name.endsWith('.json'))
             .map((name) => join(ranksDir, name))
+        : [],
+    listBookFiles: () =>
+      existsSync(booksDir)
+        ? readdirSync(booksDir)
+            .filter((name) => name.endsWith('.json'))
+            .map((name) => join(booksDir, name))
         : [],
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null),
     writeFile: (path, content) => writeFileSync(path, content, 'utf8'),
