@@ -17,6 +17,7 @@ import { DimensionPane } from '../components/annotate/DimensionPane.tsx';
 import { DraftQueuePane } from '../components/annotate/DraftQueuePane.tsx';
 import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
+import { NavLink } from '../components/NavLink.tsx';
 
 export const AnnotatePage = ({ id }: { id: string }) => {
   const [book, setBook] = useState<BookFile | null>(null);
@@ -37,6 +38,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
   const [acceptedDraftId, setAcceptedDraftId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
+  const [saveSucceeded, setSaveSucceeded] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const loadDrafts = useCallback(async () => {
@@ -55,6 +57,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
     setItems({});
     setMessage(null);
     setSaveError(null);
+    setSaveSucceeded(false);
     setAcceptedDraftId(null);
     setAnnotator('admin');
     getBook(id)
@@ -189,6 +192,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
     if (!book) return;
     setSaveError(null);
     setMessage(null);
+    setSaveSucceeded(false);
     try {
       const observations = draft.observations ?? [];
       if (observations.length === 0) throw new Error('草稿不含 observations 内容，无法载入表单');
@@ -207,6 +211,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
   };
 
   const handleRejectDraft = (draftId: string): void => {
+    setSaveSucceeded(false);
     setDrafts((previous) => previous.filter((draft) => draft.draftId !== draftId));
     if (acceptedDraftId === draftId) setAcceptedDraftId(null);
     setMessage(`已拒绝草稿 ${draftId}（未写入事实源）。`);
@@ -217,6 +222,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
     setSaving(true);
     setSaveError(null);
     setMessage(null);
+    setSaveSucceeded(false);
     try {
       if (blockedReason) throw new Error(blockedReason);
       const updated = buildBookFromItems({
@@ -230,6 +236,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
       });
       const saved = await saveBook(id, updated, mtimeMs);
       setMessage(`已保存到 ${saved.path}（观测 ${updated.observations.length} 条 / 引文 ${updated.evidences.length} 条；updatedAt=${saved.updatedAt}）`);
+      setSaveSucceeded(true);
       if (acceptedDraftId) {
         setDrafts((previous) => previous.filter((draft) => draft.draftId !== acceptedDraftId));
         setAcceptedDraftId(null);
@@ -263,6 +270,16 @@ export const AnnotatePage = ({ id }: { id: string }) => {
       {message ? (
         <div className="notice notice-success" role="status">
           <p className="notice-title">{message}</p>
+          {saveSucceeded ? (
+            <div className="row next-step-row">
+              <NavLink className="button button-small" to="/annotate">
+                返回标注工作台列表
+              </NavLink>
+              <NavLink className="button button-small" to="/check">
+                去数据体检
+              </NavLink>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -330,6 +347,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
 
       {book ? (
         <DraftQueuePane
+          bookId={id}
           drafts={drafts}
           error={draftsError}
           onAccept={handleAcceptDraft}

@@ -3,6 +3,7 @@ import type { BookFile } from '@webnovel/schema';
 import { enrichBookMeta, getBook, saveBook } from '../api.ts';
 import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
+import { NavLink } from '../components/NavLink.tsx';
 
 type BookMetaPatch = Partial<BookFile['book']>;
 
@@ -147,11 +148,21 @@ export const BookEditPage = ({ id }: { id: string }) => {
               ))}
             </ul>
           ) : null}
+          <div className="row next-step-row">
+            <NavLink className="button button-small" to={`/novels/${encodeURIComponent(id)}`}>
+              去正文获取与切章
+            </NavLink>
+          </div>
         </div>
       ) : null}
       {message ? (
         <div className="notice notice-success" role="status">
           <p className="notice-title">{message}</p>
+          <div className="row next-step-row">
+            <NavLink className="button button-small" to={`/novels/${encodeURIComponent(id)}`}>
+              去正文获取与切章
+            </NavLink>
+          </div>
         </div>
       ) : null}
 

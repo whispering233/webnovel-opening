@@ -2,21 +2,10 @@
 
 清单与生命周期约定见仓库根 [`AGENTS.md`](../../AGENTS.md)「任务卡片」。
 
-### T03 单书流程闭环
-- **目标**：单书从元数据补齐、正文抓取到切章、标注的操作结果都提供显式下一步；qidian 抓取 URL 自动推导且服务端可省略 `url`；qishuxia 仍手填；正文页首次/再次文案与错误提示统一；标注页支持页内导入外部草稿 JSON。
-- **改动范围**：`apps/admin/src/server/app.ts`、`apps/admin/src/server/app.test.ts`、`apps/admin/src/web/api.ts`、`apps/admin/src/web/pages/BookEditPage.tsx`、`apps/admin/src/web/pages/NovelPage.tsx`、`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/components/annotate/DraftQueuePane.tsx`、`apps/admin/src/web/styles/global.css`；不改 schema、采集器、下载红线、数据
-- **依赖**：无
-- **验收**：
-  1. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/admin build`、`pnpm data:check --ci` 全绿
-  2. `apps/admin/src/server/app.test.ts` 新增并通过：`source=qidian` 省略 `url` 时由书目 `platformBookId` 推导并成功抓取（mock fetch）；qidian 无法推导（缺 `platformBookId` 或 `platformId` 非 qidian）返回 1001；`source=qishuxia` 缺 `url` 返回 1001；失败不覆盖上一版可用 raw
-  3. 隔离环境浏览器冒烟：书目编辑页保存/补齐成功出现「去正文获取与切章」；正文页 qidian 显示只读推导 URL、qishuxia 显示必填 URL 输入、首次/再次文案随本机数据切换、本地校验显示「输入有误」且无 `client`、错误保留已加载状态与报告、上传/抓取成功提供「去切章」（不自动执行）、切章合格提供「去标注工作台」；标注页草稿队列可上传 JSON 文件并刷新出 pending 草稿，保存成功提供返回列表与去数据体检入口
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/30-admin.md#正文获取`、`docs/design/30-admin.md#标注工作台`、`docs/design/30-admin.md#页内闭环原则`、`docs/design/30-admin.md#来源同步与元数据补齐`、`docs/api/10-api-admin.md`「POST /novels/{id}/download」
-
 ### T04 榜单页信息架构重构
 - **目标**：榜单页快照表改为单行 6 列（名次、书名、作者、分类、连载状态、书目状态）；书目状态列只渲染两态图标并支持单条抓取书目数据；左栏提供「抓取本期书目数据」批量动作与统一后的按钮/单榜单表达；移除多选、草稿面板、归因链接列、逐行来源与采集时间列。
 - **改动范围**：`apps/admin/src/web/pages/RanksPage.tsx`、`apps/admin/src/web/components/ranks/SnapshotView.tsx`、`apps/admin/src/web/components/ranks/CollectPanel.tsx`、`apps/admin/src/web/components/ranks/RankRecordsTable.tsx`、`apps/admin/src/web/components/ranks/HistoryView.tsx`、`apps/admin/src/web/components/ranks/rank-display.ts`、`apps/admin/src/web/components/ranks/BookDraftsPanel.tsx`（删除）、`apps/admin/src/web/styles/global.css`；不改榜单采集 API、schema、数据
-- **依赖**：T03
+- **依赖**：无
 - **验收**：
   1. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/admin build`、`pnpm data:check --ci` 全绿
   2. 隔离环境浏览器冒烟：单榜单显示静态信息「榜单：月票榜（起点中文网 · 月度）」；采集按钮为「采集该期榜单 / 重新采集该期榜单」；「抓取本期书目数据」位于采集按钮正下方，本期全部已有书目或期号为空/无快照时禁用并给中性说明；结果展示成功/跳过/失败汇总且失败与跳过项可展开

@@ -154,6 +154,16 @@ pre,
   gap: 8px;
 }
 
+.next-step-row {
+  margin-top: 8px;
+}
+
+.draft-import {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-rule);
+}
+
 .tab-bar {
   display: flex;
   gap: 8px;

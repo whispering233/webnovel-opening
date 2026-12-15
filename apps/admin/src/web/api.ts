@@ -127,6 +127,13 @@ export type DraftSummary = {
   observations?: DraftObservationItem[];
 };
 
+export type DraftImportResult = {
+  draftId: string;
+  status: string;
+  itemCount: number;
+  warnings: string[];
+};
+
 export type CheckItem = { severity: string; path: string; message: string };
 export type CheckSection = { ok: boolean; items: CheckItem[] };
 export type CheckData = {
@@ -337,6 +344,12 @@ export const saveExclusions = (id: string, payload: { excludedLines: number[]; m
 
 export const getDrafts = (id: string): Promise<DraftSummary[]> =>
   apiFetch<DraftSummary[]>(`/novels/${encodeURIComponent(id)}/annotation-drafts?detail=true`);
+
+export const importAnnotationDraft = (id: string, file: File): Promise<DraftImportResult> => {
+  const form = new FormData();
+  form.set('file', file);
+  return apiFetch(`/novels/${encodeURIComponent(id)}/annotation-drafts`, { method: 'POST', body: form });
+};
 
 export const getChapter = async (id: string, no: number): Promise<{ text: string; sha256: string }> => {
   const response = await fetch(`/api/novels/${encodeURIComponent(id)}/chapter/${no}`);

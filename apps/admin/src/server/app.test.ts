@@ -527,6 +527,81 @@ test('后台服务与管线 API 集成', async () => {
   }
 });
 
+test('POST /novels/:id/download 推导 qidian URL 与错误码', async () => {
+  const root = makeRoot();
+  try {
+    const withId = baseBook('derive-book');
+    withId.book.platformId = 'qidian';
+    withId.book.platformBookId = '1050460263';
+    const withoutId = baseBook('no-id-book');
+    const otherPlatform = baseBook('other-platform-book');
+    otherPlatform.book.platformId = 'fanqie';
+    otherPlatform.book.platformBookId = '12345';
+    for (const book of [withId, withoutId, otherPlatform]) {
+      writeFileSync(join(root, 'data/library/books', `${book.book.id}.json`), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
+    }
+
+    const catalogHtml =
+      '<div class="volume"><h3>第一卷：免费<span class="free">免费</span></h3><ul class="cf">' +
+      '<li data-rid="1"><h2 class="book_name"><a href="//www.qidian.com/chapter/1/9001/">第一章：测试</a></h2></li>' +
+      '</ul></div>';
+    const chapterHtml = `<script id="vite-plugin-ssr_pageContext" type="application/json">${JSON.stringify({
+      pageContext: {
+        pageProps: {
+          chapterInfo: {
+            isBuy: 0,
+            vipStatus: 0,
+            chapterName: '第一章：测试',
+            content: '<p>测试正文第一段。</p><p>测试正文第二段。</p>',
+          },
+        },
+      },
+    })}</script>`;
+    const pages = new Map<string, string>([
+      ['https://www.qidian.com/book/1050460263/catalog/', catalogHtml],
+      ['https://www.qidian.com/chapter/1/9001/', chapterHtml],
+    ]);
+    const requests: string[] = [];
+    let networkDown = false;
+    const app = createApp({
+      root,
+      now: () => '2026-12-15T00:00:00Z',
+      fetchPage: async (url: string) => {
+        requests.push(url);
+        if (networkDown) throw new Error('network down');
+        const html = pages.get(url);
+        if (html === undefined) throw new Error(`unexpected URL: ${url}`);
+        return html;
+      },
+      sleep: async () => {},
+    });
+
+    const success = await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'qidian' }));
+    expectCode(success, '0');
+    const meta = dataOf<{ sourceUrl: string; status: string; attempts: unknown[] }>(success);
+    assert.equal(meta.sourceUrl, 'https://www.qidian.com/book/1050460263/');
+    assert.ok(requests.includes('https://www.qidian.com/book/1050460263/catalog/'));
+    const rawPath = join(root, 'data/raw-novel/derive-book.txt');
+    const rawBefore = readFileSync(rawPath, 'utf8');
+    assert.ok(rawBefore.includes('测试正文'));
+
+    networkDown = true;
+    const failed = await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'qidian' }));
+    expectCode(failed, '1007');
+    assert.equal(readFileSync(rawPath, 'utf8'), rawBefore);
+    const failedMeta = JSON.parse(readFileSync(join(root, 'data/raw-novel/derive-book.meta.json'), 'utf8')) as { attempts: unknown[] };
+    assert.ok(failedMeta.attempts.length >= 2);
+
+    const requestCount = requests.length;
+    expectCode(await jsonCall(app, '/api/novels/no-id-book/download', postJson({ source: 'qidian' })), '1001');
+    expectCode(await jsonCall(app, '/api/novels/other-platform-book/download', postJson({ source: 'qidian' })), '1001');
+    expectCode(await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'qishuxia' })), '1001');
+    assert.equal(requests.length, requestCount);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('榜单查询与采集 API', async () => {
   const root = makeRoot();
   const fixture = readFileSync(join(repoRoot, 'scripts', 'collect', 'fixtures', 'qidian-rank-page.html'), 'utf8');

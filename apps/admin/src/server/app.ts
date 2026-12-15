@@ -124,6 +124,20 @@ const errorFromOutcome = (source: DownloadSource, message: string): { code: stri
   return { code: '1004', data: { reason: message } };
 };
 
+const qidianUrlFromBook = (root: string, id: string): string | null => {
+  const bookPath = join(root, 'data', 'library', 'books', `${id}.json`);
+  if (!existsSync(bookPath)) return null;
+  try {
+    const parsed = bookFileSchema.safeParse(JSON.parse(readFileSync(bookPath, 'utf8')) as unknown);
+    if (!parsed.success) return null;
+    const { platformId, platformBookId } = parsed.data.book;
+    if (platformId !== 'qidian' || platformBookId.trim() === '') return null;
+    return `https://www.qidian.com/book/${platformBookId.trim()}/`;
+  } catch {
+    return null;
+  }
+};
+
 export const createApp = (deps: AdminAppDeps = {}): Hono => {
   const root = deps.root ?? defaultRoot();
   const now = deps.now ?? (() => new Date().toISOString());
@@ -402,8 +416,24 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       }
       return c.json(ok(outcome.meta));
     }
-    if (typeof url !== 'string' || url.trim() === '') {
-      return c.json(fail('1001', { path: 'url', message: 'qidian/qishuxia 需要 url' }));
+    let resolvedUrl: string;
+    if (source === 'qidian') {
+      const provided = typeof url === 'string' ? url.trim() : '';
+      const derived = provided !== '' ? provided : qidianUrlFromBook(root, id);
+      if (derived === null) {
+        return c.json(
+          fail('1001', {
+            path: 'url',
+            message: '无法从书目推导起点书籍页 URL（需要 platformId=qidian 且 platformBookId 非空）',
+          }),
+        );
+      }
+      resolvedUrl = derived;
+    } else {
+      if (typeof url !== 'string' || url.trim() === '') {
+        return c.json(fail('1001', { path: 'url', message: 'qishuxia 需要 url' }));
+      }
+      resolvedUrl = url.trim();
     }
     const fetcher = {
       fetchPage:
@@ -411,7 +441,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         ((target: string) => fetchDom(target, { browserPath: deps.browserPath ?? resolveBrowser() })),
       sleep: deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms))),
     };
-    const outcome = await runWebDownload({ bookId: id, source, sourceUrl: url, files, fetcher });
+    const outcome = await runWebDownload({ bookId: id, source, sourceUrl: resolvedUrl, files, fetcher });
     if (!outcome.ok) {
       const mapped = errorFromOutcome(source, outcome.error ?? outcome.meta.reason);
       return c.json(fail(mapped.code, { ...mapped.data, meta: outcome.meta }));

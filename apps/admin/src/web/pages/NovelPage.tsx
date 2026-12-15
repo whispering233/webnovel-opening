@@ -4,6 +4,7 @@ import type { AcquisitionMeta, SplitJudgment, SplitReportData } from '../api.ts'
 import { ApiError, downloadNovel, getAcquisition, getBook, getSplitReport, saveExclusions, splitNovel, uploadRaw } from '../api.ts';
 import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
+import { NavLink } from '../components/NavLink.tsx';
 import { BooleanBadge, StatusBadge } from '../components/StatusBadge.tsx';
 
 const valueText = (value: unknown): string => {
@@ -51,13 +52,47 @@ const policyToInputs = (policy: SplitPolicy | undefined): { lines: string; bound
 
 const isMissingCorpus = (error: unknown): boolean => error instanceof ApiError && error.code === '1003';
 
+const ACTION_ERROR_MESSAGES: Record<string, string> = {
+  '1003': '先上传原文或抓取免费章节，并完成切章后再试。',
+  '1004': '校验失败：请检查输入内容或文件格式后重试。',
+  '1006': '写入冲突：文件在读取后发生变化，请刷新页面后重试。',
+  '1007': '外部数据源不可用：请稍后重试，或改用手工上传 txt。',
+};
+
+const ActionErrorNotice = ({ error }: { error: unknown }) => {
+  if (!error) return null;
+  if (error instanceof ApiError) {
+    const retry = error.data?.retryAfterSeconds;
+    const mapped =
+      error.code === '1008'
+        ? retry !== undefined
+          ? `限流或额度受限：请等待 ${retry} 秒后重试。`
+          : '限流或额度受限：请稍后重试。'
+        : ACTION_ERROR_MESSAGES[error.code];
+    return (
+      <div className="notice notice-error" role="alert">
+        <p className="notice-title">
+          操作失败（{error.code}：{error.message}）
+        </p>
+        {mapped ? <p>{mapped}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="notice notice-error" role="alert">
+      <p className="notice-title">输入有误</p>
+      <p>{error instanceof Error ? error.message : String(error)}</p>
+    </div>
+  );
+};
+
 const AcquisitionPanel = ({ meta, error }: { meta: AcquisitionMeta | null; error: unknown }) => {
   if (error) {
     if (isMissingCorpus(error)) {
       return (
         <div className="hint-box stack">
           <p>尚无本机获取状态。</p>
-          <p>可在下方上传原始 txt 或重新抓取免费章节，完成后点击「重新切章」。</p>
+          <p>可在下方上传原始 txt 或抓取免费章节，完成后点击「重新切章」。</p>
         </div>
       );
     }
@@ -317,6 +352,8 @@ const ReportPanel = ({ report, reportError }: { report: SplitReportData | null; 
 
 export const NovelPage = ({ id }: { id: string }) => {
   const [title, setTitle] = useState<string | null>(null);
+  const [platformId, setPlatformId] = useState<string | null>(null);
+  const [platformBookId, setPlatformBookId] = useState<string | null>(null);
   const [pageError, setPageError] = useState<unknown>(null);
   const [meta, setMeta] = useState<AcquisitionMeta | null>(null);
   const [metaError, setMetaError] = useState<unknown>(null);
@@ -324,6 +361,7 @@ export const NovelPage = ({ id }: { id: string }) => {
   const [reportError, setReportError] = useState<unknown>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
+  const [nextStep, setNextStep] = useState<'split' | 'annotate' | null>(null);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [overwrite, setOverwrite] = useState(false);
   const [downloadSource, setDownloadSource] = useState<'qidian' | 'qishuxia'>('qidian');
@@ -344,8 +382,12 @@ export const NovelPage = ({ id }: { id: string }) => {
     ]);
     if (bookResult.status === 'fulfilled') {
       setTitle(bookResult.value.book.book.title);
+      setPlatformId(bookResult.value.book.book.platformId);
+      setPlatformBookId(bookResult.value.book.book.platformBookId);
     } else {
       setTitle(null);
+      setPlatformId(null);
+      setPlatformBookId(null);
       setPageError(bookResult.reason);
     }
     if (metaResult.status === 'fulfilled') setMeta(metaResult.value);
@@ -369,19 +411,29 @@ export const NovelPage = ({ id }: { id: string }) => {
   }, [refresh]);
 
   useEffect(() => {
+    if (platformId === null) return;
+    setDownloadSource(platformId === 'qidian' ? 'qidian' : 'qishuxia');
+  }, [id, platformId]);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('focus') === 'download') {
       document.getElementById('download-section')?.scrollIntoView({ block: 'start' });
     }
   }, []);
 
-  const runAction = async (name: string, action: () => Promise<string>): Promise<void> => {
+  const runAction = async (
+    name: string,
+    action: () => Promise<{ message: string; nextStep: 'split' | 'annotate' | null }>,
+  ): Promise<void> => {
     setBusy(name);
     setActionError(null);
     setActionMessage(null);
+    setNextStep(null);
     try {
-      const message = await action();
-      setActionMessage(message);
+      const result = await action();
+      setActionMessage(result.message);
+      setNextStep(result.nextStep);
       await refresh();
     } catch (requestError: unknown) {
       setActionError(requestError);
@@ -398,19 +450,30 @@ export const NovelPage = ({ id }: { id: string }) => {
     await runAction('upload', async () => {
       await uploadRaw(id, uploadFile, overwrite);
       setUploadFile(null);
-      return `已上传 ${uploadFile.name}；状态更新为待切章（unqualified）。`;
+      return { message: `已上传 ${uploadFile.name}；状态更新为待切章（unqualified）。`, nextStep: 'split' };
     });
   };
 
   const handleDownload = async (): Promise<void> => {
     const url = downloadUrl.trim();
-    if (url === '') {
-      setActionError(new Error('请填写书籍页 URL'));
+    if (downloadSource === 'qidian' && derivedQidianUrl === null) {
+      setActionMessage(null);
+      setNextStep(null);
+      setActionError(new Error('无法从书目推导起点书籍页 URL（需要 platformId=qidian 且 platformBookId 非空）'));
+      return;
+    }
+    if (downloadSource === 'qishuxia' && url === '') {
+      setActionMessage(null);
+      setNextStep(null);
+      setActionError(new Error('请填写 qishuxia 书籍页 URL'));
       return;
     }
     await runAction('download', async () => {
-      const result = await downloadNovel(id, { source: downloadSource, url });
-      return `抓取完成：${result.reason}（${result.range.downloadedChapters} 章 / ${result.range.downloadedCharCount} 字）。`;
+      const result = await downloadNovel(id, downloadSource === 'qidian' ? { source: 'qidian' } : { source: 'qishuxia', url });
+      return {
+        message: `抓取完成：${result.reason}（${result.range.downloadedChapters} 章 / ${result.range.downloadedCharCount} 字）。`,
+        nextStep: 'split',
+      };
     });
   };
 
@@ -430,9 +493,25 @@ export const NovelPage = ({ id }: { id: string }) => {
       if (result.meta) setMeta(result.meta);
       setReport(result);
       setReportError(null);
-      if (result.failures.length > 0) return `切章未通过：${result.failures.length} 项判据失败（未写入样本与事实源）。`;
-      return result.sampleQualified ? '切章通过：样本合格并已写入事实源。' : '切章完成：样本未达合格判据。';
+      if (result.failures.length > 0) {
+        return { message: `切章未通过：${result.failures.length} 项判据失败（未写入样本与事实源）。`, nextStep: null };
+      }
+      return result.sampleQualified
+        ? { message: '切章通过：样本合格并已写入事实源。', nextStep: 'annotate' }
+        : { message: '切章完成：样本未达合格判据。', nextStep: null };
     });
+  };
+
+  const derivedQidianUrl =
+    platformId === 'qidian' && platformBookId !== null && platformBookId.trim() !== ''
+      ? `https://www.qidian.com/book/${platformBookId.trim()}/`
+      : null;
+  const downloadLabel = meta !== null ? '重新抓取免费章节' : '抓取免费章节';
+  const focusSplitSection = (): void => {
+    const section = document.getElementById('split-section');
+    if (!section) return;
+    section.scrollIntoView({ block: 'start' });
+    section.focus({ preventScroll: true });
   };
 
   const handleSaveExclusions = async (): Promise<void> => {
@@ -465,10 +544,24 @@ export const NovelPage = ({ id }: { id: string }) => {
       />
 
       {pageError ? <ErrorNotice title="读取书目失败" error={pageError} /> : null}
-      {actionError ? <ErrorNotice title="操作失败" error={actionError} /> : null}
+      <ActionErrorNotice error={actionError} />
       {actionMessage ? (
         <div className="notice notice-success" role="status">
           <p className="notice-title">{actionMessage}</p>
+          {nextStep === 'split' ? (
+            <div className="row next-step-row">
+              <button type="button" className="button button-small" onClick={focusSplitSection}>
+                去切章
+              </button>
+            </div>
+          ) : null}
+          {nextStep === 'annotate' ? (
+            <div className="row next-step-row">
+              <NavLink className="button button-small" to={`/novels/${encodeURIComponent(id)}/annotate`}>
+                去标注工作台
+              </NavLink>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -503,7 +596,7 @@ export const NovelPage = ({ id }: { id: string }) => {
         </div>
 
         <div className="card">
-          <h2 className="card-title">重新抓取免费章节</h2>
+          <h2 className="card-title">{downloadLabel}</h2>
           <p className="small muted">起点只取免费卷内从第 1 章起逐章连续的无锁免费正文章；非起点走 qishuxia 适配。遇付费/锁定/断档/卷尾即停。</p>
           <div className="stack">
             <label className="field">
@@ -513,24 +606,41 @@ export const NovelPage = ({ id }: { id: string }) => {
                 <option value="qishuxia">qishuxia（非起点适配）</option>
               </select>
             </label>
-            <label className="field">
-              <span className="label-text">书籍页 URL</span>
-              <input value={downloadUrl} onChange={(event) => setDownloadUrl(event.target.value)} placeholder="https://..." />
-            </label>
+            {downloadSource === 'qidian' ? (
+              <label className="field">
+                <span className="label-text">书籍页 URL（只读推导）</span>
+                <input value={derivedQidianUrl ?? ''} readOnly placeholder="无法推导：书目缺少起点 platformBookId" />
+                <span className="small muted">
+                  {derivedQidianUrl
+                    ? '由书目 platformId + platformBookId 自动推导；服务端在未传 url 时同样兜底。'
+                    : '无法推导起点 URL：需要书目 platformId=qidian 且 platformBookId 非空。'}
+                </span>
+              </label>
+            ) : (
+              <label className="field">
+                <span className="label-text">书籍页 URL（必填）</span>
+                <input value={downloadUrl} onChange={(event) => setDownloadUrl(event.target.value)} placeholder="https://www.qishuxia.com/book/..." />
+              </label>
+            )}
             <div className="notice notice-info">
               <p className="notice-title">红线</p>
               <p>只下载免费章节；VIP/订阅/锁定章节永不请求、不解析、不落盘。不提供跳过付费或锁定章节的开关。</p>
             </div>
             <div className="row">
-              <button type="button" className="button button-primary" onClick={() => void handleDownload()} disabled={busy !== null}>
-                {busy === 'download' ? '抓取中…' : '重新抓取'}
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => void handleDownload()}
+                disabled={busy !== null || (downloadSource === 'qidian' && derivedQidianUrl === null)}
+              >
+                {busy === 'download' ? '抓取中…' : downloadLabel}
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="card">
+      <div className="card" id="split-section" tabIndex={-1}>
         <div className="row-between">
           <h2 className="card-title">切章与报告</h2>
           <div className="row">
