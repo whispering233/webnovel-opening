@@ -116,6 +116,11 @@ export const AnnotatePage = ({ id }: { id: string }) => {
     };
   }, [book, chapterNo, id]);
 
+  const assessedCount = DIMENSIONS.filter((dimension) => {
+    const state = items[dimension.id]?.state;
+    return state === 'assessed' || state === 'absent' || state === 'na';
+  }).length;
+
   const missingMessage =
     book !== null && book.chapters.length === 0
       ? '该书尚无切章事实（novelSource/chapters）；请先上传原文并完成切章后再标注。'
@@ -248,7 +253,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
         current="annotate"
         lede={
           <>
-            左侧只读本机 <code>NN.txt</code>，右侧 18 维度四态表单。保存时按公式计算并校验累计坐标，经 <code>PUT /api/books/{'{id}'}</code> 写入事实源；不内置 LLM，不请求付费/锁定章节。
+            <strong>已评估 {assessedCount}/{DIMENSIONS.length}</strong>。左侧只读本机 <code>NN.txt</code>，右侧 18 维度四态表单。保存时按公式计算并校验累计坐标，经 <code>PUT /api/books/{'{id}'}</code> 写入事实源；不内置 LLM，不请求付费/锁定章节。
           </>
         }
       />

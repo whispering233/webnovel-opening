@@ -53,6 +53,27 @@ const baseBook = (id: string): BookFile =>
     metrics: [],
   }) as BookFile;
 
+const baseObservation = (
+  id: string,
+  dimensionId: string,
+  state: 'assessed' | 'absent' | 'na',
+): BookFile['observations'][number] => ({
+  id,
+  dimensionId,
+  fromChapter: null,
+  fromChar: null,
+  fromCumulativeChar: null,
+  toChapter: null,
+  toChar: null,
+  toCumulativeChar: null,
+  value: state === 'assessed' ? 'yes' : null,
+  state,
+  note: null,
+  confidence: 'high',
+  annotator: 'tester',
+  annotatedAt: '2026-12-15',
+});
+
 type JsonCall = { status: number; headers: Headers; body: Envelope };
 
 const jsonCall = async (app: ReturnType<typeof createApp>, path: string, init?: RequestInit): Promise<JsonCall> => {
@@ -990,6 +1011,45 @@ test('来源同步与单书 enrich API', async () => {
     assert.equal((rateResult.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 30);
     writeFileSync(join(root, 'data/library/books/bad-book.json'), '{}\n', 'utf8');
     expectCode(await jsonCall(enrichApp, '/api/books/bad-book/enrich', postJson({})), '1004');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('GET /books 汇总 assessedDimensionCount', async () => {
+  const root = makeRoot();
+  try {
+    const dimensions = JSON.parse(readFileSync(join(root, 'data/library/dimensions.json'), 'utf8')) as Array<{ id: string }>;
+    assert.equal(dimensions.length, 18);
+    const empty = baseBook('empty-count');
+    const mixed = baseBook('mixed-count');
+    mixed.observations = [
+      baseObservation('obs-1', dimensions[0]!.id, 'assessed'),
+      baseObservation('obs-2', dimensions[0]!.id, 'absent'),
+      baseObservation('obs-3', dimensions[1]!.id, 'na'),
+    ];
+    const states = ['assessed', 'absent', 'na'] as const;
+    const full = baseBook('full-count');
+    full.observations = dimensions.map((dimension, index) =>
+      baseObservation(`obs-full-${index + 1}`, dimension.id, states[index % 3] ?? 'assessed'),
+    );
+    for (const [name, book] of [
+      ['empty-count', empty],
+      ['mixed-count', mixed],
+      ['full-count', full],
+    ] as const) {
+      writeFileSync(join(root, 'data/library/books', `${name}.json`), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
+    }
+    const app = createApp({ root, now: () => '2026-12-15T00:00:00Z' });
+    const listed = dataOf<Array<Record<string, unknown>>>(await jsonCall(app, '/api/books'));
+    const byId = new Map(listed.map((item) => [String(item.id), item]));
+    assert.equal(byId.get('empty-count')?.assessedDimensionCount, 0);
+    assert.equal(byId.get('mixed-count')?.assessedDimensionCount, 2);
+    assert.equal(byId.get('mixed-count')?.observationCount, 3);
+    assert.equal(byId.get('full-count')?.assessedDimensionCount, 18);
+    assert.equal(byId.get('full-count')?.observationCount, 18);
+    assert.equal(typeof byId.get('empty-count')?.sampleStatus, 'string');
+    assert.equal(typeof byId.get('empty-count')?.sampleReason, 'string');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

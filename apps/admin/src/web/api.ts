@@ -12,6 +12,7 @@ export type BookSummary = {
   includedReason: string[];
   observationCount: number;
   evidenceCount: number;
+  assessedDimensionCount: number;
   updatedAt: string;
   sourceUrl: string | null;
   sampleStatus: SampleStatus;

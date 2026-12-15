@@ -2,21 +2,10 @@
 
 清单与生命周期约定见仓库根 [`AGENTS.md`](../../AGENTS.md)「任务卡片」。
 
-### T02 管线入口页与标注完成度
-- **目标**：`/novels` 与 `/annotate` 列表入口可用并按状态筛选；书目页区分空事实源与筛选无结果并按状态突出主操作；`GET /books` 返回 `assessedDimensionCount`，标注列表与单书标注页显示 `已评估 x/18` 并支持未完成/已完成筛选。
-- **改动范围**：`apps/admin/src/server/app.ts`、`apps/admin/src/server/app.test.ts`、`apps/admin/src/web/api.ts`、`apps/admin/src/web/pages/BooksPage.tsx`、`apps/admin/src/web/pages/NovelListPage.tsx`、`apps/admin/src/web/pages/AnnotateListPage.tsx`、`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/styles/global.css`；不改 schema、采集器、数据
-- **依赖**：无
-- **验收**：
-  1. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/admin build`、`pnpm data:check --ci` 全绿
-  2. `apps/admin/src/server/app.test.ts` 新增并通过：`GET /books` 的 `assessedDimensionCount` 按 `dimensionId` 去重、`assessed`/`absent`/`na` 均计入、覆盖 0 与 18 边界；既有摘要字段不回归
-  3. 隔离环境浏览器冒烟：书目页筛选无结果出现「清空筛选」且与空事实源文案不同，行内主操作按状态切换；`/novels` 展示全部书目并支持关键词/平台/获取状态筛选；`/annotate` 展示 `已评估 x/18` 并支持全部/未完成/已完成筛选；单书标注页头部显示当前 `已评估 x/18`；空事实源时可从书目页进入榜单页
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/30-admin.md#书目列表`、`docs/design/30-admin.md#正文获取`、`docs/design/30-admin.md#标注工作台`、`docs/api/10-api-admin.md#get-books`、`docs/design/test.md#手工验收清单`
-
 ### T03 单书流程闭环
 - **目标**：单书从元数据补齐、正文抓取到切章、标注的操作结果都提供显式下一步；qidian 抓取 URL 自动推导且服务端可省略 `url`；qishuxia 仍手填；正文页首次/再次文案与错误提示统一；标注页支持页内导入外部草稿 JSON。
 - **改动范围**：`apps/admin/src/server/app.ts`、`apps/admin/src/server/app.test.ts`、`apps/admin/src/web/api.ts`、`apps/admin/src/web/pages/BookEditPage.tsx`、`apps/admin/src/web/pages/NovelPage.tsx`、`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/components/annotate/DraftQueuePane.tsx`、`apps/admin/src/web/styles/global.css`；不改 schema、采集器、下载红线、数据
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/admin build`、`pnpm data:check --ci` 全绿
   2. `apps/admin/src/server/app.test.ts` 新增并通过：`source=qidian` 省略 `url` 时由书目 `platformBookId` 推导并成功抓取（mock fetch）；qidian 无法推导（缺 `platformBookId` 或 `platformId` 非 qidian）返回 1001；`source=qishuxia` 缺 `url` 返回 1001；失败不覆盖上一版可用 raw

@@ -167,6 +167,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         includedReason: data.book.includedReason,
         observationCount: data.observations.length,
         evidenceCount: data.evidences.length,
+        assessedDimensionCount: new Set(data.observations.map((observation) => observation.dimensionId)).size,
         updatedAt: data.book.updatedAt,
         sourceUrl: data.book.sourceUrl,
         sampleStatus: local.sampleStatus,

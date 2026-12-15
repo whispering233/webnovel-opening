@@ -13,6 +13,14 @@ const TIERS = [
   { value: 'untiered', label: '未分层' },
 ];
 
+type PrimaryAction = 'edit' | 'novel' | 'annotate';
+
+const primaryActionOf = (book: BookSummary): PrimaryAction => {
+  if (book.sampleStatus !== 'qualified') return 'novel';
+  if (book.observationCount === 0) return 'annotate';
+  return 'edit';
+};
+
 export const BooksPage = () => {
   const [q, setQ] = useState('');
   const [platform, setPlatform] = useState('');
@@ -43,6 +51,13 @@ export const BooksPage = () => {
       cancelled = true;
     };
   }, [q, platform, tier, refreshToken]);
+
+  const hasActiveFilters = q.trim() !== '' || platform !== '' || tier !== '';
+  const clearFilters = (): void => {
+    setQ('');
+    setPlatform('');
+    setTier('');
+  };
 
   return (
     <section>
@@ -84,15 +99,26 @@ export const BooksPage = () => {
       {books === null && !error ? <p className="hint-box">正在读取书目…</p> : null}
 
       {books !== null && books.length === 0 ? (
-        <div className="hint-box stack">
-          <p>尚无匹配书目。若事实源为空，可先前往榜单页采集榜单快照并生成书目草稿。</p>
-          <p>已有书目缺少本机语料时，可在书目详情的「正文获取与切章」中上传原文或重新抓取。</p>
-          <div className="row">
-            <NavLink className="button button-primary" to="/ranks">
-              去榜单页
-            </NavLink>
+        hasActiveFilters ? (
+          <div className="hint-box stack">
+            <p>没有符合条件的书目。</p>
+            <div className="row">
+              <button type="button" className="button" onClick={clearFilters}>
+                清空筛选
+              </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="hint-box stack">
+            <p>事实源尚无书目。榜单是抽样框，需先在榜单页抓取榜单记录并生成书目。</p>
+            <p>已有书目缺少本机语料时，可在书目详情的「正文获取与切章」中上传原文或抓取免费章节。</p>
+            <div className="row">
+              <NavLink className="button button-primary" to="/ranks">
+                去榜单页
+              </NavLink>
+            </div>
+          </div>
+        )
       ) : null}
 
       {books !== null && books.length > 0 ? (
@@ -110,40 +136,43 @@ export const BooksPage = () => {
               </tr>
             </thead>
             <tbody>
-              {books.map((book) => (
-                <tr key={book.id}>
-                  <td>
-                    <strong>{book.title}</strong>
-                    <span className="table-sub mono">{book.id}</span>
-                  </td>
-                  <td>{book.platformId}</td>
-                  <td>{book.importanceTier}</td>
-                  <td className="cell-wide">
-                    <StatusBadge status={book.sampleStatus} />
-                    <span className="table-sub">{book.sampleReason}</span>
-                  </td>
-                  <td>
-                    {book.observationCount} / {book.evidenceCount}
-                  </td>
-                  <td>{book.updatedAt}</td>
-                  <td>
-                    <div className="row">
-                      <NavLink className="button button-small" to={`/books/${encodeURIComponent(book.id)}/edit`}>
-                        编辑
-                      </NavLink>
-                      <NavLink className="button button-small" to={`/novels/${encodeURIComponent(book.id)}`}>
-                        正文获取与切章
-                      </NavLink>
-                      <NavLink className="button button-small" to={`/novels/${encodeURIComponent(book.id)}/annotate`}>
-                        标注
-                      </NavLink>
-                      <NavLink className="button button-small" to={`/novels/${encodeURIComponent(book.id)}?focus=download`}>
-                        重新抓取
-                      </NavLink>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {books.map((book) => {
+                const primary = primaryActionOf(book);
+                return (
+                  <tr key={book.id}>
+                    <td>
+                      <strong>{book.title}</strong>
+                      <span className="table-sub mono">{book.id}</span>
+                    </td>
+                    <td>{book.platformId}</td>
+                    <td>{book.importanceTier}</td>
+                    <td className="cell-wide">
+                      <StatusBadge status={book.sampleStatus} />
+                      <span className="table-sub">{book.sampleReason}</span>
+                    </td>
+                    <td>
+                      {book.observationCount} / {book.evidenceCount}
+                    </td>
+                    <td>{book.updatedAt}</td>
+                    <td>
+                      <div className="row">
+                        <NavLink className={`button button-small ${primary === 'edit' ? 'button-primary' : ''}`} to={`/books/${encodeURIComponent(book.id)}/edit`}>
+                          编辑
+                        </NavLink>
+                        <NavLink className={`button button-small ${primary === 'novel' ? 'button-primary' : ''}`} to={`/novels/${encodeURIComponent(book.id)}`}>
+                          正文获取与切章
+                        </NavLink>
+                        <NavLink className={`button button-small ${primary === 'annotate' ? 'button-primary' : ''}`} to={`/novels/${encodeURIComponent(book.id)}/annotate`}>
+                          标注工作台
+                        </NavLink>
+                        <NavLink className="button button-small" to={`/novels/${encodeURIComponent(book.id)}?focus=download`}>
+                          重新抓取
+                        </NavLink>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
