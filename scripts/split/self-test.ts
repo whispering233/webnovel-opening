@@ -305,6 +305,18 @@ const check = (name: string, condition: boolean, detail = ''): void => {
       !fewLong.report.failures.some((item) => item.startsWith('sample-qualified:') || item.startsWith('sample-cap:')),
     `${fewLong.report.sample.chapterCount}/${fewLong.report.sample.charCount}/${fewLong.report.failures.join('|')}`,
   );
+  const longWebnovel = runSplit({ buffer: toBuffer(buildText(12, 9000)), rawFileName: 'long-webnovel.txt' });
+  check(
+    '判据：长章网文（中位数约 9000、P90 ≤12000）通过',
+    longWebnovel.report.failures.length === 0 && longWebnovel.report.sample.qualified === true && longWebnovel.report.sample.chapterCount === 12,
+    `${longWebnovel.report.sample.chapterCount}/${longWebnovel.report.chapterStats.median}/${longWebnovel.report.failures.join('|')}`,
+  );
+  const tooLongMedian = runSplit({ buffer: toBuffer(buildText(10, 11000)), rawFileName: 'too-long-median.txt' });
+  check(
+    '判据：中位数超过 10000 仍失败',
+    tooLongMedian.report.failures.some((item) => item.startsWith('median:')) && !tooLongMedian.report.failures.some((item) => item.startsWith('overlong:')),
+    tooLongMedian.report.failures.join('|'),
+  );
   const unqualified = runSplit({ buffer: toBuffer(buildText(5, 2000)), rawFileName: 'too-short.txt' });
   check('样本：<30 章且 <100000 字失败 sample-qualified', unqualified.report.sample.qualified === false && unqualified.report.failures.some((item) => item.startsWith('sample-qualified:')) && planSampleWrites(unqualified.report, unqualified.files).cleanStale === false, unqualified.report.failures.join('|'));
   const first29 = buildText(29, 3000);

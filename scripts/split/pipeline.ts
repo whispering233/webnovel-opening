@@ -27,9 +27,9 @@ export const LIMITS = {
   shortChapter: 300,
   overlongChapter: 12000,
   medianMin: 1500,
-  medianMax: 5000,
+  medianMax: 10000,
   p10Min: 800,
-  p90Max: 8000,
+  p90Max: 12000,
   conservationTolerance: 0.005,
   garbageTolerance: 0.005,
 } as const;
