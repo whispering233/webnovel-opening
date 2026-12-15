@@ -16,7 +16,7 @@ pnpm lint
 pnpm data:check [--ci]                        # 事实源全量校验
 pnpm data:sources                             # DaoSearch /sources → platforms.json
 pnpm data:enrich --book <id>                  # DaoSearch 元数据/metrics/归因链接
-pnpm data:ranks --board <id> --period <YM>    # 榜单快照
+pnpm data:ranks --board <id> --period <YM|YM..YM>   # 榜单快照（--period 支持单期或区间）
 pnpm data:books --from-rank "<书名>" --slug <id>
 pnpm data:download --book <id> --source qidian|qishuxia --url <url>
 pnpm data:download --book <id> --from <local.txt>
@@ -35,6 +35,9 @@ pnpm --filter ./apps/admin dev                # 后台 Vite，仅 127.0.0.1:5173
 - 样本判据：`30 章 OR ≥100000 非空白字符`；整章截断，跨线章节完整保留；总硬上限 112000 非空白字符。
 - 正文只抓取免费章节：VIP/订阅/锁定章节永不请求、不解析、不落盘；不跳卷、不跳章；公告/感言等非正文不进入 raw、不计入 30 章；不提供跳过付费/锁定的配置或开关。
 - 采集只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright。默认限速 20 次/分，手动单次运行。
+- 浏览器 stdout/stderr 按完整 UTF-8 字节流解码，禁止逐 chunk 解码；多字节字符被切断会写入 `U+FFFD` 污染事实源。
+- 榜单历史回填按批离线执行（每批 ≤12 期，只采已结束月份）；后台只支持已结束月份的单期 top100 采集，收缩/换人/缺号默认拒绝写盘，页内二次确认仅对本次有效。
+- 后台页面不展示 CLI 操作指引；页面承接的单次交互在页内闭环，历史回填与批量 enrich 仅由维护者离线执行。
 - 唯一强制开关是 `--force-shrink`（允许采集集合收缩）。不提供泛化 `--force`：能跳校验的开关最终必被用来跳校验。
 - `capturedAt` 是期级常量，不是身份字段；同一期重跑必须零 diff。
 - 后台只绑 `127.0.0.1`，永不部署；不内置 LLM，不集成外部下载器或 LLM 服务；标注草稿未确认不得进入事实源或静态站。

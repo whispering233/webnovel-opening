@@ -157,7 +157,7 @@
 
 - `status`、`period` 与现有 schema 不一致（见 `docs/db/10-db-library.md` 映射）。
 - `latest_chapter` 实测与平台不符（见 3.1.4），不单独作为章节进度依据。
-- 缺失验证：`rank-history` 分类频道、`/details`、书单、评论等未纳入 v1 核心接入（Q8=A）。
+- 缺失验证：`rank-history` 分类频道、`/details`、书单、评论等未纳入当前核心接入。
 - 使用条款（第 4 版，2026-11-12 生效）：
   - 免费面向个人、研究和社区工具；商业用途需事先许可；
   - 保存或展示超过 20,000 本书需许可；每个项目一个账号一个密钥，不得分散多账号；
@@ -268,7 +268,7 @@ pnpm data:annotate:import --book <slug> --file <draft.json>   # 外部草稿校�
 ```
 
 - 起点按榜横切：`year{YYYY}-month{MM}-` + 分页，历史可回溯到 2020-06，仅月粒度、仅起点；
-- DaoSearch 核心接入：`/sources`、`/books/{source}/{id}`（及批量）、归因链接；`rank-history`/`history`/`details` 延后（Q8=A）；
+- DaoSearch 核心接入：`/sources`、`/books/{source}/{id}`（及批量）、归因链接；`rank-history`/`history`/`details` 延后；
 - 下载范围：raw 尽量覆盖免费卷内全部连续免费正文章，不固定截断 30 章；切章样本仍为 `30 章 OR ≥100000 非空白字`，硬上限 112000；跨线章节完整保留；
 - 样本状态写 `data/raw-novel/{slug}.meta.json`；重新抓取/导入入口可重复执行，失败不覆盖上一版可用 raw。
 

@@ -216,4 +216,4 @@
 
 **不设单一合成分。** 榜单名次、在读人数、人工分层三者的口径不可比，加权求和会把差异掩盖成一个无法辩护的数字。多源并置、逐条标注来源，是本表的立表理由。
 
-**字段口径。** `metricKey` 的合法取值依赖 `/sources` 的返回（同步到 `platform.metricKeys`），不硬编码；`period` 映射：DaoSearch `month → month`、`all_time → all_time`、`week → week`、`current → current`、`null`（如番茄 `score`）`→ point_in_time`。Q8=A 核心接入仅使用 `/sources` 与 `/books/{source}/{id}`（含批量），不接 `/details`、评论、书单等；`book_metric` 保留来源与时间，不合成单一分数。`latest_chapter` 不采作章节进度。
+**字段口径。** `metricKey` 的合法取值依赖 `/sources` 的返回（同步到 `platform.metricKeys`），不硬编码；`period` 映射：DaoSearch `month → month`、`all_time → all_time`、`week → week`、`current → current`、`null`（如番茄 `score`）`→ point_in_time`。当前 DaoSearch 接入仅使用 `/sources` 与 `/books/{source}/{id}`（含批量），不接 `/details`、评论、书单等；`book_metric` 保留来源与时间，不合成单一分数。`latest_chapter` 不采作章节进度。

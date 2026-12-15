@@ -28,12 +28,13 @@
 | 归一化标题重复次数 | ≤2 |
 | 守恒误差 | `Σ章节字数 + 丢弃字数 + 行内删除字数` 对比整份 raw 非空白字数，±0.5%（不含章节区间外字符） |
 | 章末残留 | 末 200 字内不得出现「本章未完」「下一章」 |
-| 样本合格判据 | `样本章数 === 30 || 样本非空白字符数 >= 100000`（OR；两者都不满足即不合格） |
+| 样本合格判据 | `样本章数 === 30 \|\| 样本非空白字符数 >= 100000`（OR；两者都不满足即不合格） |
 | 样本总上限 | 落盘样本 ≤112000 非空白字符（=100000 + 单章超长阈值 12000）；超过即 `sample-cap` 失败 |
 
 字数口径统一为**非空白字符数**（汉字、标点、字母数字，去空白）。「全书」在本节均指整份 raw 文本（连续免费正文章摘录，不是平台全书）。
 
 样本边界用例必须覆盖：
+
 - 30 章、每章 2000 字（约 6 万字）→ 合格（章数先到）；
 - raw 有 20 章且累计 ≥100000 字 → 样本在累计达到 100000 时停止（可少于 30 章）→ 合格（字数先到）；
 - 恰好 30 章且累计 <100000 → 合格；恰好 30 章且累计 ≥100000 → 合格；
@@ -43,8 +44,7 @@
 
 切章自测命令：`pnpm data:split:test`（编码探测、清洗、目录块、标题体长短、卷边界、中文数字解析、重跑指纹、CRLF 一致性、策略生效、样本 OR 判据/上限拦截、派生指标计算、样本不合格时不写事实源/不覆盖旧样本）。全部在内存里构造文本，不落盘。中文数字解析至少包含 `parseChineseNumber('廿三') === 23` 与 `parseChineseNumber('卅五') === 35` 这类断言。
 
-采集自测命令：`pnpm data:collect:test`（全离线：fixture 解析、URL 形态、期号不符、行号与名次双校验、区间展开、合并三态、收缩保护、书目草稿作者匹配），不启动真浏览器。
-
+采集自测命令：`pnpm data:collect:test`（全离线：fixture 解析、URL 形态、期号不符、行号与名次双校验、区间展开、合并三态与字段漂移、收缩保护、`bookId` 回填与保留、书目草稿作者匹配与重复书目拒绝、浏览器参数拼装与跨 chunk UTF-8 解码），不启动真浏览器。
 
 ## 离线自测命令（CI `check` job 同口径）
 
@@ -52,7 +52,7 @@
 - DaoSearch 元数据与标题/作者归属：`pnpm data:collect:test`（全离线；`/sources` → `platforms.json` 的 metricKeys/syncedAt 与 24h 缓存语义；`/books` → `book`/`book_metric`/`sourceUrl` 映射与 `ongoing→serializing`、`completed→completed`、period 映射；归因链接非空；不把 `latest_chapter` 当章节进度；`book.title` 冲突优先级与 `altTitles` 去重、`platformTitle` 不改写；作者按 `platformAuthorIds` 命中 → 同名回填 → `{platformId}-a{platformAuthorId}` 新建 → 无 ID 人工补录，冲突报错不猜；番茄只用 `page.authorId`）。
 - 标注草稿：`pnpm data:annotate:test`（全离线；草稿 schema/未知字段、18 维度存在性与 state/value 组合、引文单条 ≤100 字与单本累计 ≤3000 字/≤正文 3%、`NN.txt` 文件偏移边界、`fromCumulativeChar`/`toCumulativeChar` 与公式一致、`chapterSha256` 匹配；合法草稿只保存为 pending 且不改事实源，校验失败不写草稿，缺本机样本给出可执行提示）。
 - 坐标与假设：`pnpm --filter ./apps/web test`（`formatObservation` 使用 `fromCumulativeChar`/`toCumulativeChar` 且不以 `fromChar` 折算累计；H1/H2/H3 纯函数按累计轴计算，覆盖缺失值、`absent`/`na` 未完成与缺失第 3 章；不含浏览器 E2E）。
-- 后台服务：`pnpm --filter ./apps/admin test`（临时事实源副本与临时目录；`GET/PUT /books` schema、六位置字段、引文、偏移/累计坐标、mtime 冲突；acquisition、upload/download、split report/trigger/exclusions、annotation-drafts、check；错误码 1003/1004/1005/1006/1007/1008；断言监听 `127.0.0.1` 且草稿未确认不入事实源）。
+- 后台服务：`pnpm --filter ./apps/admin test`（临时事实源副本与临时目录；`GET/PUT /books` schema、六位置字段、引文、偏移/累计坐标、mtime 冲突；acquisition、upload/download、split report/trigger/exclusions、annotation-drafts、check；`GET /ranks`、`GET /ranks/history`、`POST /ranks/collect`、`POST /books/from-rank`、`POST /sources/sync`、`POST /books/{id}/enrich`；空状态与提示文案不含 CLI 指令；错误码 1001–1008；断言监听 `127.0.0.1` 且草稿未确认不入事实源）。
 - 坐标校验细分：`pnpm data:check:test` 覆盖 `fromChar/toChar` 相对 `NN.txt` 含空白偏移、`fromCumulativeChar/toCumulativeChar` 非空白累计坐标（单点只填 `from*`、`to*` 为空；区间 from≤to 且上界 `novel_source.sampledCharCount`）、`absent/na` 六个位置字段全空、`--ci` 无原文校验与 `--strict` 本机语料复核。
 
 门禁自测命令：`pnpm gate:test`（源码扫描 / `dist` 完整性 / Markdown 引文三条门禁各自的正例与反例，全部在临时目录里构造后再删除）。
@@ -116,7 +116,7 @@
 3. 综述页：禁用 JS 后正文、目录、脚注仍完整
 4. 后台标注台：选中文本 → 标记 → `fromChar`/`toChar` 与 `sha256` 对应关系正确，`fromCumulativeChar`/`toCumulativeChar` 显示正确；导入一份外部草稿（含被拒草稿）→ 草稿不出现在事实源，人工确认后才入库并记录来源；草稿被修改越界/引文超限时拒绝
 5. 后台正文获取/切章：`unqualified` 状态及原因可见 → 重新抓取/上传 txt 成功原子替换；勾选排除后重跑，产物质量与指纹变化可解释；全部为不合格时不写事实源
-6. 排行榜/元数据：刷新后 DaoSearch 归因链接可见；起点与 DaoSearch 指标按来源/时间戳并置，不互相覆盖
+6. 排行榜/元数据：按期快照采用 1:3 双栏与单一期号控制，切换期号自动读取、无快照月份显示采集入口，搜索即时筛选当前期；平台来源折叠区默认收起，展开显示用途说明与同步按钮；读取失败提供重试；榜单勾选生成书目草稿并回填 `bookId`；书目编辑页补齐元数据后来源归因链接可见
 
 ## 样本
 
