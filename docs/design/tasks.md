@@ -1,14 +1,3 @@
 # 任务卡片
 
 清单与生命周期约定见仓库根 [`AGENTS.md`](../../AGENTS.md)「任务卡片」。
-
-### T04 榜单页信息架构重构
-- **目标**：榜单页快照表改为单行 6 列（名次、书名、作者、分类、连载状态、书目状态）；书目状态列只渲染两态图标并支持单条抓取书目数据；左栏提供「抓取本期书目数据」批量动作与统一后的按钮/单榜单表达；移除多选、草稿面板、归因链接列、逐行来源与采集时间列。
-- **改动范围**：`apps/admin/src/web/pages/RanksPage.tsx`、`apps/admin/src/web/components/ranks/SnapshotView.tsx`、`apps/admin/src/web/components/ranks/CollectPanel.tsx`、`apps/admin/src/web/components/ranks/RankRecordsTable.tsx`、`apps/admin/src/web/components/ranks/HistoryView.tsx`、`apps/admin/src/web/components/ranks/rank-display.ts`、`apps/admin/src/web/components/ranks/BookDraftsPanel.tsx`（删除）、`apps/admin/src/web/styles/global.css`；不改榜单采集 API、schema、数据
-- **依赖**：无
-- **验收**：
-  1. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/admin build`、`pnpm data:check --ci` 全绿
-  2. 隔离环境浏览器冒烟：单榜单显示静态信息「榜单：月票榜（起点中文网 · 月度）」；采集按钮为「采集该期榜单 / 重新采集该期榜单」；「抓取本期书目数据」位于采集按钮正下方，本期全部已有书目或期号为空/无快照时禁用并给中性说明；结果展示成功/跳过/失败汇总且失败与跳过项可展开
-  3. 隔离环境浏览器冒烟（含书目已绑定/未绑定与多源 fixture）：快照表为单行 6 列、无复选框/归因链接/来源/逐行采集时间列，快照标题区显示抓取时间一次；未绑定行点击「抓取书目数据」后调用 `from-rank` 成功并变为书目跳转图标，已存在书目跳过不覆盖且不自动 enrich；同键多源并列时显示来源缩写徽标、单源不显示；按书历史不展示 DaoSearch 归因链接
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/30-admin.md#排行榜`、`docs/design/30-admin.md#从榜单生成书目草稿`、`docs/design/30-admin.md#来源同步与元数据补齐`、`docs/design/test.md#手工验收清单`

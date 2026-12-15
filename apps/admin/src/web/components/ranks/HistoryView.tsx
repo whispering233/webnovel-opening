@@ -96,11 +96,6 @@ export const HistoryView = () => {
                   ) : (
                     <span className="table-sub">未绑定书目</span>
                   )}
-                  {book.sourceUrl ? (
-                    <a href={book.sourceUrl} target="_blank" rel="noreferrer">
-                      DaoSearch
-                    </a>
-                  ) : null}
                 </div>
               </div>
               <div className="table-wrap">
