@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { BookFile } from '@webnovel/schema';
 import { enrichBookMeta, getBook, saveBook } from '../api.ts';
+import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
-import { NavLink } from '../components/NavLink.tsx';
 
 type BookMetaPatch = Partial<BookFile['book']>;
 
@@ -99,23 +99,18 @@ export const BookEditPage = ({ id }: { id: string }) => {
 
   return (
     <section>
-      <header className="page-head">
-        <p className="label-text">
-          <NavLink to="/books">书目列表</NavLink> / 书目编辑
-        </p>
-        <h1 className="page-title">{book ? `编辑：${book.book.title}` : `书目编辑：${id}`}</h1>
-        <p className="page-lede">
-          保存走 <code>PUT /api/books/{'{id}'}</code>，服务端按 schema 复核位置字段、引文与累计坐标；写入事实源后需人工 review 与 git commit。
-        </p>
-      </header>
+      <BookWorkspaceHeader
+        id={id}
+        title={book ? book.book.title : id}
+        current="meta"
+        lede={
+          <>
+            保存走 <code>PUT /api/books/{'{id}'}</code>，服务端按 schema 复核位置字段、引文与累计坐标；写入事实源后需人工 review 与 git commit。
+          </>
+        }
+      />
 
       <div className="row">
-        <NavLink className="button" to={`/novels/${encodeURIComponent(id)}`}>
-          正文获取与切章
-        </NavLink>
-        <NavLink className="button" to={`/novels/${encodeURIComponent(id)}/annotate`}>
-          标注工作台
-        </NavLink>
         <button
           type="button"
           className="button"

@@ -15,8 +15,8 @@ import {
 import { ChapterPane } from '../components/annotate/ChapterPane.tsx';
 import { DimensionPane } from '../components/annotate/DimensionPane.tsx';
 import { DraftQueuePane } from '../components/annotate/DraftQueuePane.tsx';
+import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
-import { NavLink } from '../components/NavLink.tsx';
 
 export const AnnotatePage = ({ id }: { id: string }) => {
   const [book, setBook] = useState<BookFile | null>(null);
@@ -242,15 +242,16 @@ export const AnnotatePage = ({ id }: { id: string }) => {
 
   return (
     <section>
-      <header className="page-head">
-        <p className="label-text">
-          <NavLink to="/books">书目列表</NavLink> / <NavLink to={`/novels/${encodeURIComponent(id)}`}>正文获取与切章</NavLink> / 标注工作台
-        </p>
-        <h1 className="page-title">{book ? `标注工作台：${book.book.title}` : `标注工作台：${id}`}</h1>
-        <p className="page-lede">
-          左侧只读本机 <code>NN.txt</code>，右侧 18 维度四态表单。保存时按公式计算并校验累计坐标，经 <code>PUT /api/books/{'{id}'}</code> 写入事实源；不内置 LLM，不请求付费/锁定章节。
-        </p>
-      </header>
+      <BookWorkspaceHeader
+        id={id}
+        title={book ? book.book.title : id}
+        current="annotate"
+        lede={
+          <>
+            左侧只读本机 <code>NN.txt</code>，右侧 18 维度四态表单。保存时按公式计算并校验累计坐标，经 <code>PUT /api/books/{'{id}'}</code> 写入事实源；不内置 LLM，不请求付费/锁定章节。
+          </>
+        }
+      />
 
       {bookError ? <ErrorNotice title="读取书目失败" error={bookError} /> : null}
       {saveError ? <ErrorNotice title="无法保存" error={saveError} /> : null}

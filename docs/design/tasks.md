@@ -2,21 +2,10 @@
 
 清单与生命周期约定见仓库根 [`AGENTS.md`](../../AGENTS.md)「任务卡片」。
 
-### T01 后台导航壳层与单书工作区基础
-- **目标**：后台顶部导航为单行居中的 5 项阶段入口并按当前阶段高亮；单书三页共享工作区头部与二级 Tabs；`.variant-tool` 真正接入并收敛颜色 token；通用错误提示不再暴露 `client` 错误码。
-- **改动范围**：`packages/ui/tokens.css`、`apps/admin/src/web/App.tsx`、`apps/admin/src/web/router.ts`、`apps/admin/src/web/api.ts`、`apps/admin/src/web/styles/global.css`、`apps/admin/src/web/components/NavLink.tsx`、`apps/admin/src/web/components/ErrorNotice.tsx`、`apps/admin/src/web/components/BookWorkspaceHeader.tsx`、`apps/admin/src/web/pages/BookEditPage.tsx`、`apps/admin/src/web/pages/NovelPage.tsx`、`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/pages/NovelListPage.tsx`（占位壳）、`apps/admin/src/web/pages/AnnotateListPage.tsx`（占位壳）；不改服务端、schema、采集器、数据
-- **依赖**：无
-- **验收**：
-  1. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/admin build`、`pnpm data:check --ci` 全绿
-  2. 结构检查：`packages/ui/tokens.css` 的 `.variant-tool` 中 `--layout-measure` 为 1280px、颜色 token 集合与 `docs/ui/DESIGN.md` 色板表一致；`apps/admin/package.json` 依赖数量不增加；`global.css` 无硬编码颜色值；`.admin-shell` 应用 `.variant-tool`，`.admin-main` 的 `max-width` 使用 `var(--layout-measure)`，根字号使用 `var(--layout-body-size)`，导航字号显式使用 14px token
-  3. 隔离环境浏览器冒烟：顶部导航 5 项居中、点击区高度 ≥40px、按 `/books`、`/books/:id/edit`、`/ranks`、`/novels`、`/novels/:id`、`/annotate`、`/novels/:id/annotate`、`/check`、`/` 映射正确高亮；单书三页共享面包屑、书名与二级 Tabs，标题区重复跳转按钮移除；本地校验错误文案显示「输入有误」且不含 `client`
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/30-admin.md#全局导航与单书工作区`、`docs/design/30-admin.md#页内闭环原则`、`docs/ui/DESIGN.md#版式`、`docs/ui/DESIGN.md#色板`
-
 ### T02 管线入口页与标注完成度
 - **目标**：`/novels` 与 `/annotate` 列表入口可用并按状态筛选；书目页区分空事实源与筛选无结果并按状态突出主操作；`GET /books` 返回 `assessedDimensionCount`，标注列表与单书标注页显示 `已评估 x/18` 并支持未完成/已完成筛选。
 - **改动范围**：`apps/admin/src/server/app.ts`、`apps/admin/src/server/app.test.ts`、`apps/admin/src/web/api.ts`、`apps/admin/src/web/pages/BooksPage.tsx`、`apps/admin/src/web/pages/NovelListPage.tsx`、`apps/admin/src/web/pages/AnnotateListPage.tsx`、`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/styles/global.css`；不改 schema、采集器、数据
-- **依赖**：T01
+- **依赖**：无
 - **验收**：
   1. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/admin build`、`pnpm data:check --ci` 全绿
   2. `apps/admin/src/server/app.test.ts` 新增并通过：`GET /books` 的 `assessedDimensionCount` 按 `dimensionId` 去重、`assessed`/`absent`/`na` 均计入、覆盖 0 与 18 边界；既有摘要字段不回归

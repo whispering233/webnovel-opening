@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { SplitPolicy } from '@webnovel/schema';
 import type { AcquisitionMeta, SplitJudgment, SplitReportData } from '../api.ts';
 import { ApiError, downloadNovel, getAcquisition, getBook, getSplitReport, saveExclusions, splitNovel, uploadRaw } from '../api.ts';
+import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
-import { NavLink } from '../components/NavLink.tsx';
 import { BooleanBadge, StatusBadge } from '../components/StatusBadge.tsx';
 
 const valueText = (value: unknown): string => {
@@ -453,23 +453,16 @@ export const NovelPage = ({ id }: { id: string }) => {
 
   return (
     <section>
-      <header className="page-head">
-        <p className="label-text">
-          <NavLink to="/books">书目列表</NavLink> / 正文获取与切章
-        </p>
-        <h1 className="page-title">{title ?? id}</h1>
-        <p className="page-lede">
-          只获取免费正文章；公告/感言等非正文不进入 raw、不占样本名额。下载失败或未合格样本不写 <code>novelSource</code>/<code>chapters</code>。
-        </p>
-        <div className="row">
-          <NavLink className="button button-small" to={`/books/${encodeURIComponent(id)}/edit`}>
-            书目编辑
-          </NavLink>
-          <NavLink className="button button-small" to={`/novels/${encodeURIComponent(id)}/annotate`}>
-            标注工作台
-          </NavLink>
-        </div>
-      </header>
+      <BookWorkspaceHeader
+        id={id}
+        title={title ?? id}
+        current="novel"
+        lede={
+          <>
+            只获取免费正文章；公告/感言等非正文不进入 raw、不占样本名额。下载失败或未合格样本不写 <code>novelSource</code>/<code>chapters</code>。
+          </>
+        }
+      />
 
       {pageError ? <ErrorNotice title="读取书目失败" error={pageError} /> : null}
       {actionError ? <ErrorNotice title="操作失败" error={actionError} /> : null}

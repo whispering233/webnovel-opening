@@ -12,6 +12,13 @@
   --color-success: #10b981;
   --color-alert: #ef4444;
   --color-warn: #f59e0b;
+  --color-success-ink: #047857;
+  --color-alert-ink: #b91c1c;
+  --color-warn-ink: #b45309;
+  --color-success-surface: #ecfdf5;
+  --color-alert-surface: #fef2f2;
+  --color-warn-surface: #fffbeb;
+  --color-ink-hover: rgba(17, 17, 17, 0.06);
   --color-scale-1: #0b5394;
   --color-scale-2: #4a7fb5;
   --color-scale-3: #9db8d2;
@@ -89,7 +96,7 @@
 }
 
 .variant-tool {
-  --layout-measure: 1200px;
+  --layout-measure: 1280px;
   --layout-block-gap: 32px;
   --layout-element-gap: 8px;
   --layout-card-padding: 24px;

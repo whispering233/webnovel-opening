@@ -1,7 +1,9 @@
 export type Route =
   | { name: 'books' }
   | { name: 'book-edit'; id: string }
+  | { name: 'novel-list' }
   | { name: 'novel'; id: string }
+  | { name: 'annotate-list' }
   | { name: 'annotate'; id: string }
   | { name: 'ranks' }
   | { name: 'check' };
@@ -25,6 +27,12 @@ export const parseRoute = (pathname: string): Route => {
     }
     return { name: 'books' };
   }
+  if (segments[0] === 'novels' && segments.length === 1) {
+    return { name: 'novel-list' };
+  }
+  if (segments[0] === 'annotate' && segments.length === 1) {
+    return { name: 'annotate-list' };
+  }
   if (segments[0] === 'novels' && segments.length === 3 && segments[2] === 'annotate') {
     return { name: 'annotate', id: segments[1] as string };
   }
@@ -42,8 +50,12 @@ export const routePath = (route: Route): string => {
       return '/books';
     case 'book-edit':
       return `/books/${encodeURIComponent(route.id)}/edit`;
+    case 'novel-list':
+      return '/novels';
     case 'novel':
       return `/novels/${encodeURIComponent(route.id)}`;
+    case 'annotate-list':
+      return '/annotate';
     case 'annotate':
       return `/novels/${encodeURIComponent(route.id)}/annotate`;
     case 'ranks':
