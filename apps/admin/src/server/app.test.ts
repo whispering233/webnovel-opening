@@ -183,7 +183,7 @@ test('后台服务与管线 API 集成', async () => {
 
     const noAcquisition = await jsonCall(app, '/api/novels/test-book/acquisition');
     expectCode(noAcquisition, '1003');
-    assert.ok((noAcquisition.body.data as { hint?: string }).hint);
+    assert.equal((noAcquisition.body.data as { hint?: string }).hint, '先抓取或上传正文并完成切章。');
     const noReport = await jsonCall(app, '/api/novels/test-book/split/report');
     expectCode(noReport, '1003');
     const noChapter = await jsonCall(app, '/api/novels/test-book/chapter/1');
@@ -462,7 +462,8 @@ test('后台服务与管线 API 集成', async () => {
     ];
     const missesCorpus = await jsonCall(app, '/api/books/nocorpus', putJson(noCorpusPutBook));
     expectCode(missesCorpus, '1003');
-    assert.ok((missesCorpus.body.data as { hint?: string }).hint?.includes('pnpm data:split --book nocorpus'));
+    const corpusHint = (missesCorpus.body.data as { hint?: string }).hint ?? '';
+    assert.ok(corpusHint.length > 0 && !corpusHint.toLowerCase().includes(['p', 'n', 'p', 'm'].join('')));
 
     const missingDraft = await jsonCall(app, '/api/novels/nocorpus/annotation-drafts', postJson({ ...draftPayload, bookId: 'nocorpus' }));
     expectCode(missingDraft, '1003');
@@ -991,6 +992,33 @@ test('来源同步与单书 enrich API', async () => {
     expectCode(await jsonCall(enrichApp, '/api/books/bad-book/enrich', postJson({})), '1004');
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('后台空态与提示文案不含命令行指令', () => {
+  const cliToken = ['p', 'n', 'p', 'm'].join('');
+  const booksPage = readFileSync(join(repoRoot, 'apps/admin/src/web/pages/BooksPage.tsx'), 'utf8');
+  assert.ok(booksPage.includes('去榜单页'));
+  assert.ok(booksPage.includes('to="/ranks"'));
+  assert.equal(booksPage.toLowerCase().includes(cliToken), false);
+  const novelPage = readFileSync(join(repoRoot, 'apps/admin/src/web/pages/NovelPage.tsx'), 'utf8');
+  assert.ok(novelPage.includes("code === '1003'"));
+  assert.ok(novelPage.includes('尚无本机获取状态'));
+  assert.equal(novelPage.toLowerCase().includes(cliToken), false);
+  for (const relative of [
+    'apps/admin/src/server/app.ts',
+    'apps/admin/src/server/book-validation.ts',
+    'apps/admin/src/server/check-service.ts',
+    'apps/admin/src/server/split-service.ts',
+    'apps/admin/src/web/pages/AnnotatePage.tsx',
+    'apps/admin/src/web/pages/CheckPage.tsx',
+    'apps/admin/src/web/components/annotate/DraftQueuePane.tsx',
+    'apps/admin/src/web/annotate/model.ts',
+    'scripts/annotate/context.ts',
+    'scripts/annotate/validate.ts',
+  ]) {
+    const source = readFileSync(join(repoRoot, relative), 'utf8');
+    assert.equal(source.toLowerCase().includes(cliToken), false, relative);
   }
 });
 

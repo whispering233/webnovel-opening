@@ -39,7 +39,7 @@ export const loadValidationContext = (input: {
   const bookPath = join(libraryRoot, 'books', `${input.bookId}.json`);
   if (!existsSync(bookPath)) {
     return failure(
-      [{ path: bookPath, message: `书目文件不存在：${bookPath}；请先运行 pnpm data:books 或确认 --book 正确` }],
+      [{ path: bookPath, message: `书目文件不存在：${bookPath}；请确认 --book 正确` }],
       2,
     );
   }
@@ -96,7 +96,7 @@ export const loadValidationContext = (input: {
       [
         {
           path: bookPath,
-          message: `该书尚无切章事实（novelSource/chapters）；先运行 pnpm data:split --book ${input.bookId}`,
+          message: `该书尚无切章事实（novelSource/chapters）；请先完成切章`,
           code: 'missing-corpus',
         },
       ],
@@ -110,7 +110,7 @@ export const loadValidationContext = (input: {
       [
         {
           path: corpusDir,
-          message: `本机缺少切章样本目录：${corpusDir}；先运行 pnpm data:split --book ${input.bookId}`,
+          message: `本机缺少切章样本目录：${corpusDir}；请先完成切章`,
           code: 'missing-corpus',
         },
       ],
@@ -126,7 +126,7 @@ export const loadValidationContext = (input: {
         [
           {
             path: chapterPath,
-            message: `缺少本机切章样本 ${chapter.fileName}（第 ${chapter.index} 章）；先运行 pnpm data:split --book ${input.bookId}`,
+            message: `缺少本机切章样本 ${chapter.fileName}（第 ${chapter.index} 章）；请先完成切章`,
             code: 'missing-corpus',
           },
         ],
@@ -148,7 +148,7 @@ export const loadValidationContext = (input: {
         [
           {
             path: chapterPath,
-            message: `第 ${chapter.index} 章本机切章样本与事实源不一致；请重跑 pnpm data:split --book ${input.bookId}`,
+            message: `第 ${chapter.index} 章本机切章样本与事实源不一致；请重新切章`,
             code: 'stale-corpus',
           },
         ],

@@ -75,7 +75,7 @@ export const CheckPage = () => {
     <section>
       <header className="page-head">
         <h1 className="page-title">数据体检</h1>
-        <p className="page-lede">等价于本地 <code>pnpm data:check --strict</code>。需要本机语料的检查只在 strict 档执行；缺语料会给出可执行提示。</p>
+        <p className="page-lede">展示事实源与本地语料的检查结果；需要本机语料的检查只在严格模式下执行，缺语料会给出提示。</p>
       </header>
       <div className="row">
         <button type="button" className="button" onClick={load} disabled={loading}>

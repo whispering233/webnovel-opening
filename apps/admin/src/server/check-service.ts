@@ -62,7 +62,7 @@ const collectSampleStatus = (root: string): CheckSection => {
       addItem(section, {
         severity: 'error',
         path: metaPath,
-        message: `缺少本地获取状态（sampleStatus=missing）；先抓取/上传正文并运行 pnpm data:split --book ${bookId}`,
+        message: `缺少本地获取状态（sampleStatus=missing）；请先获取或上传正文并完成切章`,
       });
     } else {
       try {
@@ -125,7 +125,7 @@ const collectCorpus = (root: string): CheckSection => {
         addItem(section, {
           severity: 'error',
           path: chapterPath,
-          message: `事实源有第 ${chapter.index} 章，本机缺少切章产物 ${chapter.fileName}；先运行 pnpm data:split --book ${bookId}`,
+          message: `事实源有第 ${chapter.index} 章，本机缺少切章产物 ${chapter.fileName}；请先完成切章`,
         });
       }
     }

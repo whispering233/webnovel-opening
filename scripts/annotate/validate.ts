@@ -81,7 +81,7 @@ const resolveCoordinate = (input: {
   if (text === undefined) {
     issues.push({
       path: `${path}.${fieldPrefix}Chapter`,
-      message: `缺少第 ${chapterIndex} 章本机样本（${chapter.fileName}）；先运行 pnpm data:split --book ${context.bookId}`,
+      message: `缺少第 ${chapterIndex} 章本机样本（${chapter.fileName}）；请先完成切章`,
       code: 'missing-corpus',
     });
     return null;
@@ -268,7 +268,7 @@ const validateEvidences = (input: {
     if (text === undefined) {
       issues.push({
         path: `${at}.locatorChapter`,
-        message: `缺少第 ${evidence.locatorChapter} 章本机样本（${chapter.fileName}）；先运行 pnpm data:split --book ${context.bookId}`,
+        message: `缺少第 ${evidence.locatorChapter} 章本机样本（${chapter.fileName}）；请先完成切章`,
         code: 'missing-corpus',
       });
       continue;
@@ -349,7 +349,7 @@ export const validateDraft = (input: { raw: unknown; context: ValidationContext 
   if (!context.bookFile.novelSource || context.bookFile.chapters.length === 0) {
     issues.push({
       path: 'book',
-      message: `该书事实源缺少 novelSource/chapters；先运行 pnpm data:split --book ${context.bookId}`,
+      message: `该书事实源缺少 novelSource/chapters；请先完成切章`,
       code: 'missing-corpus',
     });
     return { ok: false, issues };

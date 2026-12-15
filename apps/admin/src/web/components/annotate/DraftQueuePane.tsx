@@ -28,13 +28,11 @@ export const DraftQueuePane = ({ drafts, error, onAccept, onReject, onRefresh, d
       </button>
     </div>
     <p className="small muted">
-      草稿来自外部 agent CLI 等工具，存放于本机 <code>.data/annotation-drafts/</code>，不是事实源。只有人工接受并保存后才会写入 <code>observations</code>/<code>evidences</code>；拒绝草稿不产生事实源 diff。
+      草稿来自外部生成工具，存放于本机 <code>.data/annotation-drafts/</code>，不是事实源。只有人工接受并保存后才会写入 <code>observations</code>/<code>evidences</code>；拒绝草稿不产生事实源 diff。
     </p>
     {error ? <ErrorNotice title="读取草稿队列失败" error={error} /> : null}
     {!error && drafts.length === 0 ? (
-      <p className="hint-box">
-        暂无待审草稿。可用 <code>pnpm data:annotate:import --book &lt;id&gt; --file &lt;draft.json&gt;</code> 导入外部草稿。
-      </p>
+      <p className="hint-box">暂无待审草稿。外部工具生成的草稿经导入校验后会显示在这里。</p>
     ) : null}
     <div className="stack">
       {drafts.map((draft) => (

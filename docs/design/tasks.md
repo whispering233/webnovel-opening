@@ -2,17 +2,6 @@
 
 清单约定见仓库根 [`AGENTS.md`](../../AGENTS.md)「任务卡片」。
 
-### T04 后台页内闭环与 CLI 文案清理
-- **目标**：后台页面不再出现 CLI 操作指引；空事实源与缺失本机状态以中性空态和页内入口闭环；返回给页面的提示为自然语言而非 `pnpm` 命令。
-- **改动范围**：`apps/admin/src/web/**`、`apps/admin/src/server/**`（提示文案与测试）、`scripts/annotate/context.ts`、`scripts/annotate/validate.ts`、`scripts/annotate/self-test.ts`。不改路由集合与 API 契约、不改 schema。
-- **依赖**：无
-- **验收**：
-  1. `grep -R "pnpm" apps/admin/src scripts/annotate/context.ts scripts/annotate/validate.ts` 无命中
-  2. `pnpm --filter ./apps/admin test`、`pnpm data:annotate:test`、`pnpm typecheck`、`pnpm lint` 全绿；测试覆盖空书目引导去榜单页、缺本地 meta 的 `data.hint` 不含 `pnpm` 且页面按中性空态处理
-  3. 浏览器验收（空事实源数据根目录）：`/books` 显示「去榜单页」入口并可跳转 `/ranks`；缺本机语料的 `/novels/{id}` 显示中性空态与页内上传/抓取/切章入口而非红色错误；全程不出现 `pnpm` 命令
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/30-admin.md#页内闭环原则`、`#页面清单`、`#正文获取`
-
 ### T05 历史榜单回填与零 diff 验证
 - **目标**：事实源补齐 `2025-01` 至 `2026-11` 共 23 期起点月票榜 top100 快照，并完成同轮重抓零 diff 验证。
 - **改动范围**：`data/library/ranks/qidian-monthly-ticket-*.json`（仅榜单快照）。不改代码与文档。

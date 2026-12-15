@@ -340,7 +340,7 @@ const main = (): void => {
     '本机缺章节样本：返回可执行提示且不写草稿',
     !missingResult.ok &&
       missingResult.exitCode === 3 &&
-      missingResult.issues.some((issue) => issue.message.includes('pnpm data:split --book test-book')) &&
+      missingResult.issues.some((issue) => issue.message.includes('请先完成切章')) &&
       readFileSync(missingRoot.bookPath, 'utf8') === missingBookBefore &&
       !existsSync(join(missingRoot.root, '.data/annotation-drafts')),
     missingResult.ok ? '意外成功' : JSON.stringify(missingResult.issues),

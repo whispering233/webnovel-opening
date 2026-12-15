@@ -346,7 +346,7 @@ const validateCorpus = (input: {
         observation.toCumulativeChar !== null,
     ) || book.evidences.length > 0;
   if (!needsCorpus) return { issues: [] };
-  const hint = `缺少本机切章样本（data/preprocess-novel/${bookId}/）；先上传原文并运行 pnpm data:split --book ${bookId}`;
+  const hint = `缺少本机切章样本（data/preprocess-novel/${bookId}/）；请先上传原文并完成切章`;
   const corpusDir = join(root, 'data', 'preprocess-novel', bookId);
   if (!existsSync(corpusDir)) {
     return { issues: [{ path: corpusDir, message: hint, kind: 'corpus' }], hint };
@@ -364,7 +364,7 @@ const validateCorpus = (input: {
     const path = join(corpusDir, chapter.fileName);
     if (!existsSync(path)) {
       return {
-        issues: [{ path, message: `缺少第 ${chapterNo} 章本机切章样本 ${chapter.fileName}；先运行 pnpm data:split --book ${bookId}`, kind: 'corpus' }],
+        issues: [{ path, message: `缺少第 ${chapterNo} 章本机切章样本 ${chapter.fileName}；请先完成切章`, kind: 'corpus' }],
         hint,
       };
     }
@@ -379,7 +379,7 @@ const validateCorpus = (input: {
         issues: [
           {
             path,
-            message: `第 ${chapterNo} 章本机切章样本与事实源不一致；请重跑 pnpm data:split --book ${bookId}`,
+            message: `第 ${chapterNo} 章本机切章样本与事实源不一致；请重新切章`,
             kind: 'corpus',
           },
         ],

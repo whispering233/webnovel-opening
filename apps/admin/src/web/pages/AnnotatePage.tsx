@@ -97,9 +97,9 @@ export const AnnotatePage = ({ id }: { id: string }) => {
         setChapterSha(result.sha256);
         const fact = book.chapters.find((chapter) => chapter.index === chapterNo);
         if (!fact) {
-          setStaleMessage(`事实源缺少第 ${chapterNo} 章；请先完成切章写回（pnpm data:split --book ${id}）。`);
+          setStaleMessage(`事实源缺少第 ${chapterNo} 章；请先完成切章写回。`);
         } else if (result.sha256 !== fact.sha256) {
-          setStaleMessage(`本机第 ${chapterNo} 章切章样本指纹与事实源不一致；请重跑 pnpm data:split --book ${id} 后刷新页面，当前禁止保存。`);
+          setStaleMessage(`本机第 ${chapterNo} 章切章样本指纹与事实源不一致；请重新切章后刷新页面，当前禁止保存。`);
         }
       })
       .catch((requestError: unknown) => {
@@ -118,14 +118,14 @@ export const AnnotatePage = ({ id }: { id: string }) => {
 
   const missingMessage =
     book !== null && book.chapters.length === 0
-      ? `该书尚无切章事实（novelSource/chapters）；先上传原文并运行 pnpm data:split --book ${id}，完成切章后再标注。`
+      ? '该书尚无切章事实（novelSource/chapters）；请先上传原文并完成切章后再标注。'
       : null;
   const blockedReason = !book
     ? '书目尚未加载'
     : book.chapters.length === 0
       ? missingMessage
       : chapterError !== null
-        ? '本机缺少切章样本，当前禁止保存；请先按提示上传原文并运行 pnpm data:split。'
+        ? '本机缺少切章样本，当前禁止保存；请先上传原文并完成切章。'
         : staleMessage
           ? staleMessage
           : chapterText === ''

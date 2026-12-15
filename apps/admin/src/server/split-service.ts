@@ -58,7 +58,7 @@ export const readSplitReportFile = (root: string, bookId: string): { ok: true; d
       ok: false,
       code: '1003',
       issues: [{ path: reportPath, message: '切章报告不存在' }],
-      hint: `先上传原文并运行 pnpm data:split --book ${bookId}`,
+      hint: '请先上传原文并完成切章',
     };
   }
   try {
@@ -227,7 +227,7 @@ export const runSplitService = (input: {
       ok: false,
       code: '1003',
       issues: [{ path: rawPath, message: '缺少原始文本' }],
-      hint: `先上传原文或运行 pnpm data:download --book ${bookId}`,
+      hint: '请先上传原文后再切章',
     };
   }
   const metaPath = join(root, 'data', 'raw-novel', `${bookId}.meta.json`);

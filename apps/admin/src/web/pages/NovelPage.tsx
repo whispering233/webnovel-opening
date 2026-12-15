@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { SplitPolicy } from '@webnovel/schema';
 import type { AcquisitionMeta, SplitJudgment, SplitReportData } from '../api.ts';
-import { downloadNovel, getAcquisition, getBook, getSplitReport, saveExclusions, splitNovel, uploadRaw } from '../api.ts';
+import { ApiError, downloadNovel, getAcquisition, getBook, getSplitReport, saveExclusions, splitNovel, uploadRaw } from '../api.ts';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
 import { NavLink } from '../components/NavLink.tsx';
 import { BooleanBadge, StatusBadge } from '../components/StatusBadge.tsx';
@@ -49,8 +49,20 @@ const policyToInputs = (policy: SplitPolicy | undefined): { lines: string; bound
   boundaries: policy ? policy.manualBoundaries.map((item) => `${item.index}:${item.startLine}:${item.endLine}`).join('\n') : '',
 });
 
+const isMissingCorpus = (error: unknown): boolean => error instanceof ApiError && error.code === '1003';
+
 const AcquisitionPanel = ({ meta, error }: { meta: AcquisitionMeta | null; error: unknown }) => {
-  if (error) return <ErrorNotice title="读取本地获取状态失败" error={error} />;
+  if (error) {
+    if (isMissingCorpus(error)) {
+      return (
+        <div className="hint-box stack">
+          <p>尚无本机获取状态。</p>
+          <p>可在下方上传原始 txt 或重新抓取免费章节，完成后点击「重新切章」。</p>
+        </div>
+      );
+    }
+    return <ErrorNotice title="读取本地获取状态失败" error={error} />;
+  }
   if (!meta) return <p className="hint-box">正在读取获取状态…</p>;
   return (
     <div className="stack">
@@ -142,7 +154,10 @@ const AcquisitionPanel = ({ meta, error }: { meta: AcquisitionMeta | null; error
 };
 
 const ReportPanel = ({ report, reportError }: { report: SplitReportData | null; reportError: unknown }) => {
-  if (reportError) return <ErrorNotice title="读取切章报告失败" error={reportError} />;
+  if (reportError) {
+    if (isMissingCorpus(reportError)) return <p className="hint-box">尚无切章报告。上传或抓取原始文本后点击「重新切章」。</p>;
+    return <ErrorNotice title="读取切章报告失败" error={reportError} />;
+  }
   if (!report) return <p className="hint-box">尚无切章报告。上传或抓取原始文本后点击「重新切章」。</p>;
   const judgments: SplitJudgment[] = report.metrics.judgments ?? [];
   const counts = report.metrics.counts ?? {};

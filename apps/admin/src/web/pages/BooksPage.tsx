@@ -85,8 +85,13 @@ export const BooksPage = () => {
 
       {books !== null && books.length === 0 ? (
         <div className="hint-box stack">
-          <p>尚无匹配书目。若事实源为空，先运行 <code>pnpm data:books --from-rank &quot;书名&quot; --slug &lt;id&gt;</code>，或检查 <code>data/library/books/</code>。</p>
-          <p>缺本机语料时，可先上传原始 txt 再运行 <code>pnpm data:split --book &lt;id&gt;</code>。</p>
+          <p>尚无匹配书目。若事实源为空，可先前往榜单页采集榜单快照并生成书目草稿。</p>
+          <p>已有书目缺少本机语料时，可在书目详情的「正文获取与切章」中上传原文或重新抓取。</p>
+          <div className="row">
+            <NavLink className="button button-primary" to="/ranks">
+              去榜单页
+            </NavLink>
+          </div>
         </div>
       ) : null}
 

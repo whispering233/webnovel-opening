@@ -313,7 +313,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     if (!existsSync(metaPath)) {
       return c.json(
         fail('1003', {
-          hint: `先抓取/上传正文并切章：pnpm data:download --book ${id} 或上传原始 txt，再运行 pnpm data:split --book ${id}`,
+          hint: '先抓取或上传正文并完成切章。',
         }),
       );
     }
@@ -496,7 +496,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     }
     const chapterPath = join(root, 'data', 'preprocess-novel', id, `${String(chapterNo).padStart(2, '0')}.txt`);
     if (!existsSync(chapterPath)) {
-      return c.json(fail('1003', { hint: `先上传原文并运行 pnpm data:split --book ${id}（缺少 ${chapterPath}）` }));
+      return c.json(fail('1003', { hint: `先上传原文并完成切章（缺少 ${chapterPath}）` }));
     }
     const text = readFileSync(chapterPath, 'utf8');
     return new Response(text, {
@@ -588,7 +588,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     if (!result.ok) {
       const first = result.issues[0];
       const code = result.exitCode === 3 ? '1003' : result.exitCode === 2 && first?.message.includes('书目文件不存在') ? '1002' : '1004';
-      return c.json(fail(code, { issues: result.issues, ...(first ? { path: first.path } : {}), ...(result.exitCode === 3 ? { hint: `先运行 pnpm data:split --book ${id}` } : {}) }));
+      return c.json(fail(code, { issues: result.issues, ...(first ? { path: first.path } : {}), ...(result.exitCode === 3 ? { hint: '请先完成该书的切章。' } : {}) }));
     }
     return c.json(
       ok({
