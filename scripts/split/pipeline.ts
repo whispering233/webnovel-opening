@@ -177,6 +177,18 @@ const judge = (id: string, label: string, ok: boolean, value: string, threshold:
   threshold,
 });
 
+export const formatSplitFailures = (report: Pick<SplitReport, 'failures' | 'judgments'>): string[] => {
+  const failed = new Map(
+    report.judgments
+      .filter((item) => item.status === 'fail')
+      .map((item) => [item.id, `${item.label}：${item.value}（要求 ${item.threshold}）`]),
+  );
+  return report.failures.map((failure) => {
+    const id = failure.split(':', 1)[0] ?? '';
+    return failed.get(id) ?? failure;
+  });
+};
+
 const ANNOUNCEMENT = /感言|请假|公告|求票/;
 
 type Assessment = {

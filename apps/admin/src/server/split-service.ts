@@ -9,7 +9,7 @@ import {
   type AcquisitionMeta,
   type DownloadSource,
 } from '../../../../scripts/acquisition-meta.ts';
-import { DEFAULT_POLICY, planSampleWrites, runSplit, type ChapterRecord, type SplitReport } from '../../../../scripts/split/pipeline.ts';
+import { DEFAULT_POLICY, formatSplitFailures, planSampleWrites, runSplit, type ChapterRecord, type SplitReport } from '../../../../scripts/split/pipeline.ts';
 import { formatPath, readTextIfExists, writeFileAtomic } from './io.ts';
 
 export type SplitServiceIssue = { path: string; message: string };
@@ -269,7 +269,7 @@ export const runSplitService = (input: {
   writeFileAtomic(join(outDir, '_report.json'), `${JSON.stringify(report, null, 2)}\n`);
   const plan = planSampleWrites(report, files);
   if (!plan.cleanStale) {
-    const reason = `切章判据未通过：${report.failures.join('；')}`;
+    const reason = `切章判据未通过：${formatSplitFailures(report).join('；')}`;
     const meta = splitMeta({ book, existing: existingMeta, report, status: 'unqualified', reason, now: nowIso });
     writeSplitMeta(metaPath, meta);
     return { ok: true, data: { ...shaped, sampleQualified: false, meta } };

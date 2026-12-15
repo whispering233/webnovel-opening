@@ -11,7 +11,7 @@ import {
 import { readFileIfExists, writeFileAtomic } from '../collect/file-io.ts';
 import { bookFileSchema } from '../../packages/schema/src/index.ts';
 import { parseArgs, USAGE } from './cli.ts';
-import { DEFAULT_POLICY, planSampleWrites, runSplit, type ChapterRecord, type SplitPolicy, type SplitReport } from './pipeline.ts';
+import { DEFAULT_POLICY, formatSplitFailures, planSampleWrites, runSplit, type ChapterRecord, type SplitPolicy, type SplitReport } from './pipeline.ts';
 
 const fail: (code: number, message: string) => never = (code, message) => {
   process.stderr.write(`${message}\n`);
@@ -180,7 +180,7 @@ const main = (): void => {
 
   const plan = planSampleWrites(report, files);
   if (!plan.cleanStale) {
-    const reason = `切章判据未通过：${report.failures.join('；')}`;
+    const reason = `切章判据未通过：${formatSplitFailures(report).join('；')}`;
     writeSplitMeta(metaPath, splitMeta({ book, existing: existingMeta, report, status: 'unqualified', reason, now }));
     fail(1, '判据未通过，未写入样本与事实源（不提供绕过开关，_report.json 已落盘供诊断）。');
   }

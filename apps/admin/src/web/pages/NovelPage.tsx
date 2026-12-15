@@ -52,6 +52,12 @@ const policyToInputs = (policy: SplitPolicy | undefined): { lines: string; bound
 
 const isMissingCorpus = (error: unknown): boolean => error instanceof ApiError && error.code === '1003';
 
+const failureText = (failure: string, judgments: SplitJudgment[]): string => {
+  const id = failure.split(':', 1)[0] ?? '';
+  const judgment = judgments.find((item) => item.id === id && item.status === 'fail');
+  return judgment ? `${judgment.label}：${judgment.value}（要求 ${judgment.threshold}）` : failure;
+};
+
 const ACTION_ERROR_MESSAGES: Record<string, string> = {
   '1003': '先上传原文或抓取免费章节，并完成切章后再试。',
   '1004': '校验失败：请检查输入内容或文件格式后重试。',
@@ -111,6 +117,9 @@ const AcquisitionPanel = ({ meta, error }: { meta: AcquisitionMeta | null; error
         </div>
         <span className="small muted">fetchedAt：{meta.fetchedAt}</span>
       </div>
+      {meta.status === 'unqualified' && meta.reason.startsWith('切章判据未通过') ? (
+        <p className="small muted">抓取/导入成功不等于样本合格；章节长度分布等质量判据未通过时，重新抓取会得到相同章节，不会改变判据结果。</p>
+      ) : null}
       <dl className="kv-grid">
         <div className="kv-item">
           <dt>来源</dt>
@@ -220,7 +229,7 @@ const ReportPanel = ({ report, reportError }: { report: SplitReportData | null; 
           <p className="notice-title">切章判据失败（未写入样本与切章事实字段）</p>
           <ul>
             {report.failures.map((failure) => (
-              <li key={failure}>{failure}</li>
+              <li key={failure}>{failureText(failure, judgments)}</li>
             ))}
           </ul>
         </div>
