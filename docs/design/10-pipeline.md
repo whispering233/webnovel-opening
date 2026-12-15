@@ -170,7 +170,7 @@ qishuxia 正文存在站内广告注入（如句尾插入其他书名），清�
 - 字段映射（详见 `docs/db/10-db-library.md`）：
   - `title.zh` → `book.title`（冲突优先级见 §9）；`author.zh` → 作者名候选；`genre/subgenre` → `platformCategory`；`tags[].zh` → `platformTags`；`synopsis_zh` → `synopsis`；`released.date` → `publishStartYear`；`word_count` → `wordCount`；`facets` 中 `audience` → `genderChannel`；`status`：`ongoing → serializing`、`completed → completed`、其余 `unknown`；
   - `metrics[]` → `book_metric`：保留 `key/value/period`，`observedAt` 取 `refreshed_at`，`sourceKind = api`，`sourceUrl` 取 DaoSearch 书的 `url`；period 映射见 `docs/db/10-db-library.md`；
-  - 保存 DaoSearch 归因链接（每本书的 `url`）到书目（`book.sourceUrl`）；展示 DaoSearch 数据处必须可见链接；
+  - 保存 DaoSearch 归因链接（每本书的 `url`）到书目（`book.sourceUrl`）；展示 DaoSearch 数据处必须可见链接（后台榜单页数据来自榜单采集，不展示归因链接；链接保留在书目编辑页等使用 DaoSearch 数据的位置）；
   - 不采 `latest_chapter` 作为章节进度（实测存在质量问题）；不接 `rank-history`、`/history`、`/details`、评论、书单（后续扩展）；
   - `chapter_count` 等无落点字段不强行入库（YAGNI）；`availability.state` 仅记录到来源状态/备注或导入元数据。
 - 起点页面作为交叉校验与缺失兜底；冲突不覆盖，保留时间戳/原值；指标多源并置（`book_metric` 可按复合键保留多条来源）。
@@ -396,7 +396,7 @@ pnpm data:annotate:import --book <slug> --file <draft.json>
   - 右侧按 18 个维度分组表单；选中即填入 `fromChapter`/`fromChar` 并生成 `evidence`，同时计算 `fromCumulativeChar`；
   - 支持单值/多值维度、四态、置信度、备注、引文预览与删除；
   - 保存走原子写入 + schema/引文/偏移校验；写后由 `data:check --strict` 本地复核；
-  - 设计稿补充（当前未实现）：宽屏模式侧栏收起为 64px，内容区 1600px。
+  - 设计稿补充（当前未实现）：标注页宽屏模式内容区 1600px，不引入侧栏；当前保持 1280px 双栏。
 - **外部草稿导入（agent CLI 等，已实现）**：
   - `pnpm data:annotate:import --book <slug> --file <draft.json>` 供 agent CLI 等外部工具把本项目当工程直接阅读本机语料、生成候选标注 JSON；
   - 通过校验的草稿写入 `.data/annotation-drafts/{draftId}.json`（不入库、状态 pending），草稿不是事实源；

@@ -12,7 +12,7 @@
 | tier | query | 否 | 按 `importanceTier` 过滤 |
 | q | query | 否 | 书名 / 作者模糊匹配 |
 
-`data`：数组，每项含 `id` / `title` / `platformId` / `platformCategory` / `status` / `importanceTier` / `includedReason` / `observationCount` / `evidenceCount` / `updatedAt` / `sourceUrl`（DaoSearch 归因链接）；另从本地 `data/raw-novel/{id}.meta.json` 读取 `sampleStatus`（`qualified` / `unqualified` / `missing`）与 `sampleReason`（仅本机后台返回，不属于事实源）。
+`data`：数组，每项含 `id` / `title` / `platformId` / `platformCategory` / `status` / `importanceTier` / `includedReason` / `observationCount` / `evidenceCount` / `assessedDimensionCount` / `updatedAt` / `sourceUrl`（DaoSearch 归因链接）；另从本地 `data/raw-novel/{id}.meta.json` 读取 `sampleStatus`（`qualified` / `unqualified` / `missing`）与 `sampleReason`（仅本机后台返回，不属于事实源）。`assessedDimensionCount` 为按 `observations[].dimensionId` 去重后的已评估维度数（`assessed` / `absent` / `na` 均计入，范围 0–18），不属于事实源落盘字段，供标注入口列表显示与筛选。
 
 ## GET /books/{id}
 
@@ -131,9 +131,10 @@
 | 字段 | 说明 |
 | :--- | :--- |
 | `source` | `qidian`（起点官方免费卷连续免费正文章）/ `qishuxia`（非起点适配）/ `manual`（等价本地上传，详见 `POST /novels/{id}/raw`） |
-| `url` | `qidian`/`qishuxia` 时必填，对应书籍页 URL |
+| `url` | `qidian` 时可省略：服务端从书目 `platformBookId` 推导 `https://www.qidian.com/book/{platformBookId}/`（仅书目 `platformId=qidian` 且 `platformBookId` 非空时）；`qishuxia` 时必填；`manual` 不需要 |
 | `file` | `manual` 或人工兜底时的本地 txt（JSON 中为路径或 multipart 字段） |
 
+- `source=qidian` 且省略 `url` 时，服务端读取 `data/library/books/{id}.json` 的 `platformId` / `platformBookId` 推导起点书籍页；无法推导时返回 1001。`source=qishuxia` 且 `url` 为空时返回 1001。
 - 红线：只抓免费卷内从第 1 章起逐章连续的无锁免费正文章；公告/感言等非正文不进入下载范围也不计数；遇付费/订阅/断档/卷尾即停；VIP/锁定章节永不请求、不解析、不落盘。不提供跳过锁定的参数。
 - 成功返回 `data`：与 `GET /novels/{id}/acquisition` 相同结构（此时 `status` 可能仍为 `unqualified`，需再切章判定样本）。
 - 外部站点不可用/结构变化返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间。
@@ -224,7 +225,7 @@
 - `platforms`：`[{ id, name, syncedAt }]`，供榜单页左栏「平台来源」折叠区展示；
 - `periods`：该榜已有快照的期号数组（升序）；
 - `records`：选中期的 `RankRecord` 数组；按 `rank` 升序，同一键多源记录全部并列返回，不自动取舍；不提供分页；
-- `books`：`records` 中已绑定书目的摘要 `[{ id, title, sourceUrl }]`（按 `bookId` 去重），供页面显示书名链接与 DaoSearch 归因链接。
+- `books`：`records` 中已绑定书目的摘要 `[{ id, title, sourceUrl }]`（按 `bookId` 去重），供页面确认书目绑定与跳转；`sourceUrl` 为已绑定书目的 DaoSearch 归因链接，榜单页不展示该链接。
 
 ## GET /ranks/history
 
@@ -238,7 +239,7 @@
 
 - 按 `(platformId, platformBookId)` 聚合；单次最多返回 50 本，`matchedBooks` 为命中总数，超出时 `truncated=true`；
 - 每本的 `records` 含该书在所有期、所有来源的记录（同键多源并列，不自动取舍），按 `periodKey` 降序、`rank` 升序排列，元素为 `RankRecord`；
-- 顶层 `platformTitle` / `platformAuthorName` 取最新一期记录；`bookId` 为空或已绑定书目 id；`sourceUrl` 为已绑定书目的 DaoSearch 归因链接（无则 null）；
+- 顶层 `platformTitle` / `platformAuthorName` 取最新一期记录；`bookId` 为空或已绑定书目 id；`sourceUrl` 为已绑定书目的 DaoSearch 归因链接（无则 null；榜单页不展示该链接）；
 - 无匹配返回 `books: []`，不视为错误。
 
 ## POST /ranks/collect
