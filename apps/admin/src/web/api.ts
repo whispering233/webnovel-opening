@@ -204,6 +204,20 @@ export type BookDraftItemResult = {
 
 export type BookDraftBatchResult = { results: BookDraftItemResult[] };
 
+export type PlatformSyncResult = {
+  platformCount: number;
+  written: boolean;
+  fromCache: boolean;
+  platforms: PlatformStatus[];
+};
+
+export type BookEnrichResult = {
+  bookId: string;
+  authorId: string;
+  changed: boolean;
+  warnings: string[];
+};
+
 export type ErrorData = {
   hint?: string;
   issues?: Array<{ path?: string; message?: string }>;
@@ -352,3 +366,9 @@ export const collectRank = (payload: { boardId: string; period: string; confirmS
 export const createBookDraftsFromRank = (
   items: Array<{ platformId: string; platformBookId: string; slug?: string }>,
 ): Promise<BookDraftBatchResult> => apiFetch<BookDraftBatchResult>('/books/from-rank', jsonInit('POST', { items }));
+
+export const syncDaoSources = (): Promise<PlatformSyncResult> =>
+  apiFetch<PlatformSyncResult>('/sources/sync', jsonInit('POST', {}));
+
+export const enrichBookMeta = (id: string): Promise<BookEnrichResult> =>
+  apiFetch<BookEnrichResult>(`/books/${encodeURIComponent(id)}/enrich`, jsonInit('POST', {}));

@@ -55,8 +55,8 @@
 | GET | `/books/{id}` | 单书详情 | 10-api-admin | 已实现 |
 | PUT | `/books/{id}` | 覆盖写单书 | 10-api-admin | 已实现 |
 | POST | `/books/from-rank` | 从榜单生成书目草稿（单本/批量） | 10-api-admin | 已实现 |
-| POST | `/books/{id}/enrich` | 单书元数据补齐（DaoSearch + 官方页） | 10-api-admin | 未实现 |
-| POST | `/sources/sync` | 同步 DaoSearch 来源到 `platforms.json` | 10-api-admin | 未实现 |
+| POST | `/books/{id}/enrich` | 单书元数据补齐（DaoSearch + 官方页） | 10-api-admin | 已实现 |
+| POST | `/sources/sync` | 同步 DaoSearch 来源到 `platforms.json` | 10-api-admin | 已实现 |
 | GET | `/dictionaries/{name}` | 读字典 | 10-api-admin | 未实现 |
 | PUT | `/dictionaries/{name}` | 写字典 | 10-api-admin | 未实现 |
 | GET | `/novels/{id}/acquisition` | 读取本机抓取/样本状态 | 10-api-admin | 已实现 |

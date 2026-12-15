@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { BookFile, RankRecord } from '@webnovel/schema';
 import { createApp } from './app.ts';
 import type { Envelope } from './io.ts';
+import { DaoSearchError, type DaoSearchBookData } from '../../../../scripts/collect/daosearch.ts';
 
 const repoRoot = resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 const PARAGRAPH = '这是用于后台自测的构造文本，不含任何真实作品内容，仅用于验证管线接口。';
@@ -834,6 +835,160 @@ test('从榜单生成书目 API 与 bookId 回填', async () => {
     assert.equal(view.records.find((record) => record.platformBookId === '1050460263')?.bookId, 'qidian-1050460263');
     assert.ok(view.books.some((book) => book.id === 'qidian-1050460263' && book.title === '神宠供应商'));
     expectCode(await jsonCall(app, '/api/books/from-rank', postJson({ items: [] })), '1001');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('来源同步与单书 enrich API', async () => {
+  const root = makeRoot();
+  writeFileSync(join(root, '.env.local'), 'DAO_SEARCH_API_KEY=test-key\nDAO_SEARCH_USER_AGENT=admin-test/1.0\n', 'utf8');
+  const now = () => '2026-12-15T00:00:00Z';
+  let sourceCalls = 0;
+  let seenAuthorization = '';
+  let seenUserAgent = '';
+  const httpGet = async (_url: string, headers: Record<string, string>) => {
+    sourceCalls += 1;
+    seenAuthorization = headers.Authorization ?? '';
+    seenUserAgent = headers['User-Agent'] ?? '';
+    return {
+      status: 200,
+      headers: { get: () => null },
+      text: async () =>
+        JSON.stringify({
+          data: [{ source: 'qidian', name_zh: '起点中文网', metrics: [{ key: 'monthly_votes', period: 'month' }] }],
+        }),
+    };
+  };
+  try {
+    const app = createApp({ root, now, env: {}, httpGet });
+    const synced = dataOf<{
+      platformCount: number;
+      written: boolean;
+      fromCache: boolean;
+      platforms: Array<{ id: string; name: string; syncedAt: string | null }>;
+    }>(await jsonCall(app, '/api/sources/sync', postJson({})));
+    assert.equal(sourceCalls, 1);
+    assert.equal(seenAuthorization, 'Bearer test-key');
+    assert.equal(seenUserAgent, 'admin-test/1.0');
+    assert.equal(synced.written, true);
+    assert.equal(synced.fromCache, false);
+    assert.equal(synced.platforms.find((platform) => platform.id === 'qidian')?.syncedAt, now());
+    const platformsDoc = JSON.parse(readFileSync(join(root, 'data/library/platforms.json'), 'utf8')) as {
+      boards: Array<{ id: string }>;
+    };
+    assert.equal(platformsDoc.boards[0]?.id, 'qidian-monthly-ticket');
+
+    const cached = dataOf<{ fromCache: boolean; written: boolean }>(await jsonCall(app, '/api/sources/sync', postJson({})));
+    assert.equal(cached.fromCache, true);
+    assert.equal(cached.written, false);
+    assert.equal(sourceCalls, 1);
+
+    const limitedApp = createApp({
+      root,
+      now: () => '2026-12-17T00:00:00Z',
+      env: {},
+      httpGet: async () => ({
+        status: 429,
+        headers: { get: (name: string) => (name.toLowerCase() === 'retry-after' ? '12' : null) },
+        text: async () => 'slow down',
+      }),
+    });
+    const limited = await jsonCall(limitedApp, '/api/sources/sync', postJson({}));
+    expectCode(limited, '1008');
+    assert.equal((limited.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 12);
+
+    const missingRoot = makeRoot();
+    try {
+      const missingApp = createApp({ root: missingRoot, now, env: {} });
+      expectCode(await jsonCall(missingApp, '/api/sources/sync', postJson({})), '1007');
+    } finally {
+      rmSync(missingRoot, { recursive: true, force: true });
+    }
+
+    const enrichBook = baseBook('test-enrich');
+    enrichBook.book.platformBookId = '1050460263';
+    enrichBook.authors = [{ authorId: 'qidian-a400116550', role: 'author', order: 1 }];
+    writeFileSync(join(root, 'data/library/books/test-enrich.json'), `${JSON.stringify(enrichBook, null, 2)}\n`, 'utf8');
+    writeFileSync(
+      join(root, 'data/library/authors.json'),
+      `${JSON.stringify([
+        {
+          id: 'qidian-a400116550',
+          name: '轻泉流响',
+          aliases: [],
+          platformAuthorIds: { qidian: '400116550' },
+          notes: null,
+        },
+      ], null, 2)}\n`,
+      'utf8',
+    );
+    const apiBook: DaoSearchBookData = {
+      source: 'qidian',
+      source_book_id: '1050460263',
+      url: 'https://daosearch.io/qidian/book/1050460263',
+      source_url: 'https://www.qidian.com/book/1050460263/',
+      title: { zh: '神宠供应商' },
+      author: { zh: '轻泉流响' },
+      synopsis_zh: '简介',
+      genre: { zh: '轻小说' },
+      subgenre: { zh: '原生幻想' },
+      tags: [{ zh: '御兽流' }],
+      facets: [],
+      status: 'ongoing',
+      word_count: 1089486,
+      chapter_count: 317,
+      latest_chapter: null,
+      refreshed_at: '2026-12-14T09:15:05Z',
+      released: { date: '2026-08-31' },
+      metrics: [{ key: 'monthly_votes', value: 30898, period: 'month' }],
+      other_names: [],
+    };
+    const enrichApp = createApp({
+      root,
+      now,
+      env: {},
+      fetchBook: async () => apiBook,
+      fetchOfficial: async () => null,
+    });
+    const enriched = dataOf<{ bookId: string; authorId: string; changed: boolean; warnings: string[] }>(
+      await jsonCall(enrichApp, '/api/books/test-enrich/enrich', postJson({})),
+    );
+    assert.equal(enriched.bookId, 'test-enrich');
+    assert.equal(enriched.changed, true);
+    assert.ok(Array.isArray(enriched.warnings));
+    const saved = JSON.parse(readFileSync(join(root, 'data/library/books/test-enrich.json'), 'utf8')) as BookFile;
+    assert.equal(saved.book.sourceUrl, apiBook.url);
+    assert.equal(saved.book.wordCount, 1089486);
+    assert.equal(saved.book.title, '临时后台验收');
+    const again = dataOf<{ changed: boolean }>(await jsonCall(enrichApp, '/api/books/test-enrich/enrich', postJson({})));
+    assert.equal(again.changed, false);
+
+    expectCode(await jsonCall(enrichApp, '/api/books/nope/enrich', postJson({})), '1002');
+    const externalApp = createApp({
+      root,
+      now,
+      env: {},
+      fetchBook: async () => {
+        throw new DaoSearchError('DaoSearch HTTP 500：boom', 500);
+      },
+      fetchOfficial: async () => null,
+    });
+    expectCode(await jsonCall(externalApp, '/api/books/test-enrich/enrich', postJson({})), '1007');
+    const rateApp = createApp({
+      root,
+      now,
+      env: {},
+      fetchBook: async () => {
+        throw new DaoSearchError('DaoSearch HTTP 429：slow', 429, 30);
+      },
+      fetchOfficial: async () => null,
+    });
+    const rateResult = await jsonCall(rateApp, '/api/books/test-enrich/enrich', postJson({}));
+    expectCode(rateResult, '1008');
+    assert.equal((rateResult.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 30);
+    writeFileSync(join(root, 'data/library/books/bad-book.json'), '{}\n', 'utf8');
+    expectCode(await jsonCall(enrichApp, '/api/books/bad-book/enrich', postJson({})), '1004');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

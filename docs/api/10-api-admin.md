@@ -58,7 +58,7 @@
 
 `data`：`{ results: [{ platformBookId, platformId, slug, status: "created" | "skipped" | "failed", code?, reason?, periodKey?, authorId? }] }`。顶层 `code` 为 `"0"` 表示批处理完成，逐项结果以 `results` 为准。
 
-## POST /books/{id}/enrich（未实现）
+## POST /books/{id}/enrich
 
 同步调用 DaoSearch 单书接口与官方页（起点/番茄）交叉校验，补齐元数据、`metrics` 与 `sourceUrl`，不覆盖已有 `book.title`。请求体为空。
 
@@ -73,7 +73,7 @@
 
 `warnings` 为官方页不可用等非阻断提示；服务端按仓库根目录读取 `.env.local`/`.env` 与环境变量，不向页面泄露密钥。
 
-## POST /sources/sync（未实现）
+## POST /sources/sync
 
 同步 DaoSearch `/sources` 到 `data/library/platforms.json`（等价 `pnpm data:sources`）。缓存 `.data/daosearch/sources.json` 24 小时内直接复用；写回时只更新平台名称、`metricKeys`、`syncedAt`（并补充新平台），保留 `boards` 不变。
 

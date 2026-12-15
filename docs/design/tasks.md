@@ -2,21 +2,10 @@
 
 清单约定见仓库根 [`AGENTS.md`](../../AGENTS.md)「任务卡片」。
 
-### T03 来源同步与单书 enrich 端到端
-- **目标**：榜单页来源状态卡可页内同步 DaoSearch 来源并刷新 `syncedAt`；书目编辑页可页内补齐单书元数据、指标与归因链接并展示 `changed/warnings`，失败按 1007/1008 展示（速率类附 `retryAfterSeconds`）。
-- **改动范围**：`apps/admin/src/server/**`、`apps/admin/src/web/**`（来源状态卡与同步按钮、书目编辑页补齐元数据按钮与归因链接、API 客户端、测试）、`docs/api/00-api-index.md`、`docs/api/10-api-admin.md`、`docs/design/30-admin.md`（对应状态同步）。不改 `scripts/collect/**`、不改 schema。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/admin test` 全绿，覆盖 POST `/sources/sync`（缓存命中/刷新、保留 `boards`、1007/1008 映射、以仓库根读取 `.env.local`）与 POST `/books/{id}/enrich`（成功/无变化/warnings、1002/1007/1008/1004），测试全程注入 mock、不访问外网
-  2. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin build` 通过；`docs/api/00-api-index.md` 中 `/sources/sync`、`/books/{id}/enrich` 状态改为「已实现」
-  3. 页面验收：`/ranks` 来源状态卡显示平台 `syncedAt` 与「同步来源」按钮；`/books/{id}/edit` 显示「补齐元数据」按钮与 `sourceUrl` 归因链接（为空时不渲染空链接）；页面无 `pnpm` 字样
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/30-admin.md#来源同步与元数据补齐`；`docs/api/10-api-admin.md` POST `/sources/sync`、POST `/books/{id}/enrich`；`docs/research/10-data-sources.md` §3.2
-
 ### T04 后台页内闭环与 CLI 文案清理
 - **目标**：后台页面不再出现 CLI 操作指引；空事实源与缺失本机状态以中性空态和页内入口闭环；返回给页面的提示为自然语言而非 `pnpm` 命令。
 - **改动范围**：`apps/admin/src/web/**`、`apps/admin/src/server/**`（提示文案与测试）、`scripts/annotate/context.ts`、`scripts/annotate/validate.ts`、`scripts/annotate/self-test.ts`。不改路由集合与 API 契约、不改 schema。
-- **依赖**：T03
+- **依赖**：无
 - **验收**：
   1. `grep -R "pnpm" apps/admin/src scripts/annotate/context.ts scripts/annotate/validate.ts` 无命中
   2. `pnpm --filter ./apps/admin test`、`pnpm data:annotate:test`、`pnpm typecheck`、`pnpm lint` 全绿；测试覆盖空书目引导去榜单页、缺本地 meta 的 `data.hint` 不含 `pnpm` 且页面按中性空态处理

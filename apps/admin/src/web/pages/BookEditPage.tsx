@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BookFile } from '@webnovel/schema';
-import { getBook, saveBook } from '../api.ts';
+import { enrichBookMeta, getBook, saveBook } from '../api.ts';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
 import { NavLink } from '../components/NavLink.tsx';
 
@@ -32,6 +32,10 @@ export const BookEditPage = ({ id }: { id: string }) => {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [enriching, setEnriching] = useState(false);
+  const [enrichMessage, setEnrichMessage] = useState<string | null>(null);
+  const [enrichError, setEnrichError] = useState<unknown>(null);
+  const [enrichWarnings, setEnrichWarnings] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +77,26 @@ export const BookEditPage = ({ id }: { id: string }) => {
     }
   };
 
+  const handleEnrich = async (): Promise<void> => {
+    if (!book) return;
+    setEnriching(true);
+    setEnrichError(null);
+    setEnrichMessage(null);
+    setEnrichWarnings([]);
+    try {
+      const result = await enrichBookMeta(id);
+      setEnrichMessage(result.changed ? '已补齐书目元数据。' : '书目元数据无变化。');
+      setEnrichWarnings(result.warnings);
+      const fresh = await getBook(id);
+      setBook(fresh.book);
+      setMtimeMs(fresh.mtimeMs);
+    } catch (requestError) {
+      setEnrichError(requestError);
+    } finally {
+      setEnriching(false);
+    }
+  };
+
   return (
     <section>
       <header className="page-head">
@@ -92,10 +116,44 @@ export const BookEditPage = ({ id }: { id: string }) => {
         <NavLink className="button" to={`/novels/${encodeURIComponent(id)}/annotate`}>
           标注工作台
         </NavLink>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            void handleEnrich();
+          }}
+          disabled={enriching || !book}
+        >
+          {enriching ? '补齐中…' : '补齐元数据'}
+        </button>
       </div>
+
+      {book?.book.sourceUrl ? (
+        <div className="notice notice-info">
+          <p>
+            DaoSearch 归因链接：
+            <a href={book.book.sourceUrl} target="_blank" rel="noreferrer">
+              {book.book.sourceUrl}
+            </a>
+          </p>
+        </div>
+      ) : null}
 
       {loadError ? <ErrorNotice title="读取书目失败" error={loadError} /> : null}
       {error ? <ErrorNotice title="保存失败" error={error} /> : null}
+      {enrichError ? <ErrorNotice title="补齐元数据失败" error={enrichError} /> : null}
+      {enrichMessage ? (
+        <div className="notice notice-success" role="status">
+          <p className="notice-title">{enrichMessage}</p>
+          {enrichWarnings.length > 0 ? (
+            <ul>
+              {enrichWarnings.map((warning, index) => (
+                <li key={`${index}-${warning}`}>{warning}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
       {message ? (
         <div className="notice notice-success" role="status">
           <p className="notice-title">{message}</p>

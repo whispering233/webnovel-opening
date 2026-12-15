@@ -29,6 +29,7 @@ import {
 } from './io.ts';
 import { readSplitReportFile, runSplitService, saveSplitExclusions } from './split-service.ts';
 import { collectRankPeriod, generateBooksFromRank, getRankHistoryView, getRanksView } from './rank-service.ts';
+import { runAdminEnrich, runAdminSourcesSync, type SourceAdminOverrides } from './source-service.ts';
 
 export type AdminAppDeps = {
   root?: string;
@@ -36,7 +37,7 @@ export type AdminAppDeps = {
   fetchPage?: (url: string) => Promise<string>;
   sleep?: (ms: number) => Promise<void>;
   browserPath?: string | null;
-};
+} & SourceAdminOverrides;
 
 const defaultRoot = (): string => resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 
@@ -229,6 +230,29 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       return c.json(fail('1001', { message: '请求体必须是对象' }));
     }
     const data = generateBooksFromRank({ root, now, items: (body as Record<string, unknown>).items });
+    return c.json(ok(data));
+  });
+
+  app.post('/api/books/:id/enrich', async (c) => {
+    const data = await runAdminEnrich({
+      root,
+      now,
+      bookId: c.req.param('id'),
+      browserPath: deps.browserPath,
+      env: deps.env,
+      fetchBook: deps.fetchBook,
+      fetchOfficial: deps.fetchOfficial,
+    });
+    return c.json(ok(data));
+  });
+
+  app.post('/api/sources/sync', async (c) => {
+    const data = await runAdminSourcesSync({
+      root,
+      now,
+      env: deps.env,
+      httpGet: deps.httpGet,
+    });
     return c.json(ok(data));
   });
 

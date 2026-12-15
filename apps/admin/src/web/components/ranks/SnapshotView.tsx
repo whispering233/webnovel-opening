@@ -6,6 +6,7 @@ import { ErrorNotice } from '../ErrorNotice.tsx';
 import { BookDraftsPanel } from './BookDraftsPanel.tsx';
 import { CollectPanel } from './CollectPanel.tsx';
 import { RankRecordsTable } from './RankRecordsTable.tsx';
+import { SourceStatusCard } from './SourceStatusCard.tsx';
 import {
   previousMonthValue,
   rankSelectionKey,
@@ -208,6 +209,8 @@ export const SnapshotView = () => {
           </button>
         </div>
       </div>
+
+      <SourceStatusCard platforms={view?.platforms ?? []} onSynced={() => setReloadToken((value) => value + 1)} />
 
       <CollectPanel
         boardName={activeBoard?.name ?? ''}
