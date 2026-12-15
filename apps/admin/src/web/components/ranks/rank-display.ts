@@ -31,3 +31,13 @@ export type RankSelectionItem = {
 export type RankSelectionMap = Record<string, RankSelectionItem>;
 
 export const rankSelectionKey = (platformId: string, platformBookId: string): string => `${platformId}:${platformBookId}`;
+
+export const matchesRankKeyword = (record: RankRecord, keyword: string): boolean => {
+  const needle = keyword.trim().toLowerCase();
+  if (needle === '') return true;
+  return (
+    (record.platformTitle ?? '').toLowerCase().includes(needle) ||
+    (record.platformAuthorName ?? '').toLowerCase().includes(needle) ||
+    record.platformBookId.toLowerCase().includes(needle)
+  );
+};

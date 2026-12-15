@@ -12,6 +12,11 @@ export const SourceStatusCard = ({ platforms, onSynced }: SourceStatusCardProps)
   const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const latestSyncedAt = platforms
+    .map((platform) => platform.syncedAt)
+    .filter((value): value is string => value !== null)
+    .sort((left, right) => left.localeCompare(right))
+    .at(-1);
 
   const handleSync = async (): Promise<void> => {
     setSyncing(true);
@@ -33,34 +38,41 @@ export const SourceStatusCard = ({ platforms, onSynced }: SourceStatusCardProps)
   };
 
   return (
-    <div className="card">
-      <div className="row-between">
-        <h2 className="card-title">来源状态</h2>
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            void handleSync();
-          }}
-          disabled={syncing}
-        >
-          {syncing ? '同步中…' : '同步来源'}
-        </button>
-      </div>
-      <p className="page-lede">平台名称与 syncedAt 来自 platforms.json；同步走 DaoSearch /sources（本地缓存 24 小时）。</p>
-      <ul className="list-plain small">
-        {platforms.map((platform) => (
-          <li key={platform.id}>
-            {platform.name}（{platform.id}）：<span className="mono">{platform.syncedAt ?? '未同步'}</span>
-          </li>
-        ))}
-      </ul>
-      {message ? (
-        <div className="notice notice-success" role="status">
-          <p>{message}</p>
+    <details className="card source-details">
+      <summary className="source-summary">
+        <strong>平台来源（{platforms.length} 个）</strong>
+        <span className="table-sub">
+          {latestSyncedAt ? `最近同步 ${latestSyncedAt.slice(0, 10)}` : '尚未同步'}
+        </span>
+      </summary>
+      <div className="stack source-details-body">
+        <p className="page-lede">从 DaoSearch 同步平台名称与指标定义（24 小时缓存），不修改榜单快照。</p>
+        <ul className="list-plain small">
+          {platforms.map((platform) => (
+            <li key={platform.id}>
+              {platform.name}（{platform.id}）：<span className="mono">{platform.syncedAt ?? '未同步'}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="row">
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              void handleSync();
+            }}
+            disabled={syncing}
+          >
+            {syncing ? '同步中…' : '同步来源'}
+          </button>
         </div>
-      ) : null}
-      {error ? <ErrorNotice title="同步来源失败" error={error} /> : null}
-    </div>
+        {message ? (
+          <div className="notice notice-success" role="status">
+            <p>{message}</p>
+          </div>
+        ) : null}
+        {error ? <ErrorNotice title="同步来源失败" error={error} /> : null}
+      </div>
+    </details>
   );
 };

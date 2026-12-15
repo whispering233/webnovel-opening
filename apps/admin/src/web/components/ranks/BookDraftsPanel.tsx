@@ -34,33 +34,25 @@ export const BookDraftsPanel = ({
         <div className="card">
           <h2 className="card-title">生成书目草稿（已选 {items.length} 本）</h2>
           <p className="page-lede">slug 默认为 {'{platformId}-{platformBookId}'}，可逐行修改后生成；已有同 slug 或同平台书籍书目会跳过。</p>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>书名</th>
-                  <th>平台书号</th>
-                  <th>slug</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map(([key, item]) => (
-                  <tr key={key}>
-                    <td className="cell-wide">{item.title}</td>
-                    <td className="mono">{item.platformBookId}</td>
-                    <td>
-                      <input
-                        className="table-input"
-                        value={item.slug}
-                        aria-label={`${item.title} 的书目 id`}
-                        onChange={(event) => onSlugChange(key, event.target.value)}
-                        disabled={generating}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="draft-list">
+            {items.map(([key, item]) => (
+              <div className="draft-item" key={key}>
+                <div>
+                  <strong>{item.title}</strong>
+                  <span className="table-sub mono">{item.platformBookId}</span>
+                </div>
+                <label className="field">
+                  <span className="label-text">书目 id（slug）</span>
+                  <input
+                    className="table-input"
+                    value={item.slug}
+                    aria-label={`${item.title} 的书目 id`}
+                    onChange={(event) => onSlugChange(key, event.target.value)}
+                    disabled={generating}
+                  />
+                </label>
+              </div>
+            ))}
           </div>
           <div className="row">
             <button type="button" className="button button-primary" onClick={onGenerate} disabled={generating}>

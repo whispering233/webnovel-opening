@@ -201,6 +201,99 @@ pre,
   overflow-x: auto;
 }
 
+.ranks-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.ranks-side {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.ranks-side .card:last-child {
+  margin-bottom: 0;
+}
+
+.ranks-main {
+  min-width: 0;
+}
+
+.ranks-side .collect-button {
+  width: 100%;
+}
+
+.ranks-table-head {
+  margin-bottom: 8px;
+}
+
+.ranks-table-head .card-title {
+  margin: 0;
+}
+
+.ranks-table-scroll {
+  max-height: calc(100vh - 220px);
+  overflow: auto;
+}
+
+.ranks-table-scroll .data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: var(--color-paper);
+}
+
+.draft-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.draft-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.draft-item:last-child {
+  border-bottom: none;
+}
+
+.draft-list .table-input {
+  min-width: 0;
+}
+
+.source-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.source-details[open] .source-summary {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 1000px) {
+  .ranks-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .ranks-side {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 .data-table {
   width: 100%;
   border-collapse: collapse;
