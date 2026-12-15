@@ -11,6 +11,15 @@ export type DaoSearchMetricRaw = {
   period?: string | null;
 };
 
+export type DaoSearchOtherName =
+  | string
+  | {
+      name?: string | null;
+      name_translated?: string | null;
+      kind?: string | null;
+      last_seen_at?: string | null;
+    };
+
 export type DaoSearchFacetRaw = {
   key: string;
   value?: string | null;
@@ -43,7 +52,7 @@ export type DaoSearchBookData = {
   refreshed_at: string;
   released?: DaoSearchReleasedRaw | null;
   metrics?: DaoSearchMetricRaw[] | null;
-  other_names?: string[] | null;
+  other_names?: DaoSearchOtherName[] | null;
 };
 
 export type DaoSearchSourceMetric = {

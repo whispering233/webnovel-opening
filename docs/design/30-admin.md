@@ -190,7 +190,7 @@
 ### 来源同步与元数据补齐
 
 - **同步来源**（榜单页左栏底部折叠区「平台来源」）：`POST /sources/sync` 调用 DaoSearch `/sources`（缓存 24 小时），更新 `platforms.json` 的平台名称、`metricKeys`、`syncedAt`，保留 `boards` 不变；失败按 1007/1008 展示。
-- **补齐元数据**（书目编辑页）：`POST /books/{id}/enrich` 同步调用 DaoSearch 单书接口与起点/番茄官方页交叉校验，补全书目元数据、`metrics` 与 `sourceUrl`，不覆盖已有 `book.title`；展示 `changed` 与 `warnings`，失败按 1007/1008 展示。生成书目成功后的提示提供「去补齐元数据」入口直达编辑页；书目列表不显示补齐状态或行内按钮；不做自动或批量 enrich。
+- **补齐元数据**（书目编辑页）：`POST /books/{id}/enrich` 同步调用 DaoSearch 单书接口与起点/番茄官方页交叉校验，补全书目元数据、`metrics` 与 `sourceUrl`，不覆盖已有 `book.title`；展示 `changed` 与 `warnings`，失败按 1007/1008 展示。按钮与「保存书目」位于元数据表单底部同一行；`sourceKind=api` 时显示「重新补齐元数据」，否则显示「补齐元数据」。生成书目成功后的提示提供「去补齐元数据」入口直达编辑页；书目列表不显示补齐状态或行内按钮；不做自动或批量 enrich。
 - 批量 enrich 与历史批量回填不在后台提供页面入口（页内闭环原则的边界）。
 
 ## 数据体检

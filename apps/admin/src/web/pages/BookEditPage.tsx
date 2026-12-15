@@ -98,6 +98,8 @@ export const BookEditPage = ({ id }: { id: string }) => {
     }
   };
 
+  const hasEnrichedMeta = book !== null && book.book.sourceKind === 'api';
+
   return (
     <section>
       <BookWorkspaceHeader
@@ -110,19 +112,6 @@ export const BookEditPage = ({ id }: { id: string }) => {
           </>
         }
       />
-
-      <div className="row">
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            void handleEnrich();
-          }}
-          disabled={enriching || !book}
-        >
-          {enriching ? '补齐中…' : '补齐元数据'}
-        </button>
-      </div>
 
       {book?.book.sourceUrl ? (
         <div className="notice notice-info">
@@ -286,8 +275,18 @@ export const BookEditPage = ({ id }: { id: string }) => {
             </label>
           </div>
           <div className="row">
-            <button type="button" className="button button-primary" onClick={() => void handleSave()} disabled={saving}>
+            <button type="button" className="button button-primary" onClick={() => void handleSave()} disabled={saving || enriching}>
               {saving ? '保存中…' : '保存书目'}
+            </button>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                void handleEnrich();
+              }}
+              disabled={enriching || saving}
+            >
+              {enriching ? '补齐中…' : hasEnrichedMeta ? '重新补齐元数据' : '补齐元数据'}
             </button>
             <span className="small muted">mtime：{mtimeMs ?? '—'}</span>
           </div>

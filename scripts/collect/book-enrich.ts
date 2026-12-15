@@ -13,6 +13,7 @@ import {
   textZh,
   type DaoSearchBookData,
   type DaoSearchMetricRaw,
+  type DaoSearchOtherName,
 } from './daosearch.ts';
 import { parseOfficialBookMeta, type OfficialBookMeta } from './official-page.ts';
 
@@ -32,11 +33,13 @@ export type EnrichBookResult = {
   warnings: string[];
 };
 
+const trimmedText = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
 const uniqueStrings = (values: Array<string | null | undefined>): string[] => {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const value of values) {
-    const trimmed = value?.trim() ?? '';
+    const trimmed = trimmedText(value);
     if (trimmed === '' || seen.has(trimmed)) continue;
     seen.add(trimmed);
     result.push(trimmed);
@@ -45,8 +48,16 @@ const uniqueStrings = (values: Array<string | null | undefined>): string[] => {
 };
 
 const truncate = (value: string | null | undefined, max: number): string | null => {
-  const trimmed = value?.trim() ?? '';
+  const trimmed = trimmedText(value);
   return trimmed === '' ? null : trimmed.slice(0, max);
+};
+
+const otherNameOf = (value: DaoSearchOtherName): string | null => {
+  if (typeof value === 'string') return value;
+  if (typeof value !== 'object' || value === null) return null;
+  if (typeof value.name === 'string' && value.name.trim() !== '') return value.name;
+  if (typeof value.name_translated === 'string' && value.name_translated.trim() !== '') return value.name_translated;
+  return null;
 };
 
 const metricFromApi = (metric: DaoSearchMetricRaw, book: DaoSearchBookData): Metric => {
@@ -101,8 +112,9 @@ export const enrichBook = (input: EnrichBookInput): EnrichBookResult => {
   if (apiTitle && officialTitle && apiTitle !== officialTitle) {
     warnings.push(`标题不一致：官方页「${officialTitle}」，DaoSearch「${apiTitle}」；保留已有 book.title`);
   }
+  const otherNames = (apiBook.other_names ?? []).map(otherNameOf);
   const aliasCandidates = uniqueStrings([
-    ...(apiBook.other_names ?? []),
+    ...otherNames,
     officialTitle,
     apiTitle,
   ]).filter((title) => title !== book.title);

@@ -905,6 +905,17 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
   check('enrich：作者不变、标题冲突记 warning', !result.authorsChanged && result.warnings.some((w) => w.includes('标题不一致')), JSON.stringify(result.warnings));
   const again = enrichBook({ bookFile: result.bookFile, authors: result.authors, apiBook, official, today: '2026-12-15' });
   check('enrich：重跑幂等', !again.bookChanged && !again.authorsChanged, `${again.bookChanged}/${again.authorsChanged}`);
+  const objectNamesBook = structuredClone(apiBook);
+  objectNamesBook.other_names = [
+    { name: '旧曾用名', name_translated: null, kind: 'alias', last_seen_at: null },
+    { name: null, name_translated: 'Corpse Retriever', kind: 'english', last_seen_at: '2026-11-06T08:22:20Z' },
+  ];
+  const withObjectNames = enrichBook({ bookFile: sampleBook(), authors: sampleAuthors, apiBook: objectNamesBook, official, today: '2026-12-15' });
+  check(
+    'enrich：other_names 对象数组兼容',
+    withObjectNames.bookFile.book.altTitles.includes('旧曾用名') && withObjectNames.bookFile.book.altTitles.includes('Corpse Retriever'),
+    JSON.stringify(withObjectNames.bookFile.book.altTitles),
+  );
 
   const wrongAuthor = parseOfficialBookMeta('qidian', `<meta property="og:novel:author" content="别的作者"><meta property="og:novel:author_link" content="https://my.qidian.com/author/400116550/">`);
   const authorConflict = throwsWith(

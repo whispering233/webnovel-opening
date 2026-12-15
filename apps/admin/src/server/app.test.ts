@@ -1039,7 +1039,7 @@ test('来源同步与单书 enrich API', async () => {
       refreshed_at: '2026-12-14T09:15:05Z',
       released: { date: '2026-08-31' },
       metrics: [{ key: 'monthly_votes', value: 30898, period: 'month' }],
-      other_names: [],
+      other_names: [{ name: null, name_translated: 'Corpse Retriever', kind: 'english', last_seen_at: null }],
     };
     const enrichApp = createApp({
       root,
@@ -1058,6 +1058,7 @@ test('来源同步与单书 enrich API', async () => {
     assert.equal(saved.book.sourceUrl, apiBook.url);
     assert.equal(saved.book.wordCount, 1089486);
     assert.equal(saved.book.title, '临时后台验收');
+    assert.ok(saved.book.altTitles.includes('Corpse Retriever'));
     const again = dataOf<{ changed: boolean }>(await jsonCall(enrichApp, '/api/books/test-enrich/enrich', postJson({})));
     assert.equal(again.changed, false);
 
