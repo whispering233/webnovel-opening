@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { resolveBrowser, fetchDom, type SpawnFn } from './browser.ts';
+import { resolveBrowser, fetchDom, spawnOnce, type SpawnFn } from './browser.ts';
 import { buildRankUrl, expandPeriods, PageStructureError, parseRankPage } from './qidian-rank.ts';
 import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
 import { collectBoard, type CollectDeps } from './collect.ts';
@@ -151,6 +151,17 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     (error: Error) => (error.message.includes('退出码 2') ? 'ok' : error.message),
   );
   check('非零退出码报错', outcome === 'ok', outcome);
+
+  const splitOutput = await spawnOnce(
+    process.execPath,
+    ['-e', "const b=Buffer.from('中');process.stdout.write(b.subarray(0,1));setTimeout(()=>process.stdout.write(b.subarray(1)),50);"],
+    5000,
+  );
+  check(
+    '跨 chunk 多字节字符完整解码',
+    splitOutput.code === 0 && splitOutput.stdout === '中' && !splitOutput.stdout.includes('\uFFFD'),
+    JSON.stringify(splitOutput),
+  );
 }
 
 // 10) 结构错误类型

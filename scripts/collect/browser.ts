@@ -39,7 +39,7 @@ export const resolveBrowser = (env: NodeJS.ProcessEnv = process.env, exists: (pa
   throw new Error(`找不到可用的无头浏览器。请安装 Chrome/Edge，或设置 COLLECT_BROWSER_PATH。候选路径：\n${listed}`);
 };
 
-const spawnOnce: SpawnFn = (command, args, timeoutMs) =>
+export const spawnOnce: SpawnFn = (command, args, timeoutMs) =>
   new Promise((resolve, reject) => {
     // command 只能来自 resolveBrowser() 的候选列表：绝对路径且文件存在。
     // 参数以 argv 传入且 shell: false，不经过 shell 解释。
@@ -48,18 +48,18 @@ const spawnOnce: SpawnFn = (command, args, timeoutMs) =>
       return;
     }
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
-    let stdout = '';
-    let stderr = '';
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
       reject(new Error(`浏览器超时（${timeoutMs} ms）`));
     }, timeoutMs);
 
     child.stdout?.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString('utf8');
+      stdoutChunks.push(chunk);
     });
     child.stderr?.on('data', (chunk: Buffer) => {
-      stderr += chunk.toString('utf8');
+      stderrChunks.push(chunk);
     });
     child.on('error', (error) => {
       clearTimeout(timer);
@@ -67,7 +67,11 @@ const spawnOnce: SpawnFn = (command, args, timeoutMs) =>
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      resolve({ code: code ?? -1, stdout, stderr });
+      resolve({
+        code: code ?? -1,
+        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+        stderr: Buffer.concat(stderrChunks).toString('utf8'),
+      });
     });
   });
 
