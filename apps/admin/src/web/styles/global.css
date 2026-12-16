@@ -751,3 +751,53 @@ pre,
   border-radius: var(--radius-tool);
   background-color: var(--color-theorem-ground);
 }
+
+@media (min-width: 1440px) {
+  .admin-shell.route-annotate {
+    --layout-measure: var(--layout-measure-wide);
+  }
+}
+
+@media (max-width: 1439.98px) {
+  .annotate-left {
+    position: static;
+  }
+}
+
+.annotate-anchor {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-rule);
+  background-color: var(--color-paper);
+}
+
+.annotate-layer-section {
+  scroll-margin-top: 72px;
+}
+
+.annotate-chapter-select {
+  min-width: 220px;
+}
+
+.annotate-pane-left {
+  min-width: 0;
+  height: 100%;
+}
+
+.annotate-pane-right {
+  min-width: 0;
+  padding-left: 16px;
+}
+
+@media (max-width: 1439.98px) {
+  .annotate-pane-right {
+    padding-left: 0;
+  }
+}
+
+.annotate-splitter .ant-splitter-panel {
+  overflow: visible;
+}

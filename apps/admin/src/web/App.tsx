@@ -34,7 +34,7 @@ export const App = () => {
   const isAnnotate = route.name === 'annotate-list' || route.name === 'annotate';
   const isCheck = route.name === 'check';
   return (
-    <div className="admin-shell variant-tool">
+    <div className={`admin-shell variant-tool${isAnnotate ? ' route-annotate' : ''}`}>
       <header className="admin-header">
         <div className="admin-header-inner">
           <h1 className="admin-brand">webnovel-opening 后台</h1>

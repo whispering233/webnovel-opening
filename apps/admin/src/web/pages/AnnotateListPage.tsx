@@ -81,7 +81,7 @@ export const AnnotateListPage = () => {
     <section>
       <header className="page-head">
         <h1 className="page-title">标注工作台</h1>
-        <p className="page-lede">展示全部书目的样本状态与标注完成度，进入单书后可阅读章节、填写 18 维度表单并审核草稿。</p>
+        <p className="page-lede">展示全部书目的样本状态与标注完成度，进入单书后可阅读章节、填写维度表单并审核草稿。</p>
       </header>
 
       <div className="card">
@@ -157,7 +157,7 @@ export const AnnotateListPage = () => {
                 <th>平台</th>
                 <th>样本状态与原因</th>
                 <th>标注完成度</th>
-                <th>观测 / 引文</th>
+                <th>结论 / 引文</th>
                 <th>更新时间</th>
                 <th>操作</th>
               </tr>
@@ -176,7 +176,7 @@ export const AnnotateListPage = () => {
                   </td>
                   <td>
                     <span className="badge">
-                      已评估 {book.assessedDimensionCount}/{DIMENSION_COUNT}
+                      已完成 {book.assessedDimensionCount}/{DIMENSION_COUNT}
                     </span>
                   </td>
                   <td>
