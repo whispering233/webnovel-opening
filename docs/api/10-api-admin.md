@@ -93,7 +93,7 @@
 
 | 字典 | 校验 |
 | :--- | :--- |
-| dimensions | `valueType=enum` 必带非空 `options`；`valueType=ref` 必带 `refTable` |
+| dimensions | `valueType=enum` 必带非空 `options` 与 `optionLabels`（键集合与 `options` 一致）；`valueType=ref` 必带 `refTable` |
 | paradigms | `criterion` 非空 |
 | motifs | `axis` 二选一；父子深度 ≤2；`aliases` 全局唯一 |
 | platforms | `id` 必须与数据源 `source` 集合一致（取 `/sources` 缓存） |
@@ -102,55 +102,58 @@
 
 ## POST /novels/{id}/raw
 
-上传原始 txt，写入 `data/raw-novel/{id}.txt`。
+上传原始 txt，写入 `data/raw-novel/{id}.source`，运行 raw 清洗管线后写入 `data/raw-novel/{id}.txt`。
 
 | 属性 | 取值 |
 | :--- | :--- |
 | 请求体 | `multipart/form-data`，字段名 `file`；或 `application/octet-stream` 直传 |
-| 大小上限 | 20 MB |
-| 覆盖 | 同名文件已存在时返回 1006，带 `overwrite=true` 查询参数或 `X-Overwrite: true` 请求头才覆盖 |
-| 校验 | 文件名与 `id` 一致；空文件拒绝 |
+| 大小上限 | 50 MB |
+| 覆盖 | 已有 `.source` / `.txt` 时返回 1006，带 `overwrite=true` 查询参数或 `X-Overwrite: true` 请求头才覆盖 |
+| 校验 | 接受任意文件名（服务端存为 `{id}.txt` / `{id}.source`）；空文件拒绝 |
 
-`data`：`{ path, byteLength, sha256, encoding, detectedBy }`。`encoding` 为探测结果（`utf-8` / `gb18030` / `utf-16le`），`detectedBy` 说明命中哪一步（`bom` / `utf8-fatal-probe` / `gb18030-fallback`）。
+`data`：`{ path, sourcePath, byteLength, encoding, detectedBy, clean: { ruleVersion, profileId, counts: { droppedLines, inlineRemovedChars, headingNormalized }, ruleHits: [{ id, hits }] } }`。`encoding` 为原始文件探测结果（`utf-8` / `gb18030` / `utf-16le`），`detectedBy` 说明命中哪一步（`bom` / `utf8-fatal-probe` / `gb18030-fallback`）。
 
-该接口只写语料目录与本地状态文件（标记为待切章的 `unqualified`，原因如“已上传，待切章”），不写事实源；不覆盖上一版可用 raw 的原子替换规则同样适用。落盘后才能调用 `POST /novels/{id}/split`。上传的应是连续章节文本摘录（人工兜底），不强制整本、不接受跳过付费章节的来源。
+该接口只写语料目录与本地状态文件（标记为待切章的 `unqualified`，原因如「已上传，待切章」），不写事实源；成功才原子替换上一版 `.source` / `.txt` / meta，失败保留上一版可用文件。落盘后才能调用 `POST /novels/{id}/split`。上传文件走通用清洗 profile。
+
+## GET /download-sources
+
+列出来源适配器注册表中的网页下载来源（不含人工上传）：`data`：`{ sources: [{ id, label }] }`。当前仅 `qishuxia`；后台页面只读展示或下拉均以此为准。
 
 ## GET /novels/{id}/acquisition
 
-读取本地抓取/样本状态文件 `data/raw-novel/{id}.meta.json`（不属于事实源）。
+读取本地获取/清洗/样本状态文件 `data/raw-novel/{id}.meta.json`（不属于事实源）。
 
-`data`：`{ bookId, source, sourceUrl, fetchedAt, rawSha256, rawFileName, range: { freeVolume, startedAt, stoppedAt, downloadedChapters, downloadedCharCount, excludedNotices, skippedChapters }, status, reason, attempts }`；`attempts` 元素为 `{ at, action, source, outcome, status, reason }`（与 `docs/design/10-pipeline.md` §10.4 一致）。
+`data`：`{ bookId, source, sourceUrl, fetchedAt, sourceFileName, sourceSha256, rawFileName, rawSha256, clean: { ruleVersion, profileId, encoding, detectedBy, counts: { droppedLines, inlineRemovedChars, headingNormalized }, ruleHits: [{ id, hits }] } | null, status, reason, attempts }`；`attempts` 元素为 `{ at, action, source, outcome, status, reason }`（与 `docs/design/10-pipeline.md` §10.4 一致）。`rawSha256` 是清洗后工作底稿 `{id}.txt` 的哈希；`sourceSha256` 是原始 `.source` 的哈希；历史本地 meta 缺少 `clean` 或 `sourceSha256` 时读取方按缺省值处理。
 
 - `status` 为 `qualified` 或 `unqualified`；`reason` 说明样本合格或不合格原因（不足 30 章**且**未达 100000 字、切章判据失败、下载失败、待切章等）；切章判据失败时以中文判据名、实际值与阈值记录。
-- 文件不存在返回 1003，`data.hint` 为自然语言提示（先抓取/上传并切章），不含 CLI 命令；页面不以红色错误渲染该状态。
+- 文件不存在返回 1003，`data.hint` 为自然语言提示（先获取/上传并切章），不含 CLI 命令；页面不以红色错误渲染该状态。
 
 ## POST /novels/{id}/download
 
-重新抓取或导入正文；等价于 CLI 的 `pnpm data:download`。成功才原子替换 `data/raw-novel/{id}.txt` 与 meta，失败保留上一版可用 raw 并更新尝试记录。
+通过来源适配器下载整本 TXT 并运行 raw 清洗管线；等价于 CLI 的 `pnpm data:download`。成功才原子替换 `.source`、`.txt` 与 meta；失败保留上一版可用文件并更新尝试记录。
 
 | 字段 | 说明 |
 | :--- | :--- |
-| `source` | `qidian`（起点官方免费卷连续免费正文章）/ `qishuxia`（非起点适配）/ `manual`（等价本地上传，详见 `POST /novels/{id}/raw`） |
-| `url` | `qidian` 时可省略：服务端从书目 `platformBookId` 推导 `https://www.qidian.com/book/{platformBookId}/`（仅书目 `platformId=qidian` 且 `platformBookId` 非空时）；`qishuxia` 时必填；`manual` 不需要 |
+| `source` | 来源适配器 id（当前 `qishuxia`）/ `manual`（等价本地上传，详见 `POST /novels/{id}/raw`）；来源注册表未声明的 id 返回 1001 |
+| `url` | `source` 为网页适配器时必填，传入书籍页 URL（当前 qishuxia 书籍页） |
 | `file` | `manual` 或人工兜底时的本地 txt（JSON 中为路径或 multipart 字段） |
 
-- `source=qidian` 且省略 `url` 时，服务端读取 `data/library/books/{id}.json` 的 `platformId` / `platformBookId` 推导起点书籍页；无法推导时返回 1001。`source=qishuxia` 且 `url` 为空时返回 1001。
-- 红线：只抓免费卷内从第 1 章起逐章连续的无锁免费正文章；公告/感言等非正文不进入下载范围也不计数；遇付费/订阅/断档/卷尾即停；VIP/锁定章节永不请求、不解析、不落盘。不提供跳过锁定的参数。
+- 起点官方页不抓取章节正文；不提供起点官方章节抓取来源。适配器通过真实无头浏览器打开书籍页、识别下载链接（当前 qishuxia 经浏览器下载整本 TXT），失败返回 1007。
+- 红线：非官方整本 TXT 只落本机 `data/raw-novel/`（不入库、不进静态产物）；不提供绕过登录/付费墙的抓取能力；样本只取从第 1 章起连续覆盖样本的前缀。
 - 成功返回 `data`：与 `GET /novels/{id}/acquisition` 相同结构（此时 `status` 可能仍为 `unqualified`，需再切章判定样本）。
 - 外部站点不可用/结构变化返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间；`data.reason` 给出具体失败原因。
 
 ## GET /novels/{id}/download/progress
 
-读取后台当前进程内该书的网页抓取进度，供页面进度条轮询；仅内存状态，不落盘、不属于事实源。同步 `POST /novels/{id}/download` 执行期间可读取阶段与已完成章数；空闲或进程重启后返回 `phase: "idle"`、`active: false`。
+读取后台当前进程内该书的下载与清洗进度，供页面阶段提示轮询；仅内存状态，不落盘、不属于事实源。同步 `POST /novels/{id}/download` 执行期间可读取阶段；空闲或进程重启后返回 `phase: "idle"`、`active: false`。
 
-`data`：`{ active, phase, message, current, total, source, startedAt, updatedAt }`。
+`data`：`{ active, phase, message, source, startedAt, updatedAt }`。
 
 | 字段 | 说明 |
 | :--- | :--- |
-| `phase` | `idle` / `preparing` / `catalog` / `downloading` / `writing` / `done` / `failed` |
-| `current` / `total` | `downloading` 时分别表示已完成章数与该来源的进度总数（qidian 为计划免费章节数，qishuxia 最多 30 章）；其余阶段可为 0 或沿用最后值 |
-| `message` | 当前阶段的中文状态说明（如正在抓取的章节标题） |
-| `source` / `startedAt` / `updatedAt` | 抓取来源与时间戳；空闲时为 `null` |
+| `phase` | `idle` / `preparing` / `book-page` / `downloading` / `cleaning` / `writing` / `done` / `failed` |
+| `message` | 当前阶段的中文状态说明 |
+| `source` / `startedAt` / `updatedAt` | 来源适配器 id 与时间戳；空闲时为 `null` |
 
 ## GET /novels/{id}/chapter/{no}
 
@@ -174,10 +177,10 @@
 
 | 字段 | 内容 |
 | :--- | :--- |
-| candidates | 候选标题行：`lineNo` / `raw` / `normalized` / `confidence` / `reasonCode` / `accepted`（`accepted=false` 的目录/卷候选不参与切章） |
-| metrics | 判据结果：章数、字数分位、短章占比、超长章数、重复标题数、守恒误差、样本合格判据（30 章 OR ≥100000 字）、样本总上限（≤112000）、派生指标/卷边界（如适用） |
+| candidates | 候选标题行：`lineNo` / `raw` / `normalized` / `confidence` / `reasonCode` / `accepted`（`accepted=false` 的目录/卷候选不参与切章）；后台页面只展示 `lineNo` / `raw` / `normalized` / `accepted`，`confidence`/`reasonCode` 仅保留在 `_report.json` 与接口载荷供诊断；截断信息不进入页面 |
+| metrics | 判据结果（按参与切章的从第 1 章起连续前缀计算）：章数、字数分位、短章占比、超长章数、重复标题数、守恒误差、样本合格判据（30 章 OR ≥100000 字）、样本总上限（≤112000）、派生指标/卷边界（如适用） |
 | failures | 未通过的判据逐条列出（样本不合格如 `sample-qualified` / `sample-cap` 也在此列） |
-| ruleVersion | 本次切章使用的规则集标识 |
+| ruleVersion | 本次切章使用的规则集标识（报告文件保留；后台页面不展示） |
 
 ## POST /novels/{id}/split
 
@@ -189,7 +192,7 @@
 | `dropLeadingLines` | 可选，丢弃前 N 行 |
 | `dryRun` | 可选，只出报告不落盘 |
 
-成功返回与 `GET .../split/report` 相同结构，并附带 `data.sampleQualified`（布尔）与本地 meta 状态。若判据未通过，仍返回报告，`code` 为 `"0"` 且 `data.failures` 非空 —— 报告失败不视为请求失败；此时不写样本/事实源，仅写 `_report.json` 与本地 meta（`unqualified` + 原因），旧样本不被清理。
+切章读取清洗后的 `data/raw-novel/{id}.txt`，只对从第 1 章起连续覆盖样本的前缀进行候选识别、判据与样本截取；前缀之后的尾部保留但不参与。成功返回与 `GET .../split/report` 相同结构，并附带 `data.sampleQualified`（布尔）与本地 meta 状态。若判据未通过，仍返回报告，`code` 为 `"0"` 且 `data.failures` 非空 —— 报告失败不视为请求失败；此时不写样本/事实源，仅写 `_report.json` 与本地 meta（`unqualified` + 原因），旧样本不被清理。
 
 ## PUT /novels/{id}/split/exclusions
 
@@ -197,7 +200,7 @@
 
 | 字段 | 说明 |
 | :--- | :--- |
-| `excludedLines` | 永不作为标题的行号数组 |
+| `excludedLines` | 永不作为标题的行号数组（行号相对清洗后的 `{id}.txt`，从 1 起） |
 | `manualBoundaries` | 兜底：`[{index, startLine, endLine}]`，仅用于无章节号的结构性歧义 |
 
 不提供合并/拆分操作：那类修复在重跑时消失，会破坏指纹可复现性。

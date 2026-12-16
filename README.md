@@ -26,15 +26,15 @@
 ## 数据流
 
 ```text
-外部来源：起点榜单/官方页 · DaoSearch API · qishuxia · 人工导入
+外部来源：起点榜单/官方页（仅元数据）· DaoSearch API · qishuxia 整本 TXT · 人工导入
         │ data:sources / data:ranks / data:books / data:enrich
         ▼
 data/library/{platforms,authors,ranks,books}.json   事实源（入库）
         ▲
-        │ data:download：只取连续免费正文章（VIP 永不请求），写 raw + meta
+        │ data:download：来源适配器取原始文档 → raw 清洗管线（.source 保留原件）
         ▼
-data/raw-novel/{slug}.txt + {slug}.meta.json        原始摘录与本地状态（不入库）
-        │ data:split：编码探测 → 清洗 → 切章 → 判据 → 样本（30 章 OR ≥100000 字）→ 派生指标
+data/raw-novel/{slug}.source · {slug}.txt · {slug}.meta.json   原件 / 清洗底稿 / 本地状态（不入库）
+        │ data:split：只取开头连续前缀 → 切章 → 判据 → 样本（30 章 OR ≥100000 字）→ 派生指标
         ▼
 data/preprocess-novel/{slug}/{01..30}.txt + _report.json   切章产物（不入库）
         │ 人工双栏工作台 / data:annotate:import 草稿导入（人工确认）
@@ -57,10 +57,10 @@ pnpm data:sources                            # 同步 DaoSearch /sources → pla
 pnpm data:enrich --book <id>                 # DaoSearch 元数据 / metrics / 归因链接补齐
 pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
 pnpm data:books --from-rank "<书名>" --slug <id>
-pnpm data:download --book <id> --source qidian --url <bookUrl>
 pnpm data:download --book <id> --source qishuxia --url <bookUrl>
 pnpm data:download --book <id> --from <local.txt>
-pnpm data:split --book <id> [--raw <path>]   # 切章 + _report.json（--encoding 可覆盖探测）
+pnpm data:clean --book <id>                  # 用 .source 重跑 raw 清洗
+pnpm data:split --book <id> [--raw <path>]   # 只读清洗后 UTF-8 底稿；切章 + _report.json
 pnpm data:annotate:import --book <id> --file <draft.json>
 pnpm gate:source / gate:dist / gate:md       # 三道构建门禁
 ```
@@ -75,7 +75,7 @@ pnpm --filter ./apps/admin build             # 本地构建（不部署）
 
 自测（全部离线）：`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm data:download:test`、`pnpm data:annotate:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/admin test`、`pnpm gate:test`。
 
-采集只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认限速 20 次/分，手动单次运行。正文只抓免费章节；付费/订阅/锁定章节永不请求、不解析、不落盘。
+采集只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认限速 20 次/分，手动单次运行。起点官方页只读元数据，不抓取章节正文；非官方渠道整本 TXT 只落本机 `data/raw-novel/`（不入库、不进静态产物），经 raw 清洗管线后只对开头连续前缀切章与判据。
 
 配置：`.env.local`（不入库）保存 `DAO_SEARCH_API_KEY`；`DAO_SEARCH_USER_AGENT` 需写明工具名（建议 `webnovel-opening-research/0.1`），`DAO_SEARCH_BASE_URL` 默认 `https://daosearch.io/api/v1`；浏览器路径可用 `COLLECT_BROWSER_PATH` 覆盖。`.env.example` 只放占位名。
 
@@ -89,7 +89,7 @@ packages/
 ├── schema/    Zod schema + 类型 + data:check 校验
 └── ui/        共享版式 token（tokens.css）
 data/
-├── raw-novel/            原始文本与 {slug}.meta.json（不入库）
+├── raw-novel/            原始字节 .source、清洗底稿 .txt 与 {slug}.meta.json（不入库）
 ├── preprocess-novel/     切章产物与 _report.json（不入库）
 └── library/              唯一事实源（入库）
 scripts/                  切章、校验、采集、下载、草稿校验、门禁的 CLI
@@ -111,13 +111,13 @@ docs/                     设计文档，入口见 docs/docs-map.md
 
 ## 状态
 
-`v0.0.5`：后台数据管理体验闭环与榜单页重构落地；抓取进度、错误诊断、奇书网目录解析与长章网文判据补齐；仓库事实源仍无真实书目与观测。
+`v0.0.5`：后台数据管理体验闭环与榜单页重构落地；抓取进度、错误诊断、奇书网目录解析与长章网文判据补齐；仓库事实源仍无真实书目与观测。以下为当前仓库基线；本次非官方整本 TXT + raw 清洗、Ant Design v6 与宽屏标注台改造按设计文档待实施。
 
 | 项 | 现状 |
 | :--- | :--- |
 | CI / 站点 | `ci.yml` 三 job 绿；站点已发布，产物不含原文 |
-| 数据管线 | DaoSearch 来源/元数据、免费章节获取与人工导入、切章判据/派生指标、草稿校验导入、起点榜单采集均可用；切章判据与长章网文支持已更新 |
-| 本机后台 | 顶部五阶段导航与单书工作区二级 Tabs；书目/正文获取/标注工作台入口列表；榜单双栏与整期抓取书目数据；正文获取进度条、失败原因与下一步引导；双栏标注工作台与草稿导入；单书 enrich 与数据体检；仅绑定 127.0.0.1，单次操作全部页内闭环 |
+| 数据管线 | DaoSearch 来源/元数据、起点榜单采集、切章判据/派生指标、草稿校验导入均可用；非官方整本 TXT 获取与 raw 清洗管线为改造设计待实施 |
+| 本机后台 | 顶部五阶段导航与单书工作区二级 Tabs；书目/正文获取/标注工作台入口列表；榜单双栏与整期抓取书目数据；单书 enrich 与数据体检；仅绑定 127.0.0.1，单次操作全部页内闭环；Ant Design v6、1600px 宽屏标注台、raw 清洗与页面文案清理为改造设计待实施 |
 | 榜单快照 | 2025-01..2026-11 共 23 期 × top100（起点月票榜，2300 条） |
 | 书目 / 观测 / 引文 | 仓库事实源 0 / 0 / 0；待真实样本入库与标注 |
 

@@ -1,6 +1,6 @@
 # 10 管线
 
-从外部数据源到可标注、可分析的数据，中间每一步都可重跑、可复现、可回归。正文红线：**只取免费章节，付费/订阅（VIP）章节永不请求、不解析、不落盘**。
+从外部数据源到可标注、可分析的数据，中间每一步都可重跑、可复现、可回归。正文红线：**起点官方页只读元数据（不抓取章节正文、不请求章节页），不提供绕过登录/付费墙的抓取；非官方渠道整本 TXT 只允许落盘到本机 `data/raw-novel/`（不入库、不进 CI、不进静态产物），样本只取从第 1 章起连续覆盖样本的前缀**。
 
 ## 总览
 
@@ -14,14 +14,15 @@
 data/library/books/{slug}.json · authors.json · platforms.json · ranks/*.json   ← 唯一事实源（入库）
         │
 [正文获取（不入库）]
-  起点：官方免费卷内、逐章连续的免费正文章（真实无头浏览器）
-  非起点：qishuxia 适配器（真实无头浏览器）；人工 --from 导入兜底
-        → data/raw-novel/{slug}.txt（连续免费正文章摘录，尽量覆盖以留切章余量）
-        → data/raw-novel/{slug}.meta.json（qualified / unqualified 状态与审计）
+  非官方来源适配器（当前 qishuxia 整本 TXT；真实无头浏览器下载）；人工 --from/上传兜底
+        → data/raw-novel/{slug}.source（原始字节，只读保留）
+        → raw 清洗管线（解码 → 归一化 → 通用规则 + 来源 profile → 标题规范化 → 报告）
+        → data/raw-novel/{slug}.txt（清洗后 UTF-8 工作底稿，保留整本）
+        → data/raw-novel/{slug}.meta.json（qualified / unqualified 状态与获取/清洗/切章审计）
         │
 [切章与派生]
-  gb18030/UTF-8 探测 → 归一化 → 清洗 → 标题候选 → 校对策略
-  → 整份 raw 切章与守恒 → 样本截取（30 章 OR ≥100000 字，硬上限 112000）→ 指纹
+  从第 1 章起连续覆盖样本的前缀 → 标题候选 → 校对策略
+  → 前缀切章与守恒 → 样本截取（30 章 OR ≥100000 字，硬上限 112000）→ 指纹
   → book_chapter_metrics 派生指标（对话占比/段落数/平均句长/章末钩子等）
         → data/preprocess-novel/{slug}/01..30.txt + _report.json（不入库）
         → book.novelSource + chapters(+metrics) 写回事实源（仅合格样本）
@@ -45,27 +46,40 @@ data/library/books/{slug}.json · authors.json · platforms.json · ranks/*.json
 
 WHATWG Encoding 规定 GBK 的 decoder 就是 GB18030 的 decoder，因此解 GBK 文件直接用 `gb18030` 即可，并能顺带解 4 字节区。qishuxia 页面与 TXT 已实测为 GBK（尽管 TXT 响应头误写 `charset=UTF-8`），可由此链处理。`chardet` 一类库只作日志参考，不作判定依据；不要按 chunk 检测，多字节字符被切断会产生乱码。
 
+编码探测与解码由 raw 清洗管线统一负责：`{slug}.source` 保留原始字节，`{slug}.txt` 统一输出 UTF-8/LF；meta 记录原始编码与探测方式。
+
 ## 2 归一化
 
-- 换行统一为 `\n`（`\r\n`、`\r`、`\u2028` 全部归一）
+raw 清洗管线在解码后、规则清洗前完成文本归一化：
+
+- 换行统一为 `\n`：连续 `\r` + `\n`（qishuxia 实测 `\r\r\n`）先归一为单个 `\n`，再处理 `\r\n`、`\r`、`\u2028`
 - Unicode NFC
 - 删除 `U+FEFF`（尤其行首残留 —— 它会让 `^第` 全部匹配失败，整本切出 0 章）
 - 删除零宽字符 `U+200B` / `U+200C` / `U+200D`
 - 段首全角空格 `U+3000`、`U+00A0` 统一处理
-- 从浏览器 DOM 提取的正文先转纯文本（段落以换行分隔），去掉站点导航/广告容器；保留原始章节标题用于候选标题识别
+- 若来源适配器从浏览器 DOM 提取文本，先转纯文本（段落以换行分隔），去掉站点导航/广告容器，再进入同一管线
 
-## 3 清洗
+## 3 raw 清洗管线
 
-两级，不可混用：
+清洗是独立于下载与切章的共享纯函数：下载/上传取得原始文档后立即运行，`{slug}.source` 只读保留原始字节，`{slug}.txt` 输出清洗后的 UTF-8 工作底稿；`data:split` 不再承担站点噪声清洗，只消费 `{slug}.txt` 并应用 `splitPolicy`。
+
+固定阶段：解码 → 文本归一化 → 规则清洗 → 标题规范化 → 校验与报告。规则分两类，不可混用：
 
 | 级别 | 适用 | 做法 |
 | :--- | :--- | :--- |
-| 整行删除 | 导航、网址、广告整行、求票、请假条 | 整行丢弃并计数到 `droppedLines` |
-| 行内替换 | 固定话术（「本章未完，请点击下一页继续阅读」「天才一秒记住本站地址」等） | 定点替换为空 |
+| 整行删除 | 导航、网址、广告整行、站点水印、求票/请假条 | 整行丢弃并计数到清洗报告 `droppedLines` |
+| 行内替换 | 固定短话术（「本章未完，请点击下一页继续阅读」「天才一秒记住本站地址」、站点域名等） | 定点替换为空白，只计数到 `meta.clean.inlineRemovedChars`（不进入切章守恒等式） |
 
-**禁止宽匹配跨行清洗。** `本章未完.+?继续阅读` 在 DOTALL 下会吃掉正文；宽匹配「请记住本书首发域名」可能误删整段。
+规则集分两层：
 
-qishuxia 正文存在站内广告注入（如句尾插入其他书名），清洗规则只做定点、可审计的短串替换，不做会伤及正文的宽匹配。起点免费章节正文来自页面状态中的 HTML 段落，转纯文本后进入同一清洗管线。
+- **通用规则**：跨来源一致的 URL/广告/导航/分隔线/水印整行与短串规则（含「最快更新阅读」「请收藏本站阅读最新小说」等常见站点声明）；
+- **来源 profile**：按来源适配器声明的额外规则（如 qishuxia 的站名/声明短语），新增来源只需增加适配器与 profile，不改管线骨架。
+
+每条规则有稳定 ID、说明与正/反例用例；规则集版本号（`raw-clean-v1`）写入本地 meta 与 `novel_source.rawCleanRuleVersion`，规则或 profile 变更时递增。管线必须幂等（重复运行同输入结果不变）、可复现（不联网、不调用 LLM、不做时间/随机依赖），报告记录规则命中计数与警告。
+
+**禁止宽匹配跨行清洗。** `本章未完.+?继续阅读` 在 DOTALL 下会吃掉正文；宽匹配「请记住本书首发域名」可能误删整段。站内广告注入只做定点、可审计的短串替换；规则必须配反例测试（正文含相似词不得误删）。
+
+**标题规范化**只作用于窄前缀规则匹配的标题行（如 `^\s*\d+\s+第…章`，把 ` 1 第1章 绯红` 的序号前缀去掉，保留标题体与章号格式）；不做章节切分、不参与判据，也不触碰正文行。**清洗不做章节重排、合并、去重或自动修复乱序**——断档、重复标题、尾部乱序等结构异常由切章判据诚实报告。
 
 ## 4 标题候选竞争
 
@@ -114,7 +128,7 @@ qishuxia 正文存在站内广告注入（如句尾插入其他书名），清�
 
 结构性歧义（全书无章节号）走最小的兜底入口：一个纯文本输入框，粘贴「章号:起始行:结束行」清单。
 
-当前切章脚本已消费 `dropLeadingLines` 与 `excludedLines`（行号由 1 开始，与编辑器行号一致）；`manualBoundaries` 尚未消费，非空时报告会给出 warning，不静默忽略。被策略排除的行计入「丢弃字数」，因此仍参与守恒等式。
+当前切章脚本已消费 `dropLeadingLines` 与 `excludedLines`（行号由 1 开始，相对清洗后的 `{slug}.txt`）；`manualBoundaries` 尚未消费，非空时报告会给出 warning，不静默忽略。被策略排除的行计入「丢弃字数」，因此仍参与守恒等式。
 
 不提供「手工合并/拆分」类操作。手工修复在下次重跑时消失，除非把它持久化成规则 —— 那就退化成了排除清单。
 
@@ -131,20 +145,22 @@ qishuxia 正文存在站内广告注入（如句尾插入其他书名），清�
 | 短章 | `<300` 字章占比 ≤5%，且每个短章标题均须命中 `感言\|请假\|公告\|求票` |
 | 超长章 | `>12000` 字章数为 0 |
 | 归一化标题重复次数 | ≤2（卷首目录 + 正文各一次） |
-| 整份 raw 守恒 | `Σ章节字数 + 丢弃字数 + 行内删除字数` 对比 raw 非空白字数，±0.5% |
+| 参与切章前缀守恒 | `Σ章节字数 + 切章丢弃字数` 对比参与切章前缀非空白字数，±0.5%（raw 清洗丢弃的行已不在工作底稿中，不计入） |
 | 章末残留 | 末 200 字内不得出现「本章未完」「下一章」 |
 | 样本合格判据 | `样本章数 === 30 \|\| 样本非空白字符数 >= 100000`（OR） |
 | 样本总上限 | 样本非空白字符数 ≤ `112000`（= 100000 + 单章超长阈值 12000） |
 
 判据口径全部以**非空白字符数**计（汉字、标点、字母数字，去空白），与网文平台的日更口径一致。
 
-**采样算法**：按章顺序累加，加入下一章后若满足「满 30 章」或「累计 ≥100000 字」即停止；最后一个跨线章节完整保留。若 30 章先到（短章书），样本可少于 100000 字；若 100000 字先到（长章书），样本可少于 30 章；两者均为合格样本。样本不得超出 112000 字，单章仍受 12000 字超长判据约束。
+**采样算法与判据范围**：参与切章的范围是从第 1 章起、按章顺序累加，达到「满 30 章」或「累计 ≥100000 非空白字」即停止的连续前缀（跨线章节完整保留）；该前缀内的全部章节即样本。若 30 章先到（短章书），样本可少于 100000 字；若 100000 字先到（长章书），样本可少于 30 章；两者均为合格样本。样本不得超出 112000 字，单章仍受 12000 字超长判据约束。
 
-**守恒判据只在整份 raw 尺度成立。** 切章先对整份 raw 切章，再截取样本落盘：若用样本章字数去比 raw 字数，任何超过 30 章的书都会恒定失败。书字数、章数分布、重复标题数这些判据同样在整份 raw 上算，报告里同时给出 raw 值与样本值。
+**切章与判据只作用于该连续前缀**；清洗后 `{slug}.txt` 中前缀之后的尾部保留在文件里，但不参与标题候选、统计、守恒或任何判据。书字数、章数分布、重复标题数这些判据在该前缀上计算；报告中的「全书」均指参与切章前缀。
+
+**判据严格度变化**：短章占比等比例型判据改为只在≤30 章前缀上计算后会明显变严——30 章前缀最多允许 1 个短章；长章书前缀不足 20 章时任何短章都会使占比超过 5%。这是把判据限定在研究对象范围内的直接结果，不另设补偿阈值。
 
 **守恒等式不能包含「章节区间外的字符」。** 若把区间外字符也计入等式左边，等式对任何输入都恒成立，判据就抓不到最需要抓的失败：卷首若干章被误判为目录而整段吞掉。区间外字符单独报为 `chars.unassignedNonWhitespace`：`>0` 一律 warning；超过 `split.unassignedTolerance`（默认 0.5%）时额外列出区间外的候选行（行号与内容），由人工用 `splitPolicy.dropLeadingLines` / `excludedLines` 排除（前言、设定注属此类）。这个阈值**独立于守恒容差** —— 两者量的是不同东西，只是默认值相同。它不参与守恒等式，也不单列为判据，否则任何自带前言的文件都会恒失败。
 
-`data:split` 失败时不写样本、不回写事实源；但抓取/切章状态要写入本地 `data/raw-novel/{slug}.meta.json`，标记 `unqualified` 与原因。重新抓取/导入入口可重复执行；仅当样本合格且全部判据通过才标记 `qualified` 并写入切章事实字段（`novelSource`/`chapters`）。
+`data:split` 失败时不写样本、不回写事实源；但获取/清洗/切章状态要写入本地 `data/raw-novel/{slug}.meta.json`，标记 `unqualified` 与原因。重新获取/导入入口可重复执行；仅当样本合格且全部判据通过才标记 `qualified` 并写入切章事实字段（`novelSource`/`chapters`）。
 
 ## 7 指纹与派生指标
 
@@ -264,7 +280,7 @@ qishuxia 正文存在站内广告注入（如句尾插入其他书名），清�
 | 来源 | 作者名 | 平台作者 ID | 说明 |
 | :--- | :--- | :--- | :--- |
 | 起点榜单页 | ✅ | ✅ `/author/{id}/` | `platformAuthorId` 已落盘 |
-| 起点官方书籍页 | ✅ `og:novel:author`、JSON-LD、页面 | ✅ `/author/{id}/` | 下载时复用它 |
+| 起点官方书籍页 | ✅ `og:novel:author`、JSON-LD、页面 | ✅ `/author/{id}/` | 元数据/enrich 时复用 |
 | 番茄官方书籍页 | ✅ `page.author` / JSON-LD | ✅ `page.authorId`（JSON-LD `/author-page/{id}`）；内部 `originalAuthors` ID 不用 | 只读元数据，不访问锁定章节 |
 | DaoSearch `/books` | ✅ `author.zh/en` | ❌ | 仅名称核对/补全；`details.author_card` 也无平台作者 ID 且不接入 |
 | qishuxia | ✅ 作者名 | ❌ | 仅名称匹配/交叉核对，不作身份主键 |
@@ -281,67 +297,64 @@ qishuxia 正文存在站内广告注入（如句尾插入其他书名），清�
 
 补充：`name` 全库唯一、`platformAuthorIds` 同一平台 ID 只能归属一个 author；别名/曾用名进 `aliases`；同一平台 ID 名称变化需人工确认；多作者按平台页面实际写入多条 `book_author`，不臆造；仅使用身份字段（id/name/aliases/platformAuthorIds/notes），不采集作者简介/粉丝/等级等。
 
-## 10 正文下载
+## 10 正文获取与 raw 清洗
 
-### 10.1 红线与范围
+### 10.1 来源与红线
 
-- **起点样本**：只接受起点官方**免费卷**内、从第 1 章开始**逐章连续**的免费正文章；公告、感言、欢迎收藏、请假、总结等非正文条目**不进入下载范围**，也不计入 30 章；一旦遇到付费/订阅章节、免费卷结束或正文章号断档立即停止；不跳卷、不跳章、不补抓 VIP 卷中的免费条目。
-- **VIP 红线**：付费/订阅章节永不请求（不发 HTTP 请求）、不解析、不落盘、不留临时 HTML；浏览器临时 profile 用后清理；异常响应（锁定/付费/无正文）直接丢弃只记原因。
-- **raw 范围**：起点 raw 从第 1 章起尽可能下载免费卷内全部连续免费正文章，为清洗/短章/公告排除留切章余量；不对起点 raw 固定截断 30 章。qishuxia raw 按书籍页目录逐章抓取连续正文章，达到 30 章或 ≥100000 非空白字符即停（不下载整本，详见 §10.3）。若实际连续免费正文章只有 N 章：N < 30 但累计非空白字符 ≥100000 仍属合格（OR 判据）；**只有 N < 30 且累计 <100000** 才标记不足/不合格；任何情况都不越过免费卷/付费边界，不触碰 VIP。
-- **切章样本**：仍按 §6 截取（最多 30 章、`30 章 OR ≥100000 字`、总上限 112000）；raw 可多于样本。
-- **非起点样本**：番茄官方匿名网页实测仅前 10 章解锁（`isChapterLock:false`，第 11 章起 true），不登录、不绕过；非起点样本以 **qishuxia 适配器**抓取为主，找不到/不足/质量不合格时人工 `--from` 导入兜底；来源差异写入状态与文档。
+- **起点官方页**：只用于书目元数据/enrich（官方书籍页交叉校验），**不抓取章节正文、不请求章节页**；不提供绕过登录/付费墙的抓取。
+- **非官方渠道**：当前为 qishuxia，未来通过来源适配器扩展；允许经真实无头浏览器下载整本 TXT 到本机 `data/raw-novel/`（不入库、不进 CI、不进静态产物）。
+- **样本范围**：无论来源，切章与判据只作用于从第 1 章起连续覆盖样本的连续前缀（30 章 OR ≥100,000 非空白字，总上限 112,000）；前缀之后的尾部保留在工作底稿中但不参与判据。来源不足 30 章**且**不足 100,000 字时记 `unqualified`。
+- **人工兜底**：`--from`/上传 TXT 走同一 raw 清洗管线，来源记为 `manual`；不强制整本。
+- **采集手段**：只经真实无头浏览器；不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认限速 20 次/分（页面请求），手动单次运行。浏览器临时 profile 用后清理，清理失败不得覆盖真实结果。
 - **不集成 so-novel/外部下载器**：仅参考其规则化/清洗思路；不复制 AGPL 代码/规则，不引入其遥测与随机 UA/cf-bypass。
 
-### 10.2 起点免费章节判定与提取
+### 10.2 来源适配器与人工兜底
 
-- 通过真实无头浏览器访问书籍页/目录页；不从猜测的 URL 构造章节请求。
-- 目录页卷头标记 `免费` / `VIP`；逐章条目有锁图标（`<em class="iconfont ...">`）。**必须按逐章锁图标判断**，不能只看卷头（VIP 卷内可能混有未锁定条目；本项目范围更严格：只有免费卷内的无锁条目可选）。
-- 只取免费卷内、从第 1 章起逐章连续、且无锁标记的正文章；公告/感言按固定可审查规则排除（标题/内容特征，跳过项记录在 meta）；遇付费标记/章号断档/卷尾停止。
-- 实测示例：`神宠供应商` 第一卷 68 章免费、第二卷 250 章 VIP；`请勿高考时渡劫` 免费卷含「欢迎收藏」30 字与「上架感言加月票抽奖」875 字；`诡秘之主` 免费卷含「上架感言」，VIP 卷内有未锁定条目（仍不跨越免费卷边界）。
-- 章节页正文从页面状态（`chapterInfo.content`）与渲染 DOM 提取；请求前检查白名单、请求后检查正文非空且无锁定/付费标记；失败重试 1 次后停止该来源尝试。
-- 页面限速默认 20 次/分（3 秒一笔）；手动单次运行；不做验证码/挑战绕过。
+- 来源适配器声明 `id`、展示名、URL 匹配、书页解析/下载链接识别、浏览器下载与清洗 profile；命令行与后台的来源列表从注册表读取（仅一个来源时只读展示，多个时显示下拉）。新增来源只需增加适配器与 profile，不改编排与清洗骨架。
+- **qishuxia**：只经真实无头浏览器打开用户提供的书籍页 URL（`--url`），识别书页上的整本 TXT 下载链接（如 `/modules/article/txtarticle.php?id=...`），通过浏览器下载行为（CDP）取得原始字节；不再逐章抓取目录/章节页。TXT 实测为 GB18030（响应头误标 UTF-8），原始字节交 raw 清洗管线解码。
+- 已知质量风险：转载滞后、缺章、章节顺序错乱、标题前缀（如 ` 1 第1章 绯红`）、站点广告行与乱序尾部；清洗管线只做确定性去噪与标题规范化，结构异常交切章判据报告。
+- 人工 `--from <file>` / 后台上传：接受任意文件名，原始字节保存为 `.source`，清洗结果写入 `.txt`；来源记为 `manual`，使用通用清洗 profile；单本上限 50MB。
 
-### 10.3 qishuxia 适配器与人工兜底
+### 10.3 raw 清洗管线
 
-- 只经真实无头浏览器访问；搜索表单间隔 ≥30 秒（实测）；页面/章节请求按保守限速；推荐直接接受用户提供的 qishuxia 书籍页 URL（`--url`）避免反复搜索。
-- qishuxia 页面与 TXT 实际为 GBK（TXT 响应头 charset 误标 UTF-8）；正文从 `#content` 提取或整本 TXT 解码，但**优先按书籍页目录逐章取所需连续章节**，不下载整本：整本 TXT 会超出样本范围并可能包含官方付费内容，违反只取连续免费章节与不落盘付费内容的红线。书籍页目录优先解析 `#section-list`（正文目录、章节升序，排除「开始阅读」按钮与「最新章节」区块）；旧结构再回退到「正文」标题后的锚点。
-- 已知质量风险：转载滞后、分类错标、正文广告注入、缺章；清洗后仍不合格则 `unqualified`，可人工导入替换。
-- 人工 `--from <file>`：文本同样只放连续章节（建议前 30+ 章），进入同一编码检测/切章/状态流程；来源记为 manual。
+- 输入：原始字节、来源 id、清洗 profile；输出：清洗后 UTF-8/LF 文本与清洗报告。固定阶段：解码（BOM → UTF-8 fatal → GB18030 兜底）→ 归一化 → 规则清洗（通用规则 + 来源 profile，整行删除/短串替换）→ 标题规范化 → 校验与报告。
+- 规则必须版本化（`raw-clean-v1`），每条规则有稳定 ID、说明、正反例；报告记录每条规则命中数、`droppedLines`、`inlineRemovedChars`、`headingNormalized`、编码与探测方式。
+- 管线是纯函数、幂等、可复现；不联网、不调用 LLM；不做章节重排、合并、去重或自动修复乱序。
+- 失败语义：下载/读取失败时不写入任何半成品；成功才原子替换 `.source`、`.txt` 与 meta。切章失败保留 `.txt`、`_report.json` 与 meta 供诊断。
 
-### 10.4 raw 结构与下载状态
+### 10.4 raw 结构、状态与 meta
 
-`data/raw-novel/{slug}.txt` 保存“连续免费正文章摘录”（不入库）：
+`data/raw-novel/{slug}.source`：原始下载/上传字节，只读保留（不入库），用于审计与规则升级后离线重跑。
 
-- 由下载器按章节顺序拼接：章节标题行 + 正文段落；使用平台章节标题，保留原有章号格式（中文/阿拉伯数字）供切章候选识别；
-- 下载阶段不丢正文；广告/非正文排除/行内替换在构建 raw 前或切章清洗阶段完成，过滤项记录可追溯；
-- 编码保持原始字节或统一 UTF-8 均可，但必须记录实际编码并让 `data:split` 可探测/复现（qishuxia GBK 文本可原样保存由 gb18030 分支解码）。
+`data/raw-novel/{slug}.txt`：raw 清洗后的 UTF-8/LF 工作底稿，保留整本内容（仅去除站点噪声并规范化标题），切章读取其开头连续前缀；`splitPolicy` 行号相对此文件（从 1 起）。
 
-`data/raw-novel/{slug}.meta.json`（不入库，随 raw 清理）：
+`data/raw-novel/{slug}.meta.json`（不入库）：
 
 ```json
 {
   "bookId": "cong-gu-huo-niao",
-  "source": "qidian | qishuxia | manual",
+  "source": "qishuxia | manual",
   "sourceUrl": "https://...",
   "fetchedAt": "2026-12-15T00:00:00Z",
-  "rawSha256": "...",
+  "sourceFileName": "诡秘之主.txt",
+  "sourceSha256": "...",
   "rawFileName": "cong-gu-huo-niao.txt",
-  "range": {
-    "freeVolume": "第一卷 ...",
-    "startedAt": "第1章 ...",
-    "stoppedAt": "付费章节 / 卷尾 / 章号断档",
-    "downloadedChapters": 68,
-    "downloadedCharCount": 180000,
-    "excludedNotices": ["欢迎收藏", "上架感言"],
-    "skippedChapters": []
+  "rawSha256": "...",
+  "clean": {
+    "ruleVersion": "raw-clean-v1",
+    "profileId": "qishuxia",
+    "encoding": "gb18030",
+    "detectedBy": "gb18030-fallback",
+    "counts": { "droppedLines": 12, "inlineRemovedChars": 0, "headingNormalized": 278 },
+    "ruleHits": [{ "id": "ad-line-common", "hits": 12 }]
   },
   "status": "qualified | unqualified",
-  "reason": "样本合格或失败原因（不足 30 章且不足 100000 字 / 切章判据失败 / 下载失败等）",
+  "reason": "样本合格或失败原因（不足 30 章且不足 100000 字 / 切章判据失败 / 下载失败 / 待切章等）",
   "attempts": [
     {
       "at": "2026-12-15T00:00:00Z",
       "action": "download | import | split",
-      "source": "qidian | qishuxia | manual",
+      "source": "qishuxia | manual",
       "outcome": "success | failed",
       "status": "qualified | unqualified",
       "reason": "本次尝试的结果/原因"
@@ -350,10 +363,12 @@ qishuxia 正文存在站内广告注入（如句尾插入其他书名），清�
 }
 ```
 
-- 每次抓取/切章尝试追加到 `attempts`（元素固定六字段：`at`/`action`/`source`/`outcome`/`status`/`reason`），当前状态以顶层 `status/reason` 为准；
-- 只有 `qualified` 且切章判据通过的书写入**切章相关事实字段**：`novelSource`、`chapters`（含派生 metrics，写入对应书目文件）；`book`/`author` 元数据可先由榜单或 DaoSearch 入库为书目草稿（此时没有 `novelSource`/`chapters` 块）。`unqualified` 不写 `novelSource`/`chapters`（也不写样本），但状态与原因保留在本地 meta，供后台展示和重新抓取；
-- 重新抓取入口：CLI 可重复执行 `data:download` / `data:split`（或后台等价按钮/API）；成功才原子替换 raw 与 meta，失败不覆盖上一版可用 raw；
-- 切章判据失败时 `_report.json` 照常落盘供诊断；raw 与 meta 不被删除。
+- `source` 为来源适配器 id 或 `manual`；`sourceSha256` 为 `.source` 原始字节哈希；`rawSha256` 为清洗后 `.txt` 哈希；`clean.ruleVersion`/`profileId` 记录清洗规则与来源 profile。
+- `novel_source` 写回规则：`encoding` 取 `meta.clean.encoding`（meta 缺失 `clean` 时回退 `utf-8`）；`droppedLineCount` = `meta.clean.counts.droppedLines` + 本次切章策略丢弃行数（守恒判据只使用后者）；`rawCleanRuleVersion` 取 `meta.clean.ruleVersion`（缺失时为 null）。
+- 每次获取/切章尝试追加到 `attempts`（元素固定六字段：`at`/`action`/`source`/`outcome`/`status`/`reason`；清洗发生在 download/import 内，清洗失败记为对应 download/import 的 failed attempt，不单独新增 action），当前状态以顶层 `status/reason` 为准；
+- 只有 `qualified` 且切章判据通过的书写入**切章相关事实字段**：`novelSource`、`chapters`（含派生 metrics，写入对应书目文件）；`book`/`author` 元数据可先由榜单或 DaoSearch 入库为书目草稿（此时没有 `novelSource`/`chapters` 块）。`unqualified` 不写 `novelSource`/`chapters`（也不写样本），但状态与原因保留在本地 meta，供后台展示和重新获取；
+- 重新获取入口：CLI 可重复执行 `data:download` / `data:split`（或后台等价按钮/API）；成功才原子替换 `.source`、`.txt` 与 meta，失败不覆盖上一版可用文件；
+- 切章判据失败时 `_report.json` 照常落盘供诊断；`.source`/`.txt` 与 meta 不被删除。
 
 ### 10.5 采集命令形态
 
@@ -362,10 +377,10 @@ qishuxia 正文存在站内广告注入（如句尾插入其他书名），清�
 pnpm data:sources
 pnpm data:enrich --book <slug>
 
-# 正文下载
-pnpm data:download --book <slug> --source qidian --url <bookUrl>
+# 正文下载（非官方来源适配器；整本 TXT 经清洗管线）
 pnpm data:download --book <slug> --source qishuxia --url <bookUrl>
 pnpm data:download --book <slug> --from <local.txt>
+pnpm data:clean --book <slug>              # 用 .source 重跑 raw 清洗（规则升级/审计）
 
 # 榜单、书目、切章与草稿
 pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
@@ -374,8 +389,8 @@ pnpm data:split --book <slug>
 pnpm data:annotate:import --book <slug> --file <draft.json>
 ```
 
-- 以上命令均已实现；不提供跳过免费/付费红线的 `--force` 类开关；
-- 重新抓取是同一命令的平常重跑，不是第二套入口；后台/agent 走等价 API/CLI。
+- 状态见 §13 命令表：标「改造设计稿 / 设计稿（待实现）」的命令按本设计实施，其余已实现；不提供绕过清洗/切章校验的 `--force` 类开关；
+- 重新获取是同一命令的平常重跑，不是第二套入口；后台/agent 走等价 API/CLI。
 
 ## 11 标注
 
@@ -391,12 +406,13 @@ pnpm data:annotate:import --book <slug> --file <draft.json>
 ### 11.2 人工工作台与 agent CLI 草稿
 
 - **项目不内置 LLM 调用**、不配置模型 API key；不引入 Label Studio/Argilla/doccano 等外部服务作为事实源；
-- 人工双栏工作台（`apps/admin`，已实现）：
-  - 左侧只读本机 `data/preprocess-novel/{slug}/NN.txt`，支持选中文本；
-  - 右侧按 18 个维度分组表单；选中即填入 `fromChapter`/`fromChar` 并生成 `evidence`，同时计算 `fromCumulativeChar`；
-  - 支持单值/多值维度、四态、置信度、备注、引文预览与删除；
-  - 保存走原子写入 + schema/引文/偏移校验；写后由 `data:check --strict` 本地复核；
-  - 设计稿补充（当前未实现）：标注页宽屏模式内容区 1600px，不引入侧栏；当前保持 1280px 双栏。
+- 人工双栏工作台（`apps/admin`）：
+  - 视口 ≥1440px 时标注页进入宽屏模式（内容区流式最大 1600px，视口 ≥1664px 时完整 1600px；顶部导航与内容区同宽），视口 <1440px 回退 1280px 单栏；左右双栏用可拖拽分隔，左侧章节正文 sticky 独立滚动，右侧表单顶部固定 5 层锚点导航，不引入第三栏；
+  - 左侧只读本机 `data/preprocess-novel/{slug}/NN.txt`，支持选中文本；选区只展示选中的文字与累计字数；
+  - 右侧按 18 个维度分组表单，字段常显：留空=未评估，填入取值/设置位置后自动成为已评估；「无结果」是唯一显式标记入口（内含「未出现/未闭合」与「不适用」）；
+  - 位置型维度提供「取选区起点」「取选区区间」「清除位置」；所有维度提供「引用当前选区」，位置定位时自动附带引文，也可追加引文；引文卡片显示章节、累计位置、引文与删除；
+  - 枚举单选用可见单选控件（显示 `optionLabels` 中文名），多选用可见多选控件，ref 型从词表中文 `label` 选择；置信度用中文「高/中/低」；
+  - `annotator`、`sourceRef`、文件偏移等默认自动生成，不在界面展示；保存走原子写入 + schema/引文/偏移校验，写后由 `data:check --strict` 本地复核。
 - **外部草稿导入（agent CLI 等，已实现）**：
   - `pnpm data:annotate:import --book <slug> --file <draft.json>` 供 agent CLI 等外部工具把本项目当工程直接阅读本机语料、生成候选标注 JSON；
   - 通过校验的草稿写入 `.data/annotation-drafts/{draftId}.json`（不入库、状态 pending），草稿不是事实源；
@@ -409,7 +425,7 @@ pnpm data:annotate:import --book <slug> --file <draft.json>
 1. 前提：该书样本 `qualified`，`novelSource` 与 `chapters` 已写入事实源，本机存在 `preprocess` 样本；
 2. 按 18 个维度完成或标记 `absent`/`na`；单值维度只能一条；
 3. 每条位置/引用型观测检查证据引文与坐标；
-4. 完成度 = 已评估维度 / 18；后台列表可筛选未完成书；
+4. 完成度 = 已完成（有值或「无结果」标记）维度 / 18；后台列表可筛选未完成书；
 5. 修改已确认观测需重新过校验并更新 `annotatedAt`；不做手工合并/拆分章节（通过切章策略+重跑处理）。
 
 ## 12 分析
@@ -430,7 +446,7 @@ pnpm data:annotate:import --book <slug> --file <draft.json>
 
 1. `pnpm data:sources`（同步平台字典）→ `pnpm data:ranks ...`（采榜单）→ `pnpm data:books --from-rank ... --slug ...`（建书目草稿）；
 2. `pnpm data:enrich --book <slug>`（DaoSearch 元数据/metrics/归因链接，官方页校验）；
-3. `pnpm data:download --book <slug> ...`（正文；或 `--from`）→ 本地 meta 状态；
+3. `pnpm data:download --book <slug> ...`（非官方来源整本 TXT 经清洗管线；或 `--from`）→ `.source`/`.txt` 与本地 meta 状态；
 4. `pnpm data:split --book <slug>`（切章+派生指标；合格写事实源，不合格写 meta 状态/报告）；
 5. 人工/agent CLI 草稿导入 → 人工确认标注 → `data:check --strict`；
 6. `apps/web` 构建静态站。
@@ -439,35 +455,37 @@ pnpm data:annotate:import --book <slug> --file <draft.json>
 
 | 命令 | 作用 | 状态 |
 | :--- | :--- | :--- |
-| `pnpm data:split --book <id>` | 切章并产出 `_report.json` + 样本 + 写回事实源（仅判据通过） | 已实现（OR 判据、112000、派生指标与本地 meta） |
+| `pnpm data:split --book <id>` | 切章并产出 `_report.json` + 样本 + 写回事实源（仅判据通过） | 改造设计稿（前缀判据、OR 判据、112000、派生指标与本地 meta） |
 | `pnpm data:check` | 全量校验事实源 | 已实现（`--strict` 本机语料复核 / `--ci` 无原文档） |
 | `pnpm data:ranks ...` | 采起点历史月榜 | 已实现 |
 | `pnpm data:books --from-rank <书名> --slug <id>` | 由榜快照生成书目草稿 | 已实现（作者归属规则） |
 | `pnpm data:sources` / `data:enrich` | DaoSearch 平台字典/核心元数据 | 已实现 |
-| `pnpm data:download ...` | 免费章节正文获取/人工导入/状态记录 | 已实现 |
+| `pnpm data:download ...` | 非官方来源整本 TXT 获取/人工导入/raw 清洗与状态记录 | 改造设计稿 |
+| `pnpm data:clean --book <id>` | 用 `.source` 原件重跑 raw 清洗并回写 `.txt`/meta | 设计稿（待实现） |
 | `pnpm data:annotate:import ...` | 外部草稿导入校验 | 已实现 |
 | `pnpm data:leak` | 本地泄露自查 | 延后 |
 
-`data:split` 的参数：`--raw`（默认 `data/raw-novel/{book}.txt`）、`--out`（默认 `data/preprocess-novel/{book}`）、`--book-file`、`--encoding`（只接受 `utf-8` / `gb18030` / `utf-16le`）。
+`data:split` 的参数：`--raw`（默认 `data/raw-novel/{book}.txt`，必须是 raw 清洗后的 UTF-8 底稿）、`--out`（默认 `data/preprocess-novel/{book}`）、`--book-file`；不再接受 `--encoding`（编码覆盖属于 raw 清洗入口：`data:download`/上传/`data:clean` 支持 `--encoding utf-8|gb18030|utf-16le`）。
 
-**`data:split` 不提供 `--force`。** 判据失败即不写样本、不回写事实源；`_report.json` 与本地 meta 照常记录，供诊断与重抓。输出目录上一轮 `NN.txt` 只在判据通过之后清理；失败的一轮不碰旧样本。
+**`data:split` 不提供 `--force`。** 判据失败即不写样本、不回写事实源；`_report.json` 与本地 meta 照常记录，供诊断与重新获取。输出目录上一轮 `NN.txt` 只在判据通过之后清理；失败的一轮不碰旧样本。
 
 ## 14 语料准备要求
 
-切章脚本假定一个 txt 是**一本可研究小说的连续正文文本**，现在通常是免费卷内逐章连续的免费正文章摘录（可能多于 30 章，由切章截取样本）：
+切章脚本假定清洗后的 `{slug}.txt` 是**一本可研究小说的连续正文文本**（可整本，但只取开头连续前缀）：
 
 | 情形 | 表现 | 处理 |
 | :--- | :--- | :--- |
-| 公告/感言混入（如「欢迎收藏」30 字） | 短章标题不命中闲话词 → 判据失败；或挤占前 30 章 | 下载阶段排除并记录 `excludedNotices`；人工导入由 `splitPolicy.excludedLines` 排除 |
+| 公告/感言混入（如「欢迎收藏」30 字） | 短章标题不命中闲话词 → 判据失败；或挤占前 30 章 | 清洗管线按规则排除站点噪声；`splitPolicy.excludedLines` 人工排除 |
 | 多卷合订本 | 每卷章号从 1 重启，重名、超长章、守恒失败 | 工具不自动拆卷；按报告拆成多本逐本跑 |
 | Big5 编码 | UTF-8 探测失败回落 gb18030 成错字，0 章失败 | 先转 UTF-8 再切；原始编码记入 novelSource.notes |
 | 单章 >12000 字 | 超长章判据失败 | 非合订则补规则/校对 |
 | 无章节号 | 只用空行分隔 | 走 `splitPolicy.manualBoundaries` 兜底 |
 | 章节本身很长（纸质出版物等，中位数 >10000 或 P90 >12000） | 中位数/P90 超阈 | 超出本项目样本口径；换样本或声明口径差异 |
-| raw 不足 30 章且不足 100000 字 | 样本不合格 | 标记 unqualified；重新抓取/换书/人工导入；不触碰 VIP |
+| 开头连续前缀不足 30 章且不足 100000 字 | 样本不合格 | 标记 unqualified；重新获取/换书/人工导入；不提供绕过校验的开关 |
+| 尾部乱序/重复（样本前缀之后） | 不影响判据 | 保留在工作底稿中；切章只读取并判据前缀 |
 
 实测参考：常规网文 759 章（中位数 2305 字，未归属 0.16%）通过；长章网文可在单章 ≤12000 字、中位数 ≤10000、P90 ≤12000 的范围内通过；七卷合订 248 章（中位数 23 字，重复标题 17 个，守恒误差 11.56%）被判据拒绝，属语料形态不符。
 
 ## 15 范围声明
 
-榜单数据支撑「头部定位」「入选理由」「抽样框说明」，**不支撑任何比例结论**：H1/H2 的样本是人工选定的书目前 30 章（或累计 10 万字先到），H3 是免费与付费平台的组间比较；没有番茄一侧的数据之前不得引用名次作证。正文获取仅限免费章节，原始文本与派生样本只在本机，不入库、不进 CI、不进静态产物。
+榜单数据支撑「头部定位」「入选理由」「抽样框说明」，**不支撑任何比例结论**：H1/H2 的样本是人工选定的书目前 30 章（或累计 10 万字先到），H3 是免费与付费平台的组间比较；没有番茄一侧的数据之前不得引用名次作证。正文获取的原始字节、清洗底稿、派生样本与本机状态只在本机，不入库、不进 CI、不进静态产物；起点官方页不抓取正文，非官方整本 TXT 仅供本机研究且样本只取开头连续前缀。

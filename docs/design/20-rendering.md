@@ -47,6 +47,7 @@ Zod schema 一份三用：后台表单校验、构建期数据校验、原文泄
 | :--- | :--- |
 | 列 | 18 个维度默认全部展示；可按层（位置 / 形态 / 情节 / 节奏 / 范式）分组折叠 |
 | 单元格 | `single` 维度一格一值；`multi` 维度一格多 chip，超过 2 个显示 `+N` |
+| 枚举显示 | 枚举值显示维度字典 `optionLabels` 中的中文显示名，数据值仍为 `options` 原值 |
 | 位置型维度 | 单元格显示章号；文件偏移（`fromChar`/`toChar`）与累计字数（`fromCumulativeChar`/`toCumulativeChar`，非空白累计）进 tooltip；不得把 `fromChar` 当累计字数折算 |
 | 排序 | 任意列可排序；默认按 `importanceTier` 再按位置型维度中位值 |
 | 筛选 | 平台、重要性分层、范式、情节类型 |

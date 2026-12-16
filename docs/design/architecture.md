@@ -7,12 +7,21 @@
 | 语言 | TypeScript | 6.x | 严格模式，Node 原生类型剥离直跑 TS 脚本 |
 | 包管理 | pnpm workspace | 10.31 | `packageManager` 字段为唯一版本源 |
 | 静态站 | Astro + Tailwind v4 | 7.4 / 4.3 | 综述页零 JS、内容集合直接吃 JSON/Markdown |
-| 后台前端 | Vite + React + Tailwind v4 | 8.4 / 19.3 / 4.3 | 交互密集，SPA 足够 |
+| 后台前端 | Vite + React + Ant Design v6 + Tailwind v4 | 8.4 / 19.3 / 6.7 / 4.3 | 交互密集，SPA 足够；表单/控件/弹层用成熟组件（Ant Design v6 与下方样式集成待实施） |
 | 后台服务 | Hono | 4.13 | 轻量、运行在 Node |
 | 校验 | Zod | 4.6 | 一份 schema 三用：表单/API、构建期、泄露白名单 |
 | 图表/排版 | 手写 SVG + 论文/数据/工具三变体 token | — | 一张折线图不引入图表库；长文排版不依赖重型组件库 |
 
-当前未引入 shadcn/Base UI、react-hook-form、react-table、typography 等组件库：后台表单和表格用原生 React + 语义 CSS 类，矩阵用原生 module script 与手写 SVG。
+后台控件与交互统一使用 Ant Design v6（含 `@ant-design/icons`），样式主题通过 `ConfigProvider` 映射 `packages/ui/tokens.css` 的语义 token；不再手写基础表单控件与弹层。静态站的矩阵仍用原生 module script 与手写 SVG；不引入第二套后台组件库。
+
+### 后台样式与 Ant Design CSS Variables
+
+- Ant Design v6 的 `@ant-design/cssinjs` 默认采用纯 CSS Variables 架构：运行时注入组件样式与 `--ant-*` 变量（默认作用在 hashed `.css-var-*` 类上）。项目 token 位于 `packages/ui/tokens.css`（Tailwind v4 `@theme` 生成的 `--color-*` / `--font-*` 等命名空间），两者命名空间分离，**不手写或覆盖 `--ant-*` 变量**。
+- 主题配置集中在后台根节点：`<ConfigProvider theme={{ cssVar: { key: 'wn-admin' }, token: {...}, components: {...} }} locale={zhCN}>`，把 `borderRadius: 8`、`colorPrimary: ink`、语义色、`fontFamily: var(--font-ui)`、`boxShadow*: none`、`motion` 等映射到项目 token；具体消费通过 `token`/`useToken`，不在组件内覆写 antd 内部类名。
+- 与 Tailwind v4 共存：全局样式文件顶层先声明 `@layer theme, base, antd, components, utilities;` 再 `@import 'tailwindcss';`；根节点必须用 `<StyleProvider layer>`（来自 `@ant-design/cssinjs`，作为直接依赖与 antd 版本对齐）包裹 `<ConfigProvider>`，使 antd 样式降权到 `antd` 层，Tailwind 的 base/utilities 与项目自定义样式可按层覆盖。
+- 不引入 `antd/dist/reset.css`（与 Tailwind preflight 重复）；`message`、`modal`、`notification` 等通过 Ant Design `<App>` 上下文使用，避免静态方法拿不到 `ConfigProvider` 主题。
+- 不启用 `zeroRuntime`（本地单主题 SPA）；若未来启用，必须同时引入 `antd/dist/antd.css` 并放进 `layer(antd)`，否则其权重会高于 `StyleProvider layer` 注入的样式。
+- 在实施 Ant Design 集成时需实测验证：`@layer` 顺序、CSS Variables 注入与 Tailwind preflight/utilities 的计算样式无冲突、`antd lint` 无废弃 API 或可访问性问题；API 查询使用本地 `@ant-design/cli` 与项目 `.agents/skills/antd`。
 
 ## 包结构
 
@@ -23,7 +32,7 @@ apps/
 packages/
 ├── schema/   Zod schema + TS 类型 + data:check 校验
 └── ui/       共享版式 token（tokens.css）
-scripts/      命令行入口（切章、校验、采集、下载、标注草稿、门禁）
+scripts/      命令行入口（切章、raw 清洗、校验、采集、下载、标注草稿、门禁）
 ```
 
 现状：`apps/web`、`apps/admin`（服务端 + 前端 + 标注工作台 + 榜单页）与 `scripts/` 下各子目录均已实现；仓库事实源（git 跟踪）已有 23 期（2025-01..2026-11）起点月票榜 top100 快照，尚无真实书目与观测。

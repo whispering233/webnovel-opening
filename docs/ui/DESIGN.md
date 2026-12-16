@@ -8,7 +8,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 论文 | 综述页、书评述 | 700px | 0 | 无 | 衬线 | 仅 hyperref blue |
 | 数据表 | 展示页矩阵、详情 | 1600px | 0 | 无 | 表格内 sans | + scale 色阶 |
-| 工具 | 后台 | 1280px（宽屏 1600px 为设计稿，当前未实现） | 8px | 无 | sans | + 语义色 |
+| 工具 | 后台 | 1280px；标注页视口 ≥1440px 进入宽屏模式（流式最大 1600px） | 8px | 无 | sans | + 语义色 |
 
 纪律：**不得从变体往另一个变体借规则。** 矩阵用了列分隔线，不代表综述页的表格可以有竖线。
 
@@ -87,11 +87,15 @@ Latin 正文可保持 1.55，中文 1.8 —— 同一个风格的两种文字各
 | 数据表 | 1600px 流式 | 横向比较 |
 | 工具 | 顶部单行居中导航 + 内容区 1280px | 扫描与编辑 |
 
-工具变体的顶部导航：单行居中，与内容区同宽（1280px）；左侧品牌，中间导航项。
-
-后台标注工作台的**宽屏模式**（内容区 1600px）为设计稿，当前未实现；当前保持 1280px 双栏，不引入侧栏。矩阵视图按数据表变体使用 1600px。
+工具变体的顶部导航：单行居中，与内容区同宽（默认 1280px）；左侧品牌，中间导航项。标注路由在视口 ≥1440px 时进入宽屏模式，顶部导航与内容区同步为流式最大 1600px（视口 ≥1664px 时达到完整 1600px）；视口 <1440px 时回退 1280px 单栏。标注页为左右双栏 + 可拖拽分隔（Ant Design `Splitter`），不引入第三栏。矩阵视图按数据表变体使用 1600px。
 
 后台不做移动端适配：它是本地桌面工具，断点与抽屉是纯浪费。
+
+### 后台组件库
+
+后台使用 Ant Design v6 组件；主题由 `ConfigProvider` 映射本文件的语义 token（8px 圆角、无阴影、语义色、中文语言包）。Ant Design v6 默认注入纯 CSS Variables（`--ant-*` 命名空间）；项目 token 仍在 `packages/ui/tokens.css`（`--color-*` / `--font-*` 等），不手写或覆盖 `--ant-*`。全局样式声明 `@layer theme, base, antd, components, utilities;` 后再导入 Tailwind 4，并用 `StyleProvider layer` 包裹 `ConfigProvider` 使 antd 样式降权到 `antd` 层；不引入 `antd/dist/reset.css`。
+
+后台页面只展示业务语言；程序侧技术字段不进入页面（需要排查时看文件、日志或数据体检页）。
 
 ## 组件
 
@@ -125,7 +129,7 @@ Latin 正文可保持 1.55，中文 1.8 —— 同一个风格的两种文字各
 
 ### 顶部导航（工具）
 
-单行居中导航，与内容区同宽（1280px），白底、底部 1px `--color-rule`。左侧品牌；中间导航项字号 14px、最小点击高度 40px、左右内边距 14px、项间距 4px。当前项字重 700 且底部 2px ink 线；hover 使用 ink 6% 底色，过渡 150ms。
+单行居中导航，与内容区同宽（默认 1280px，标注页宽屏模式流式最大 1600px），白底、底部 1px `--color-rule`。左侧品牌；中间导航项字号 14px、最小点击高度 40px、左右内边距 14px、项间距 4px。当前项字重 700 且底部 2px ink 线；hover 使用 ink 6% 底色，过渡 150ms。
 
 ## 允许与禁止
 
@@ -164,6 +168,8 @@ Latin 正文可保持 1.55，中文 1.8 —— 同一个风格的两种文字各
 
 ## token 落点
 
-全部 token 写在 `packages/ui/tokens.css`，用 Tailwind v4 的 `@theme` 声明，产出原生 CSS 变量。组件只消费 `var(--...)` 与工具类，不写裸 CSS、不写内联样式。
+项目 token 全部写在 `packages/ui/tokens.css`，用 Tailwind v4 的 `@theme` 声明，产出原生 CSS 变量。自定义组件只消费 `var(--...)` 与工具类，不写裸 CSS、不写内联样式。`tokens.css` 为工具变体提供默认 `--layout-measure: 1280px` 与宽屏 `--layout-measure-wide: 1600px`（语义变量，由标注路由宽屏模式启用）。
 
 三个变体通过 `.variant-paper` / `.variant-data` / `.variant-tool` 三个类切换差异项，而不是复制三套 token。
+
+后台 Ant Design v6 的 Design Token 属于组件库运行时派生值，由 `ConfigProvider theme.token` / `components` 从项目 token 映射生成（`--ant-*` 命名空间），不复制到 `tokens.css`，也不允许在业务组件中手写 `--ant-*` 覆盖。

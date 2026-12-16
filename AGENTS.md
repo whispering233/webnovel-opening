@@ -18,9 +18,10 @@ pnpm data:sources                             # DaoSearch /sources → platforms
 pnpm data:enrich --book <id>                  # DaoSearch 元数据/metrics/归因链接
 pnpm data:ranks --board <id> --period <YM|YM..YM>   # 榜单快照（--period 支持单期或区间）
 pnpm data:books --from-rank "<书名>" --slug <id>
-pnpm data:download --book <id> --source qidian|qishuxia --url <url>
+pnpm data:download --book <id> --source qishuxia --url <url>
 pnpm data:download --book <id> --from <local.txt>
-pnpm data:split --book <id> [--raw <path>]    # 切章 + _report.json（--encoding 可覆盖探测）
+pnpm data:clean --book <id>                   # 用 .source 重跑 raw 清洗（规则升级/审计）
+pnpm data:split --book <id> [--raw <path>]    # 只读清洗后 UTF-8 底稿；切章 + _report.json
 pnpm data:annotate:import --book <id> --file <draft.json>
 pnpm gate:source / gate:dist / gate:md        # 三道构建门禁
 pnpm --filter ./apps/admin serve              # 后台 Hono，仅 127.0.0.1:4322
@@ -33,12 +34,13 @@ pnpm --filter ./apps/admin dev                # 后台 Vite，仅 127.0.0.1:5173
 
 - 静态产物不得含原文；引文单条 ≤100 字，单本累计 ≤3000 字且 ≤正文 3%。
 - 样本判据：`30 章 OR ≥100000 非空白字符`；整章截断，跨线章节完整保留；总硬上限 112000 非空白字符。切章长度判据：每章非空白字符中位数 `1500–10000`、P90 `≤12000`、单章 `≤12000`；任一判据失败不写样本与事实源。
-- 正文只抓取免费章节：VIP/订阅/锁定章节永不请求、不解析、不落盘；不跳卷、不跳章；公告/感言等非正文不进入 raw、不计入 30 章；不提供跳过付费/锁定的配置或开关。
-- qishuxia 不下载整本 TXT：按书籍页 `#section-list` 正文目录逐章抓取连续正文章，达到 30 章或约 100000 非空白字符即停；整本会超出样本范围并可能包含付费内容。
-- 采集只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright。默认限速 20 次/分，手动单次运行。
+- 正文获取：起点官方页只读元数据（enrich/交叉校验），不抓取章节正文、不请求章节页；不提供绕过登录/付费墙的抓取。非官方渠道经适配器下载整本 TXT 落盘到本机 `data/raw-novel/`（不入库、不进静态产物），自动经 raw 清洗管线处理：`{id}.source` 只读保留原始字节，`{id}.txt` 为清洗后的 UTF-8 工作底稿（保留整本）。
+- raw 清洗管线是纯函数：解码 → 归一化 → 通用规则与来源 profile 的行级清洗 → 标题规范化 → 报告；规则版本化、可复现、幂等；禁止跨行宽匹配，不做章节自动重排/合并/去重。
+- 切章与判据只作用于从第 1 章起连续覆盖样本所需的前缀（30 章 OR ≥100000 非空白字，跨线章完整）；样本之后的尾部保留在工作底稿中但不参与判据。
+- 采集只经真实无头浏览器（整本 TXT 也经浏览器下载取得），不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright。默认限速 20 次/分，手动单次运行。
 - 浏览器 stdout/stderr 按完整 UTF-8 字节流解码，禁止逐 chunk 解码；多字节字符被切断会写入 `U+FFFD` 污染事实源。
 - 榜单历史回填按批离线执行（每批 ≤12 期，只采已结束月份）；后台只支持已结束月份的单期 top100 采集，收缩/换人/缺号默认拒绝写盘，页内二次确认仅对本次有效。
-- 后台页面不展示 CLI 操作指引；页面承接的单次交互在页内闭环，历史回填与批量 enrich 仅由维护者离线执行。
+- 后台页面不展示 CLI 操作指引，也不展示程序侧技术字段（路径、SHA、mtime、内部字段名、规则版本、接口路径等）；只保留业务语言、错误码与具体失败原因；维护者需要排查时查看文件、日志或数据体检页。页面承接的单次交互在页内闭环，历史回填与批量 enrich 仅由维护者离线执行。
 - 唯一强制开关是 `--force-shrink`（允许采集集合收缩）。不提供泛化 `--force`：能跳校验的开关最终必被用来跳校验。
 - `capturedAt` 是期级常量，不是身份字段；同一期重跑必须零 diff。
 - 后台只绑 `127.0.0.1`，永不部署；不内置 LLM，不集成外部下载器或 LLM 服务；标注草稿未确认不得进入事实源或静态站。
@@ -51,6 +53,7 @@ pnpm --filter ./apps/admin dev                # 后台 Vite，仅 127.0.0.1:5173
 - 函数式风格；函数入参不超过 5 个。
 - 除用户注释（`<human>` 开头）与必要的工具注释外，不写注释。
 - 全局样式 token 只在 `packages/ui/tokens.css`；组件只消费 `--layout-*` 等语义变量。
+- 后台前端使用 Ant Design v6；主题通过 `ConfigProvider` 映射现有 tokens，不在组件里覆写 antd 内部样式或手写第二套色板。Ant Design v6 默认注入纯 CSS Variables（`--ant-*` 命名空间）；全局样式需先声明 `@layer theme, base, antd, components, utilities;` 再导入 Tailwind 4，根节点用 `@ant-design/cssinjs` 的 `StyleProvider layer` 包裹 `ConfigProvider`，并禁用 `antd/dist/reset.css`；不启用 `zeroRuntime`（若启用则 `antd/dist/antd.css` 必须放进 `layer(antd)`）。
 
 ## 任务卡片
 

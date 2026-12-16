@@ -67,11 +67,13 @@ H3 在 v1 只做**平台分层**，不下性别结论：起点与番茄同时采
 ## 4 数据流
 
 ```text
-来源页面（起点免费卷 / qishuxia 免费章节 / 人工导入）
-      │ pnpm data:download：只取连续免费正文章（VIP 永不请求），写 raw + 本地状态
+来源：非官方渠道整本 TXT（当前 qishuxia，经真实无头浏览器下载）· 人工导入
+      │ pnpm data:download：适配器取原始文档 → raw 清洗管线（解码 → 归一化 → 规则清洗 → 标题规范化）
       ▼
-data/raw-novel/{slug}.txt（连续免费章节摘录，不入库）
-      │ 编码探测 → 清洗 → 切章 → 校验 → 样本（30 章 OR ≥100,000 字，硬上限 112,000）
+data/raw-novel/{slug}.source（原始字节，只读，不入库）
+data/raw-novel/{slug}.txt（清洗后 UTF-8 工作底稿，保留整本；不入库）
+      │ 切章只取从第 1 章起连续覆盖样本的连续前缀
+      │ 30 章 OR ≥100,000 字（硬上限 112,000）→ 切章判据 → 指纹
       ▼
 data/preprocess-novel/{slug}/{01..30}.txt
       │ 派生（自动）
@@ -109,10 +111,11 @@ apps/web 静态产物（展示页 + 综述页）
 | 静态站 | Astro 独立应用，后台不参与 | architecture |
 | 矩阵为主视图 | 书 × 维度，可排序筛选 | 20-rendering |
 | 采集触发 | 手动单次 | 10-pipeline |
-| 正文获取 | 起点官方免费卷连续免费正文章为主；非起点 qishuxia + 人工 `--from` 兜底；VIP/付费永不请求/落盘 | 10-pipeline |
+| 正文获取 | 起点官方页只读元数据；非官方渠道经适配器整本下载 TXT（当前 qishuxia）+ 人工上传兜底；raw 清洗管线统一清洗并保留原件；样本只取开头连续前缀 | 10-pipeline |
 | 样本判据 | `30 章 OR ≥100000 非空白字`；硬上限 112000；不合格标记 `unqualified` 留在本地 meta，合格才入事实源 | 10-pipeline、config |
 | DaoSearch | 核心接入 `/sources` + `/books`（元数据/metrics/归因链接）；`rank-history`/`history`/`details` 延后 | 10-pipeline |
 | 标注方式 | 人工双栏工作台 + 外部 agent CLI 草稿导入；项目不内置 LLM；人工确认后才写事实源 | 10-pipeline、30-admin |
+| 后台界面 | Ant Design v6 + 项目 tokens；标注页视口 ≥1440px 进入宽屏模式（流式最大 1600px）；界面不展示程序侧技术字段 | architecture、30-admin |
 | 许可 | MPL-2.0（根 LICENSE + 各 package.json + README；无逐文件头） | build |
 | 泄露防护 | 源码路径扫描 + schema 白名单 + 引文上限 + `dist` 引用完整性 | build |
 
@@ -126,6 +129,7 @@ apps/web 静态产物（展示页 + 综述页）
 - 不引入 SQLite
 - 不做性别维度结论：只采男频样本，性别差异写入「局限」而不进假设
 - 仪表盘、图表库、动效库：需要时手写
+- 章节自动重排、合并、去重或自动修复结构异常：结构问题由切章判据诚实报告
 - 项目内调用 LLM（标注草稿由外部工具生成后导入）
 - 集成 so-novel 等 AGPL/GPL 下载器，或使用随机 UA/挑战绕过/遥测程序
 - 单独的 `book_id → book_name` 映射表（`book.title` 是唯一权威）
