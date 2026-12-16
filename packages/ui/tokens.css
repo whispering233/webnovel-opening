@@ -55,6 +55,7 @@
 /* 变体的结构面：只暴露语义变量，组件不认识变体名字。 */
 :root {
   --layout-measure: 700px;
+  --layout-measure-wide: 1600px;
   --layout-block-gap: 48px;
   --layout-element-gap: 12px;
   --layout-card-padding: 16px;
@@ -110,5 +111,5 @@
 }
 
 .variant-tool .tool-wide {
-  --layout-measure: 1600px;
+  --layout-measure: var(--layout-measure-wide);
 }

@@ -16,7 +16,7 @@
 
 ### 后台样式与 Ant Design CSS Variables
 
-- Ant Design v6 的 `@ant-design/cssinjs` 默认采用纯 CSS Variables 架构：运行时注入组件样式与 `--ant-*` 变量（默认作用在 hashed `.css-var-*` 类上）。项目 token 位于 `packages/ui/tokens.css`（Tailwind v4 `@theme` 生成的 `--color-*` / `--font-*` 等命名空间），两者命名空间分离，**不手写或覆盖 `--ant-*` 变量**。
+- Ant Design v6 的 `@ant-design/cssinjs` 默认采用纯 CSS Variables 架构：运行时注入组件样式与 `--ant-*` 变量；本后台显式设置 `cssVar.key: 'wn-admin'`，AntD 组件根类带 `wn-admin`（CSS 变量与样式随组件样式注入到 `@layer antd`）。项目 token 位于 `packages/ui/tokens.css`（Tailwind v4 `@theme` 生成的 `--color-*` / `--font-*` 等命名空间），两者命名空间分离，**不手写或覆盖 `--ant-*` 变量**。
 - 主题配置集中在后台根节点：`<ConfigProvider theme={{ cssVar: { key: 'wn-admin' }, token: {...}, components: {...} }} locale={zhCN}>`，把 `borderRadius: 8`、`colorPrimary: ink`、语义色、`fontFamily: var(--font-ui)`、`boxShadow*: none`、`motion` 等映射到项目 token；具体消费通过 `token`/`useToken`，不在组件内覆写 antd 内部类名。
 - 与 Tailwind v4 共存：全局样式文件顶层先声明 `@layer theme, base, antd, components, utilities;` 再 `@import 'tailwindcss';`；根节点必须用 `<StyleProvider layer>`（来自 `@ant-design/cssinjs`，作为直接依赖与 antd 版本对齐）包裹 `<ConfigProvider>`，使 antd 样式降权到 `antd` 层，Tailwind 的 base/utilities 与项目自定义样式可按层覆盖。
 - 不引入 `antd/dist/reset.css`（与 Tailwind preflight 重复）；`message`、`modal`、`notification` 等通过 Ant Design `<App>` 上下文使用，避免静态方法拿不到 `ConfigProvider` 主题。

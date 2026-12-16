@@ -13,8 +13,11 @@
     "test": "node --test src/server/app.test.ts"
   },
   "dependencies": {
+    "@ant-design/cssinjs": "2.1.2",
+    "@ant-design/icons": "6.3.4",
     "@webnovel/schema": "workspace:*",
     "@webnovel/ui": "workspace:*",
+    "antd": "6.7.3",
     "hono": "^4.13.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

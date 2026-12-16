@@ -2,21 +2,10 @@
 
 > 本批卡片按设计文档（commit `fc07942`）拆分；`docs/db/` 与 `packages/schema` 的变更必须在同一 commit 完成。任务卡片只由主会话修改。
 
-### T05 Ant Design v6 接入骨架与主题/CSS Variables 验证
-- **目标**：后台引入 Ant Design v6（含 `@ant-design/icons`、显式 `@ant-design/cssinjs` 依赖），建立 `StyleProvider layer` + `ConfigProvider`（`cssVar.key`、token 映射、`zhCN`）+ `<App>`；全局 CSS 声明 `@layer theme, base, antd, components, utilities;` 后导入 Tailwind 4；`tokens.css` 增加宽屏 measure 语义变量；完成 `@layer`/Tokens 注入/Preflight 共存的最小实测验证。
-- **改动范围**：`apps/admin/package.json`、`apps/admin/src/web/main.tsx`、`apps/admin/src/web/App.tsx`、`apps/admin/src/web/styles/global.css`、`apps/admin/src/web/theme.ts`、`packages/ui/tokens.css`；不改业务页面。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/admin typecheck`、`pnpm --filter ./apps/admin build`、`pnpm --filter ./apps/admin test` 通过；`antd lint apps/admin/src` 无阻塞错误。
-  2. 启动后台页面实测计算样式：AntD 组件样式位于 `antd` 层、Tailwind `theme/base/components/utilities` 层序正确、`--ant-*` 变量与项目 `--color-*` 变量互不覆盖；`/` 页面正常渲染无控制台错误（保留验收证据）。
-  3. 记录并确认 AntD v6 的 `cssVar` 实际形态与 `antd/dist/reset.css` 不引入策略；若实测与设计文档有出入，同时更新 `docs/design/architecture.md` 与 `docs/ui/DESIGN.md`。
-- **回滚**：`git revert <sha>`；移除新增依赖与 Provider 包装，无数据变更。
-- **参考**：`docs/design/architecture.md#后台样式与-ant-design-css-variables`、`docs/ui/DESIGN.md#后台组件库`、`docs/ui/DESIGN.md#token-落点`
-
 ### T06 正文获取与切章校对页改造
 - **目标**：正文获取页移除程序侧技术字段；上传接受任意文件名并展示清洗摘要；下载入口使用来源适配器列表与书籍页 URL；进度按阶段展示；切章报告按业务化契约展示（中文判据表、失败/警告、样本统计、候选表四列、人工排除清单；去掉置信度/理由码/规则版本/截断信息）。
 - **改动范围**：`apps/admin/src/web/pages/NovelPage.tsx`；不改 `apps/admin/src/web/api.ts`、不改共享 `ErrorNotice`/`BookWorkspaceHeader`（T08 处理）。
-- **依赖**：T05
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck` 通过；`pnpm --filter ./apps/admin test` 通过。
   2. 用 `ui-verifier` 在开发服务器实测 `/novels/qidian-1041637443`（及缺失状态书）：上传任意文件名成功并展示清洗摘要；下载入口仅列注册表来源、qishuxia URL 必填；进度阶段文案正确；错误提示展示错误码与具体失败原因；切章报告无置信度/理由码/规则版本/截断信息；页面无路径/SHA/mtime/内部字段名。
@@ -27,7 +16,7 @@
 ### T07 标注工作台改造（宽屏/表单/控件/引文/草稿队列）
 - **目标**：标注工作台按设计改造：视口 ≥1440px 进入宽屏模式（流式最大 1600px，≥1664px 完整 1600px；导航同宽；<1440px 回退 1280px 单栏）；AntD `Splitter` 可拖拽双栏、左侧正文 sticky 独立滚动、右侧 5 层锚点导航；表单字段常显、留空/填值/「无结果」标记；枚举显示 `optionLabels` 中文名、ref 用中文词表选择；位置/引文使用字段旁操作与引文卡片；移除 annotator/sourceRef/偏移/mtime/字段名等技术信息；草稿队列业务化。
 - **改动范围**：`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/pages/AnnotateListPage.tsx`、`apps/admin/src/web/components/annotate/**`；不改 `annotate/model.ts` 的保存数据结构、不改 `apps/admin/src/web/api.ts`、不改共享 `BookWorkspaceHeader`（必要时仅传空 lede）。
-- **依赖**：T05、T06
+- **依赖**：T06
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck` 通过；`pnpm --filter ./apps/admin test` 通过（含已有 schema/引文/坐标/草稿校验）。
   2. 用 `ui-verifier` 在 `/novels/qidian-1041637443/annotate` 实测并取证：≥1440px 与 <1440px 的布局切换；Splitter 拖拽与 5 层锚点；留空/填值自动已评估/「无结果」absent/na；枚举多选可点击、ref 显示中文名；选中文本→字段旁取选区起点/区间与引用当前选区→引文卡片可删除；界面无 `NN.txt`/observation/dimensionId/valueType/cardinality/sourceRef/mtime 等文案；草稿队列业务化。
@@ -49,7 +38,7 @@
 ### T09 全量验证与设计文档状态收尾
 - **目标**：全部改造完成后运行全量离线验证，并同步设计文档/README 中「改造设计稿/待实施」状态为已实现，确保文档与代码、schema 与 `docs/db` 一致。
 - **改动范围**：`docs/design/30-admin.md`、`docs/design/10-pipeline.md`、`docs/design/architecture.md`、`docs/api/00-api-index.md`、`docs/api/10-api-admin.md`、`docs/design/test.md`、`README.md`；不改业务代码。
-- **依赖**：T05、T06、T07、T08
+- **依赖**：T06、T07、T08
 - **验收**：
   1. 全量离线自测全绿：`pnpm typecheck`、`pnpm lint`、`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm data:download:test`、`pnpm data:annotate:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/admin test`、`pnpm gate:test`；`pnpm data:check` 通过。
   2. 文档状态与实现一致：设计/接口/README 中不再残留对应能力的「待实施/改造设计稿」标记；`docs/db/` 与 `packages/schema` 字段一致。
@@ -59,5 +48,5 @@
 
 ## 并行与依赖说明
 
-- T05 无未完成依赖；T06 依赖 T05；T07 依赖 T05、T06；T08 排在 T06、T07 之后；T09 最后。
+- T06 无未完成依赖；T07 依赖 T06；T08 排在 T06、T07 之后；T09 最后。
 - 任何情况下修改 `packages/schema` 的 commit 必须同步包含 `docs/db/` 对应改动。
