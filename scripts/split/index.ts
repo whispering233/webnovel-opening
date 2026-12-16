@@ -47,6 +47,7 @@ const applyToBook = (
   report: SplitReport,
   chapters: ChapterRecord[],
   acquiredFrom: string,
+  existingMeta: AcquisitionMeta | null,
 ): { ok: true; data: unknown } | { ok: false; reason: string } => {
   const today = new Date().toISOString().slice(0, 10);
   book.novelSource = {
@@ -54,12 +55,13 @@ const applyToBook = (
     acquiredAt: book.novelSource?.acquiredAt ?? today,
     rawFileName: report.rawFileName,
     rawSha256: report.rawSha256,
-    encoding: report.encoding as 'utf-8' | 'gb18030' | 'utf-16le',
+    encoding: (existingMeta?.clean?.encoding ?? 'utf-8') as 'utf-8' | 'gb18030' | 'utf-16le',
     chapterCount: report.counts.chapters,
     totalCharCount: report.chars.rawNonWhitespace,
     sampledChapterCount: report.counts.sampleChapters,
     sampledCharCount: report.sample.charCount,
-    droppedLineCount: report.counts.droppedLines,
+    droppedLineCount: (existingMeta?.clean?.counts.droppedLines ?? 0) + report.counts.droppedLines,
+    rawCleanRuleVersion: existingMeta?.clean?.ruleVersion ?? null,
     splitRuleVersion: report.ruleVersion,
     splitPolicy: report.policy,
     notes: book.novelSource?.notes ?? null,
@@ -150,7 +152,6 @@ const main = (): void => {
     buffer,
     rawFileName: basename(rawPath),
     policy,
-    forcedEncoding: args.encoding,
   });
 
   mkdirSync(outDir, { recursive: true });
@@ -159,8 +160,8 @@ const main = (): void => {
   const summary = [
     `书目 ${bookId} · 规则 ${report.ruleVersion}`,
     `编码 ${report.encoding}（${report.detectedBy}）· 原始 ${report.rawSha256.slice(0, 12)}`,
-    `全书 ${report.counts.chapters} 章 ${report.chars.rawNonWhitespace} 字 · 样本 ${report.sample.chapterCount} 章 ${report.sample.charCount} 字 · 丢弃行 ${report.counts.droppedLines}`,
-    `守恒：章节 ${report.chars.chapterNonWhitespace} + 丢弃 ${report.chars.droppedNonWhitespace} + 行内 ${report.chars.inlineRemovedNonWhitespace} vs 原文 ${report.chars.rawNonWhitespace}（误差 ${(report.chars.conservationError * 100).toFixed(3)}%）`,
+    `前缀 ${report.counts.chapters} 章 ${report.chars.rawNonWhitespace} 字 · 样本 ${report.sample.chapterCount} 章 ${report.sample.charCount} 字 · 丢弃行 ${report.counts.droppedLines}`,
+    `守恒：章节 ${report.chars.chapterNonWhitespace} + 丢弃 ${report.chars.droppedNonWhitespace} vs 前缀 ${report.chars.rawNonWhitespace}（误差 ${(report.chars.conservationError * 100).toFixed(3)}%）`,
     ...report.judgments.map((item) => `  [${statusLabel(item.status)}] ${item.label} = ${item.value}（阈值 ${item.threshold}）`),
     ...report.warnings.map((item) => `  [WARN] ${item}`),
     report.failures.length > 0 ? `判据失败 ${report.failures.length} 项` : '判据全部通过',
@@ -174,7 +175,7 @@ const main = (): void => {
     fail(1, '判据未通过，未写入样本与事实源（不提供绕过开关，_report.json 已落盘供诊断）。');
   }
 
-  const applied = applyToBook(book, report, chapters, inferSource(book, existingMeta));
+  const applied = applyToBook(book, report, chapters, inferSource(book, existingMeta), existingMeta);
   if (!applied.ok) {
     const reason = `写回事实源校验失败：${applied.reason}`;
     writeSplitMeta(metaPath, splitMeta({ book, existing: existingMeta, report, status: 'unqualified', reason, now }));

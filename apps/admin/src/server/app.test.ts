@@ -312,6 +312,9 @@ test('后台服务与管线 API 集成', async () => {
 
     const bookAfterSplit = dataOf<BookFile>(await jsonCall(app, '/api/books/test-book'));
     assert.equal(bookAfterSplit.novelSource?.sampledChapterCount, 30);
+    assert.equal(bookAfterSplit.novelSource?.rawCleanRuleVersion, 'raw-clean-v1');
+    assert.equal(bookAfterSplit.novelSource?.encoding, 'utf-8');
+    assert.equal(bookAfterSplit.novelSource?.droppedLineCount, 0);
     assert.equal(bookAfterSplit.chapters.length, 30);
     assert.equal(bookAfterSplit.chapters[0]?.sha256, chapterSha);
     assert.ok(bookAfterSplit.chapters[0]?.metrics);

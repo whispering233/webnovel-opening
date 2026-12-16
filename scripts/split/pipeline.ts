@@ -9,7 +9,8 @@ import {
   type Chapter,
   type VolumeSummary,
 } from './titles.ts';
-import { cleanLines, countNonWhitespace, decodeBuffer, garbageRatio, normalizeText, type CleanLine, type Encoding } from './text.ts';
+import { normalizeRawText } from '../raw/text.ts';
+import { cleanLines, countNonWhitespace, garbageRatio, type CleanLine } from './text.ts';
 import { computeChapterMetrics, type ChapterMetrics } from './metrics.ts';
 
 export type { SplitPolicy };
@@ -136,7 +137,6 @@ export type SplitReport = {
     rawNonWhitespace: number;
     chapterNonWhitespace: number;
     droppedNonWhitespace: number;
-    inlineRemovedNonWhitespace: number;
     unassignedNonWhitespace: number;
     conservationError: number;
     unassignedRatio: number;
@@ -206,7 +206,6 @@ const assess = (params: {
   volumes: VolumeSummary;
   rawNonWhitespace: number;
   droppedChars: number;
-  inlineRemovedChars: number;
   unassignedChars: number;
   unassignedRatio: number;
   unassignedCandidates: Candidate[];
@@ -239,9 +238,7 @@ const assess = (params: {
   const duplicateTitles = [...titleCounts.entries()].filter(([, count]) => count > 2).map(([title]) => title);
 
   const chapterNonWhitespace = chapters.reduce((sum, chapter) => sum + chapter.charCount, 0);
-  // 守恒只认三块：落盘章节 + 被丢弃行 + 行内删除。缺口（章节区间外的前言/设定注）不参与等式，
-  // 否则等式恒成立、判据永远抓不到「整章被误判为目录」这类静默丢失。
-  const accounted = chapterNonWhitespace + params.droppedChars + params.inlineRemovedChars;
+  const accounted = chapterNonWhitespace + params.droppedChars;
   const conservationError = rawNonWhitespace === 0 ? 0 : Math.abs(accounted - rawNonWhitespace) / rawNonWhitespace;
   const tailResidue = chapters.filter((chapter) => /本章未完|点击下一页|下一章/.test(chapter.body.slice(-200)));
 
@@ -264,7 +261,7 @@ const assess = (params: {
     ),
     judge('overlong', '超长章', overlong.length === 0, String(overlong.length), '0'),
     judge('duplicate-titles', '重复标题数', duplicateTitles.length === 0, String(duplicateTitles.length), '每标题 ≤2 次'),
-    judge('conservation', '全书守恒误差', conservationError <= LIMITS.conservationTolerance, `${(conservationError * 100).toFixed(3)}%`, `≤${LIMITS.conservationTolerance * 100}%`),
+    judge('conservation', '切章前缀守恒误差', conservationError <= LIMITS.conservationTolerance, `${(conservationError * 100).toFixed(3)}%`, `≤${LIMITS.conservationTolerance * 100}%`),
     judge('chapter-tail', '章末残留', tailResidue.length === 0, String(tailResidue.length), '0 处'),
     judge(
       'sample-qualified',
@@ -285,7 +282,7 @@ const assess = (params: {
   }
   if (params.unassignedChars > 0) {
     warnings.push(
-      `章节区间外有 ${params.unassignedChars} 个非空白字符（占全书 ${(params.unassignedRatio * 100).toFixed(3)}%），容差 ${LIMITS.unassignedTolerance * 100}%，超阈值时用 splitPolicy.dropLeadingLines / excludedLines 排除`,
+      `章节区间外有 ${params.unassignedChars} 个非空白字符（占切章前缀 ${(params.unassignedRatio * 100).toFixed(3)}%），容差 ${LIMITS.unassignedTolerance * 100}%，超阈值时用 splitPolicy.dropLeadingLines / excludedLines 排除`,
     );
   }
   if (params.unassignedRatio > LIMITS.unassignedTolerance && params.unassignedCandidates.length > 0) {
@@ -354,23 +351,37 @@ export const runSplit = (params: {
   rawFileName: string;
   policy?: SplitPolicy;
   keepCandidates?: number;
-  forcedEncoding?: Encoding | null;
 }): SplitOutcome => {
   const policy = params.policy ?? DEFAULT_POLICY;
-  const decoded = decodeBuffer(params.buffer, params.forcedEncoding);
-  const normalized = normalizeText(decoded.text);
+  let decodedText: string;
+  try {
+    decodedText = new TextDecoder('utf-8', { fatal: true }).decode(params.buffer);
+  } catch (error) {
+    throw new Error(`data:split 只接受 raw 清洗后的 UTF-8 底稿：${(error as Error).message}`);
+  }
+  const normalized = normalizeRawText(decodedText);
   const rawLines = normalized.split('\n');
   const lines = applyPolicy(cleanLines(rawLines), policy);
+  const limits = { titleMaxLength: LIMITS.maxTitleLength, tocBodyMaxChars: LIMITS.tocBodyMaxChars };
 
-  const rawNonWhitespace = countNonWhitespace(normalized);
-  const candidates = buildCandidates(lines, {
-    titleMaxLength: LIMITS.maxTitleLength,
-    tocBodyMaxChars: LIMITS.tocBodyMaxChars,
-  });
-  const assembly = assembleChapters(lines, candidates);
+  const initialCandidates = buildCandidates(lines, limits);
+  const initialAssembly = assembleChapters(lines, initialCandidates);
+  const prefixChapters: Chapter[] = [];
+  let prefixChars = 0;
+  for (const chapter of initialAssembly.chapters) {
+    if (prefixChapters.length >= LIMITS.maxChapters) break;
+    prefixChapters.push(chapter);
+    prefixChars += chapter.charCount;
+    if (prefixChapters.length === LIMITS.maxChapters || prefixChars >= LIMITS.maxChars) break;
+  }
+  const prefixEndLine = prefixChapters.length > 0 ? (prefixChapters.at(-1)?.endLine ?? lines.length - 1) : lines.length - 1;
+  const prefixLines = lines.slice(0, Math.max(0, prefixEndLine + 1));
+  const candidates = buildCandidates(prefixLines, limits);
+  const assembly = assembleChapters(prefixLines, candidates);
   const volumes = detectVolumeBoundaries({ candidates, chapters: assembly.chapters });
   const sample = selectSample(assembly.chapters);
 
+  const rawNonWhitespace = prefixLines.reduce((sum, line) => sum + countNonWhitespace(line.text), 0);
   const firstStart = assembly.chapters[0]?.startLine ?? 0;
   const lastEnd = assembly.chapters[assembly.chapters.length - 1]?.endLine ?? -1;
   const outsideCandidates =
@@ -385,7 +396,6 @@ export const runSplit = (params: {
     volumes,
     rawNonWhitespace,
     droppedChars: assembly.droppedChars,
-    inlineRemovedChars: assembly.inlineRemovedChars,
     unassignedChars: assembly.unassigned.chars,
     unassignedRatio,
     unassignedCandidates: outsideCandidates,
@@ -402,12 +412,12 @@ export const runSplit = (params: {
     ruleVersion: RULE_VERSION,
     rawFileName: params.rawFileName,
     rawSha256: createHash('sha256').update(params.buffer).digest('hex'),
-    encoding: decoded.encoding,
-    detectedBy: decoded.detectedBy,
+    encoding: 'utf-8',
+    detectedBy: 'utf8-fatal-probe',
     policy,
     counts: {
-      rawLines: rawLines.length,
-      droppedLines: lines.filter((line) => line.dropped).length,
+      rawLines: prefixLines.length,
+      droppedLines: prefixLines.filter((line) => line.dropped).length,
       chapters: assembly.chapters.length,
       sampleChapters: sample.chapters.length,
       skippedEmptyHeadings: assembly.skippedEmptyHeadings.length,
@@ -416,7 +426,6 @@ export const runSplit = (params: {
       rawNonWhitespace,
       chapterNonWhitespace: assessment.chapterNonWhitespace,
       droppedNonWhitespace: assembly.droppedChars,
-      inlineRemovedNonWhitespace: assembly.inlineRemovedChars,
       unassignedNonWhitespace: assembly.unassigned.chars,
       conservationError: assessment.conservationError,
       unassignedRatio,

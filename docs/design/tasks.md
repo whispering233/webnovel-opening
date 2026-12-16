@@ -2,17 +2,6 @@
 
 > 本批卡片按设计文档（commit `fc07942`）拆分；`docs/db/` 与 `packages/schema` 的变更必须在同一 commit 完成。任务卡片只由主会话修改。
 
-### T04 切章前缀化与 novel_source 写回口径
-- **目标**：切章只读取清洗后 `{id}.txt` 从第 1 章起连续覆盖样本的前缀；守恒只计入切章策略丢弃行；`novel_source` 写回 `rawCleanRuleVersion`、`encoding`/`droppedLineCount` 新口径；`data:split` 不再接受 `--encoding`。
-- **改动范围**：`scripts/split/**`、`apps/admin/src/server/split-service.ts`、`apps/admin/src/server/app.test.ts`（仅切章/报告相关断言）；不改下载、raw 管线、前端页面。
-- **依赖**：无
-- **验收**：
-  1. `pnpm data:split:test` 全绿：前缀范围判据、尾部不参与判据、守恒等式、短章严格度、` 1 第1章` 清洗后切章、无 `--encoding` 入口。
-  2. `pnpm --filter ./apps/admin test` 全绿：`POST /novels/{id}/split` 只取前缀、报告契约与 `novel_source` 写回字段（`rawCleanRuleVersion`、`encoding`、`droppedLineCount`）正确。
-  3. `pnpm typecheck` 通过；旧本地 meta 缺少 `clean` 时按设计缺省值处理且不崩溃。
-- **回滚**：`git revert <sha>`；不迁移既有事实源数据（当前仓库无真实观测；历史书目在下次切章时补齐可选字段）。
-- **参考**：`docs/design/10-pipeline.md#6-判据`、`docs/design/10-pipeline.md#103-raw-清洗管线`、`docs/api/10-api-admin.md#post-novelsidsplit`、`docs/db/10-db-library.md#novel_source-语料来源登记`
-
 ### T05 Ant Design v6 接入骨架与主题/CSS Variables 验证
 - **目标**：后台引入 Ant Design v6（含 `@ant-design/icons`、显式 `@ant-design/cssinjs` 依赖），建立 `StyleProvider layer` + `ConfigProvider`（`cssVar.key`、token 映射、`zhCN`）+ `<App>`；全局 CSS 声明 `@layer theme, base, antd, components, utilities;` 后导入 Tailwind 4；`tokens.css` 增加宽屏 measure 语义变量；完成 `@layer`/Tokens 注入/Preflight 共存的最小实测验证。
 - **改动范围**：`apps/admin/package.json`、`apps/admin/src/web/main.tsx`、`apps/admin/src/web/App.tsx`、`apps/admin/src/web/styles/global.css`、`apps/admin/src/web/theme.ts`、`packages/ui/tokens.css`；不改业务页面。
@@ -26,8 +15,8 @@
 
 ### T06 正文获取与切章校对页改造
 - **目标**：正文获取页移除程序侧技术字段；上传接受任意文件名并展示清洗摘要；下载入口使用来源适配器列表与书籍页 URL；进度按阶段展示；切章报告按业务化契约展示（中文判据表、失败/警告、样本统计、候选表四列、人工排除清单；去掉置信度/理由码/规则版本/截断信息）。
-- **改动范围**：`apps/admin/src/web/pages/NovelPage.tsx`；不改 `apps/admin/src/web/api.ts`（T03 已提供）、不改共享 `ErrorNotice`/`BookWorkspaceHeader`（T08 处理）。
-- **依赖**：T04、T05
+- **改动范围**：`apps/admin/src/web/pages/NovelPage.tsx`；不改 `apps/admin/src/web/api.ts`、不改共享 `ErrorNotice`/`BookWorkspaceHeader`（T08 处理）。
+- **依赖**：T05
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck` 通过；`pnpm --filter ./apps/admin test` 通过。
   2. 用 `ui-verifier` 在开发服务器实测 `/novels/qidian-1041637443`（及缺失状态书）：上传任意文件名成功并展示清洗摘要；下载入口仅列注册表来源、qishuxia URL 必填；进度阶段文案正确；错误提示展示错误码与具体失败原因；切章报告无置信度/理由码/规则版本/截断信息；页面无路径/SHA/mtime/内部字段名。
@@ -60,7 +49,7 @@
 ### T09 全量验证与设计文档状态收尾
 - **目标**：全部改造完成后运行全量离线验证，并同步设计文档/README 中「改造设计稿/待实施」状态为已实现，确保文档与代码、schema 与 `docs/db` 一致。
 - **改动范围**：`docs/design/30-admin.md`、`docs/design/10-pipeline.md`、`docs/design/architecture.md`、`docs/api/00-api-index.md`、`docs/api/10-api-admin.md`、`docs/design/test.md`、`README.md`；不改业务代码。
-- **依赖**：T04、T05、T06、T07、T08
+- **依赖**：T05、T06、T07、T08
 - **验收**：
   1. 全量离线自测全绿：`pnpm typecheck`、`pnpm lint`、`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm data:download:test`、`pnpm data:annotate:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/admin test`、`pnpm gate:test`；`pnpm data:check` 通过。
   2. 文档状态与实现一致：设计/接口/README 中不再残留对应能力的「待实施/改造设计稿」标记；`docs/db/` 与 `packages/schema` 字段一致。
@@ -70,6 +59,5 @@
 
 ## 并行与依赖说明
 
-- T04、T05 可并行（改动范围无交集）。
-- T04、T05 无未完成依赖且可并行；T06 依赖 T04、T05；T07 依赖 T05、T06；T08 排在 T06、T07 之后；T09 最后。
+- T05 无未完成依赖；T06 依赖 T05；T07 依赖 T05、T06；T08 排在 T06、T07 之后；T09 最后。
 - 任何情况下修改 `packages/schema` 的 commit 必须同步包含 `docs/db/` 对应改动。

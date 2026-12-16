@@ -4,11 +4,6 @@ import { computeChapterMetrics } from './metrics.ts';
 import { cleanLines } from './text.ts';
 import { detectCandidates, parseChineseNumber } from './titles.ts';
 
-const GB18030_SAMPLE = Buffer.from(
-  'tdox1cIgsuLK1LHqzOIxCtXiysfSu7j208PT2tHp1qSx4MLrzL2y4rXEsuLK1LbOwuSjrLK7uqzIzrrO1ebKtdf3xrfE2sjdoaMK1eLKx9K7uPbTw9Pa0enWpLHgwuvMvbLitcSy4srUts7C5KOssru6rMjOus7V5sq11/fGt8TayN2howrV4srH0ru49tPD09rR6dakseDC68y9suK1xLLiytS2zsLko6yyu7qsyM66ztXmyrXX98a3xNrI3aGjCtXiysfSu7j208PT2tHp1qSx4MLrzL2y4rXEsuLK1LbOwuSjrLK7uqzIzrrO1ebKtdf3xrfE2sjdoaMKCrXaMtXCILLiytSx6sziMgrV4srH0ru49tPD09rR6dakseDC68y9suK1xLLiytS2zsLko6yyu7qsyM66ztXmyrXX98a3xNrI3aGjCtXiysfSu7j208PT2tHp1qSx4MLrzL2y4rXEsuLK1LbOwuSjrLK7uqzIzrrO1ebKtdf3xrfE2sjdoaMK1eLKx9K7uPbTw9Pa0enWpLHgwuvMvbLitcSy4srUts7C5KOssru6rMjOus7V5sq11/fGt8TayN2howrV4srH0ru49tPD09rR6dakseDC68y9suK1xLLiytS2zsLko6yyu7qsyM66ztXmyrXX98a3xNrI3aGjCgq12jPVwiCy4srUserM4jMK1eLKx9K7uPbTw9Pa0enWpLHgwuvMvbLitcSy4srUts7C5KOssru6rMjOus7V5sq11/fGt8TayN2howrV4srH0ru49tPD09rR6dakseDC68y9suK1xLLiytS2zsLko6yyu7qsyM66ztXmyrXX98a3xNrI3aGjCtXiysfSu7j208PT2tHp1qSx4MLrzL2y4rXEsuLK1LbOwuSjrLK7uqzIzrrO1ebKtdf3xrfE2sjdoaMK1eLKx9K7uPbTw9Pa0enWpLHgwuvMvbLitcSy4srUts7C5KOssru6rMjOus7V5sq11/fGt8TayN2howoK',
-  'base64',
-);
-
 const PARAGRAPH = '这是用于自测的构造文本，不含任何真实作品内容，仅用于验证切章与判据。';
 
 const buildText = (chapterCount: number, bodyChars: number): string => {
@@ -65,13 +60,15 @@ const check = (name: string, condition: boolean, detail = ''): void => {
   check('CRLF 指纹不变', a.files.map((f) => f.content).join('|') === b.files.map((f) => f.content).join('|'));
 }
 
-// 4) GB18030 探测
+// 4) 非 UTF-8 输入被拒绝（编码探测属于 raw 清洗管线）
 {
-  const { report, files } = runSplit({ buffer: GB18030_SAMPLE, rawFileName: 'gb.txt' });
-  check('gb18030 编码', report.encoding === 'gb18030', `${report.encoding}/${report.detectedBy}`);
-  check('gb18030 章数', report.counts.chapters === 3, String(report.counts.chapters));
-  check('gb18030 标题', files[0]?.content.startsWith('第1章') === true, files[0]?.content.slice(0, 8) ?? '');
-  check('gb18030 守恒', report.chars.conservationError === 0, String(report.chars.conservationError));
+  let thrown = "";
+  try {
+    runSplit({ buffer: new Uint8Array([0xff, 0xfe, 0x00]), rawFileName: "bad.txt" });
+  } catch (error) {
+    thrown = (error as Error).message;
+  }
+  check('非 UTF-8 底稿明确拒绝', thrown.includes('UTF-8 底稿'), thrown);
 }
 
 // 5) 卷首目录被排除
@@ -84,21 +81,22 @@ const check = (name: string, condition: boolean, detail = ''): void => {
   check('目录后章数', report.counts.chapters === 4, String(report.counts.chapters));
 }
 
-// 6) 广告行与 URL 行被丢弃
+// 6) 样本前缀之后的尾部不参与判据与统计
 {
-  const dirty = [
-    '第1章 测试章节1',
-    PARAGRAPH.repeat(40),
-    '天才一秒记住本站地址 m.example.com',
-    'https://ad.example.com/novel/123',
-    '------章节内容开始-------',
-    '第2章 测试章节2',
-    PARAGRAPH.repeat(40),
-  ].join('\n');
-  const { report } = runSplit({ buffer: toBuffer(dirty), rawFileName: 'dirty.txt' });
-  check('脏行被丢弃', report.counts.droppedLines >= 3, `dropped=${report.counts.droppedLines}`);
-  check('脏样本章数', report.counts.chapters === 2, String(report.counts.chapters));
-  check('脏样本守恒', report.chars.conservationError === 0, String(report.chars.conservationError));
+  const head = buildText(30, 2000);
+  const tail = [
+    "第1章 重复标题",
+    PARAGRAPH.repeat(5),
+    "第1章 重复标题",
+    PARAGRAPH.repeat(5),
+    "第1章 重复标题",
+    PARAGRAPH.repeat(5),
+  ].join("\n");
+  const full = head + "\n" + tail;
+  const { report } = runSplit({ buffer: toBuffer(full), rawFileName: "tail.txt" });
+  check('尾部乱序不计入章数', report.counts.chapters === 30, String(report.counts.chapters));
+  check('尾部重复标题不影响判据', report.failures.length === 0 && report.chapterStats.duplicateTitles.length === 0, report.failures.join('|'));
+  check('尾部不计入前缀字数', report.chars.rawNonWhitespace < full.replace(/\s/gu, '').length, String(report.chars.rawNonWhitespace));
 }
 
 // 7) 全角数字标题
@@ -106,17 +104,6 @@ const check = (name: string, condition: boolean, detail = ''): void => {
   const text = buildText(3, 1200).replace(/第(\d)章/g, (_, d: string) => `第${'０１２３４５６７８９'[Number(d)] ?? d}章`);
   const { report } = runSplit({ buffer: toBuffer(text), rawFileName: 'fullwidth.txt' });
   check('全角数字章数', report.counts.chapters === 3, String(report.counts.chapters));
-}
-
-// 8) UTF-16BE 明确报错
-{
-  let thrown = '';
-  try {
-    runSplit({ buffer: new Uint8Array([0xfe, 0xff, 0x00, 0x41]), rawFileName: 'be.txt' });
-  } catch (error) {
-    thrown = (error as Error).message;
-  }
-  check('UTF-16BE 明确报错', thrown.includes('UTF-16BE'), thrown);
 }
 
 // 9) 标题行自带正文的单行章必须保留
@@ -239,33 +226,26 @@ const check = (name: string, condition: boolean, detail = ''): void => {
   check('疑似卷数 = 边界数 + 1（章号重置）', reset.suspected === reset.boundaries.length + 1, `${reset.suspected}/${reset.boundaries.length}`);
 }
 
-// 17) CLI：--force 不再是合法参数，--encoding 只接受三种取值
+// 17) CLI：--force 与 --encoding 不再是合法参数
 {
-  let forceError = '';
+  let forceError = "";
   try {
-    parseArgs(['--book', 'demo', '--force']);
+    parseArgs(["--book", "demo", "--force"]);
   } catch (error) {
     forceError = (error as Error).message;
   }
   check('--force 不再是合法参数', forceError.includes('未知参数') && forceError.includes('--force'), forceError.split('\n')[0] ?? '');
 
-  const parsed = parseArgs(['--book', 'demo', '--encoding', 'gb18030', '--out', 'tmp/x']);
-  check('--encoding 被接受', parsed.encoding === 'gb18030' && parsed.out === 'tmp/x', `${parsed.encoding}/${parsed.out}`);
+  const parsed = parseArgs(["--book", "demo", "--out", "tmp/x"]);
+  check('正常参数被接受', parsed.book === 'demo' && parsed.out === 'tmp/x', JSON.stringify(parsed));
 
-  let encodingError = '';
+  let encodingError = "";
   try {
-    parseArgs(['--book', 'demo', '--encoding', 'big5']);
+    parseArgs(["--book", "demo", "--encoding", "gb18030"]);
   } catch (error) {
     encodingError = (error as Error).message;
   }
-  check('--encoding 拒绝其他取值', encodingError.includes('big5'), encodingError);
-
-  const forced = runSplit({ buffer: toBuffer(buildText(2, 1200)), rawFileName: 'forced.txt', forcedEncoding: 'utf-8' });
-  check(
-    '--encoding 覆盖探测结果',
-    forced.report.encoding === 'utf-8' && forced.report.detectedBy === 'cli-override',
-    `${forced.report.encoding}/${forced.report.detectedBy}`,
-  );
+  check('--encoding 不再是 split 参数', encodingError.includes('未知参数') && encodingError.includes('--encoding'), encodingError.split('\n')[0] ?? '');
 }
 
 // 18) 判据失败不清理旧样本；判据通过才清理

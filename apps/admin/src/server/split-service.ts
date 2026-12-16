@@ -139,6 +139,7 @@ const applyToBook = (
   report: SplitReport,
   chapters: ChapterRecord[],
   acquiredFrom: string,
+  existingMeta: AcquisitionMeta | null,
 ): { ok: true; data: unknown } | { ok: false; reason: string } => {
   const today = new Date().toISOString().slice(0, 10);
   book.novelSource = {
@@ -146,12 +147,13 @@ const applyToBook = (
     acquiredAt: book.novelSource?.acquiredAt ?? today,
     rawFileName: report.rawFileName,
     rawSha256: report.rawSha256,
-    encoding: report.encoding as 'utf-8' | 'gb18030' | 'utf-16le',
+    encoding: (existingMeta?.clean?.encoding ?? 'utf-8') as 'utf-8' | 'gb18030' | 'utf-16le',
     chapterCount: report.counts.chapters,
     totalCharCount: report.chars.rawNonWhitespace,
     sampledChapterCount: report.counts.sampleChapters,
     sampledCharCount: report.sample.charCount,
-    droppedLineCount: report.counts.droppedLines,
+    droppedLineCount: (existingMeta?.clean?.counts.droppedLines ?? 0) + report.counts.droppedLines,
+    rawCleanRuleVersion: existingMeta?.clean?.ruleVersion ?? null,
     splitRuleVersion: report.ruleVersion,
     splitPolicy: report.policy,
     notes: book.novelSource?.notes ?? null,
@@ -263,7 +265,7 @@ export const runSplitService = (input: {
     writeSplitMeta(metaPath, meta);
     return { ok: true, data: { ...shaped, sampleQualified: false, meta } };
   }
-  const applied = applyToBook(book, report, chapters, inferSource(book, existingMeta));
+  const applied = applyToBook(book, report, chapters, inferSource(book, existingMeta), existingMeta);
   if (!applied.ok) {
     const reason = `写回事实源校验失败：${applied.reason}`;
     const meta = splitMeta({ book, existing: existingMeta, report, status: 'unqualified', reason, now: nowIso });
