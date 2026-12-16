@@ -6,7 +6,7 @@
 
 - 无迁移脚本，无 ORM，无 DDL。表结构由 `packages/schema` 的 Zod 定义表达，校验命令为 `pnpm data:check`。
 - 本文档描述的是**逻辑模型**。物理上是文件，关系约束由校验脚本承担，不由数据库承担。
-- 未入库的数据（原始文本、`data/raw-novel/{slug}.meta.json` 抓取/样本状态、切章产物、切章报告、派生索引、`annotation-drafts` 草稿）**不属于事实源**，可随时删除重建。事实源只收录 `qualified` 且切章判据通过的书的 `novelSource`/`chapters`；不合格样本的状态留在本地 meta，不写事实源。
+- 未入库的数据（原始下载字节、清洗后工作底稿、`data/raw-novel/{slug}.meta.json` 获取/清洗/样本状态、切章产物、切章报告、派生索引、`annotation-drafts` 草稿）**不属于事实源**，可随时删除重建。事实源只收录 `qualified` 且切章判据通过的书的 `novelSource`/`chapters`；不合格样本的状态留在本地 meta，不写事实源。
 - SQLite 若将来引入，只能作为可重建的派生出口，不得成为第二个事实源。后台写路径只写文件，永不写派生层。
 
 ## 存储布局
@@ -22,10 +22,11 @@
 | `data/library/motifs.json` | 情节词表 | 是 |
 | `data/library/platforms.json` | 平台字典 + 榜单类型字典（`platform` 与 `platform_board`） | 是 |
 | `data/library/ranks/{boardId}-{periodKey}.json` | 一次榜单快照的全部记录 | 是 |
-| `data/raw-novel/{bookId}.txt` | 连续免费正文章摘录（raw 文本，不一定是平台全书） | 否 |
-| `data/raw-novel/{bookId}.meta.json` | 每次抓取/切章状态（qualified/unqualified、原因、来源与审计；不入库） | 否 |
+| `data/raw-novel/{bookId}.source` | 原始下载/上传字节（只读，不从事实源引用） | 否 |
+| `data/raw-novel/{bookId}.txt` | raw 清洗后的 UTF-8 工作底稿（保留整本，切章只用其开头连续前缀） | 否 |
+| `data/raw-novel/{bookId}.meta.json` | 每次获取/清洗/切章状态（qualified/unqualified、原因、来源、清洗与切章审计） | 否 |
 | `data/preprocess-novel/{bookId}/{NN}.txt` | 切章样本产物（≤30 章、≤112000 非空白字符） | 否 |
-| `data/preprocess-novel/{bookId}/_report.json` | 切章报告（候选行、置信度、判据结果） | 否 |
+| `data/preprocess-novel/{bookId}/_report.json` | 切章报告（候选行、判据结果） | 否 |
 | `.data/` | 派生索引入口、本地标注草稿（`annotation-drafts/`）与切分规则暂存（`split-policies/`；不入库） | 否 |
 
 ## 表清单

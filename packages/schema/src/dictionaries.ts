@@ -12,6 +12,7 @@ export const dimensionSchema = z.strictObject({
   valueType: z.enum(VALUE_TYPES),
   cardinality: z.enum(['single', 'multi']),
   options: z.array(boundedText(40)).nullable(),
+  optionLabels: z.record(boundedText(40), boundedText(60)).nullable(),
   range: z.strictObject({ min: z.number(), max: z.number() }).nullable(),
   refTable: z.enum(REF_TABLES).nullable(),
   source: boundedText(120),

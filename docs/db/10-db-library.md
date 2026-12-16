@@ -141,7 +141,7 @@
 | cumulativeCharCount | integer | 是 | 无 | 含本章在内的累计**非空白**字符数；跨书比较的主坐标，与 `observation.fromCumulativeChar`/`toCumulativeChar` 对齐 |
 | sha256 | string | 是 | 无 | 规范化内容的 SHA-256（hex） |
 | fileName | string | 是 | 无 | `01.txt` 形式 |
-| droppedLines | integer | 是 | 0 | 清洗时整行丢弃的数量，用于守恒校验 |
+| droppedLines | integer | 是 | 0 | 切章阶段应用 `splitPolicy` 时整行丢弃的数量；raw 清洗阶段丢弃的行不计入章节 |
 
 - 索引/约束：`(bookId, index)` 唯一；`index` 在同一 `bookId` 内从 1 连续递增且 ≤30
 - 关系：`book_chapter` N─1 `book`；1─1 `book_chapter_metrics`
@@ -174,16 +174,17 @@
 | 字段 | 数据类型 | 是否必选 | 默认值 | 说明 |
 | :--- | :------- | :------- | :----- | :--- |
 | bookId | string | 是 | 无 | 引用 `book.id`，一书记一次 |
-| acquiredFrom | string | 是 | 无 | 获取渠道的可读标识（如 `qidian`/`qishuxia`/`manual`；只取免费章节，原始文件为连续免费正文章摘录） |
+| acquiredFrom | string | 是 | 无 | 获取渠道标识：来源适配器 id（如 `qishuxia`）或 `manual`；原始下载/上传字节保存在本机 `.source` 文件，不进入事实源 |
 | acquiredAt | string | 是 | 无 | ISO 日期 |
-| rawFileName | string | 是 | 无 | 原始文件名 |
-| rawSha256 | string | 是 | 无 | 原始文件字节的 SHA-256 |
-| encoding | enum | 是 | 无 | `utf-8` / `gb18030` / `utf-16le`；探测结果 |
-| chapterCount | integer | 是 | 无 | 整份 raw 文本切章得到的章数（raw 是连续免费正文章摘录，不一定是平台全书） |
-| totalCharCount | integer | 是 | 无 | 整份 raw 文本的非空白字符总数（不是样本范围）；守恒判据的比较基准；不代表平台全书字数 |
-| sampledChapterCount | integer | 是 | 无 | 实际落盘的样本章数（≤30；短章书满 30 章即停时可能不足 100000 字） |
-| sampledCharCount | integer | 是 | 无 | 样本范围内的非空白字符总数；合格判据 `30 章 OR ≥100000 字`，总硬上限 ≤112000（100000 + 单章超长阈值 12000） |
-| droppedLineCount | integer | 是 | 0 | 整份 raw 文本清洗丢弃行数 |
+| rawFileName | string | 是 | 无 | 清洗后工作底稿文件名 `{id}.txt` |
+| rawSha256 | string | 是 | 无 | 清洗后工作底稿字节的 SHA-256 |
+| encoding | enum | 是 | 无 | 原始下载/上传文本的探测编码：`utf-8` / `gb18030` / `utf-16le` |
+| chapterCount | integer | 是 | 无 | 参与切章的连续前缀（从第 1 章起覆盖样本）切章得到的章数 |
+| totalCharCount | integer | 是 | 无 | 参与切章前缀的非空白字符总数；守恒判据的比较基准 |
+| sampledChapterCount | integer | 是 | 无 | 实际落盘的样本章数（≤30；短章书满 30 章即停时可能不足 100000 字）；现行切章范围下与 `chapterCount` 一致 |
+| sampledCharCount | integer | 是 | 无 | 样本范围内的非空白字符总数；合格判据 `30 章 OR ≥100000 字`，总硬上限 ≤112000（100000 + 单章超长阈值 12000）；现行切章范围下与 `totalCharCount` 一致 |
+| droppedLineCount | integer | 是 | 0 | raw 清洗丢弃行数 + 切章策略丢弃行数；守恒判据只使用切章策略丢弃行数（raw 清洗丢弃的行已不在工作底稿中） |
+| rawCleanRuleVersion | string | 否 | 缺省按 null | raw 清洗规则集版本标识（如 `raw-clean-v1`）；历史书目可缺省或为 null，读取方按 null 处理 |
 | splitRuleVersion | string | 是 | 无 | 切章规则集版本标识，用于复现 |
 | splitPolicy | object | 是 | 见下 | 人工介入的持久化：`{ dropLeadingLines, excludedLines[], manualBoundaries[] }` |
 | notes | string | 否 | null | ≤300 字；记录异常与人工介入原因 |
@@ -194,7 +195,7 @@
 
 `splitPolicy` 必须存在事实源，不能只落在 `preprocess` 目录里（后者不入库、会被清理）。否则换机或清理后人工排除清单丢失，切章结果无法复现，`sha256` 指纹就失去可验证性。已切章书目的排除清单写入本字段；尚未落盘事实源的规则暂存 `.data/split-policies/{bookId}.json`，下次成功切章时随本字段写入事实源。
 
-语料不入库，因此"这本书的文本从哪来、什么时候取的、用什么规则切的"必须留在事实源里。否则复现链断在起点。
+语料不入库，因此"这本书的文本从哪来、什么时候取的、用什么规则清洗与切的"必须留在事实源里。否则复现链断在起点。切章判据只作用于从第 1 章起连续覆盖样本的前缀，样本之后的尾部保留在工作底稿中但不参与判据。
 
 ### `book_metric` 指标
 

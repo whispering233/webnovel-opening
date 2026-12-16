@@ -575,6 +575,30 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
         if (dim.valueType === 'enum' && (!dim.options || dim.options.length === 0)) {
           issues.push({ severity: 'error', path: `${join(root, 'dimensions.json')}#${dim.id}.options`, message: 'valueType=enum 时 options 必填且非空' });
         }
+        if (dim.valueType === 'enum') {
+          if (dim.optionLabels === null) {
+            issues.push({ severity: 'error', path: `${join(root, 'dimensions.json')}#${dim.id}.optionLabels`, message: 'valueType=enum 时 optionLabels 必填' });
+          } else if (dim.options && dim.options.length > 0) {
+            const optionSet = new Set(dim.options);
+            const missing = dim.options.filter((option) => dim.optionLabels?.[option] === undefined);
+            const extra = Object.keys(dim.optionLabels).filter((key) => !optionSet.has(key));
+            if (missing.length > 0 || extra.length > 0) {
+              const detail = [
+                missing.length > 0 ? `缺少 ${missing.join('/')}` : '',
+                extra.length > 0 ? `多余 ${extra.join('/')}` : '',
+              ]
+                .filter((part) => part !== '')
+                .join('；');
+              issues.push({
+                severity: 'error',
+                path: `${join(root, 'dimensions.json')}#${dim.id}.optionLabels`,
+                message: `optionLabels 键集合必须与 options 完全一致（${detail}）`,
+              });
+            }
+          }
+        } else if (dim.optionLabels !== null) {
+          issues.push({ severity: 'error', path: `${join(root, 'dimensions.json')}#${dim.id}.optionLabels`, message: '非 enum 维度的 optionLabels 必须为 null' });
+        }
         if (dim.valueType === 'ref' && dim.refTable === null) {
           issues.push({ severity: 'error', path: `${join(root, 'dimensions.json')}#${dim.id}.refTable`, message: 'valueType=ref 时 refTable 必填' });
         }

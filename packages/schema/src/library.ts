@@ -60,6 +60,7 @@ export const novelSourceSchema = z.strictObject({
   sampledChapterCount: z.number().int().positive().max(30),
   sampledCharCount: z.number().int().positive().max(112000, 'sample-cap：样本非空白字符数不得超过 112000'),
   droppedLineCount: z.number().int().nonnegative(),
+  rawCleanRuleVersion: boundedText(40).nullable().optional(),
   splitRuleVersion: boundedText(40),
   splitPolicy: splitPolicySchema,
   notes: optionalText(300),

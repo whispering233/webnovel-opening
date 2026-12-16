@@ -16,13 +16,14 @@
 | valueType | enum | 是 | 无 | `position` / `enum` / `scale` / `number` / `ratio` / `boolean` / `ref` |
 | cardinality | enum | 是 | single | `single` / `multi`。`multi` 允许同一书同一维度存在多条观测（如范式归属、情节类型）；`single` 后写覆盖 |
 | options | string[] | 否 | null | `valueType=enum` 时的合法取值 |
+| optionLabels | object | 否 | null | `valueType=enum` 时必填：`{ [option]: 中文显示名 }`，键集合必须与 `options` 完全一致，值 ≤60 字；非 enum 维度为 null。数据值仍存 `options` 原值，界面/静态站显示中文名 |
 | range | object | 否 | null | `valueType=scale` 时的 `{min, max}`。**当前 18 条维度无一使用 `scale`**，此取值作为预留 |
 | refTable | string | 否 | null | `valueType=ref` 时指向的字典表：`paradigm` / `motif` |
 | source | string | 是 | 无 | 维度来源框架，如「黄金三章」「Del Lungo (2003)」「Hirdt–Hescher」「反方话语」「本项目」 |
 | isCounterExample | boolean | 是 | false | 是否为「可能推翻黄金三章」的反例维度 |
 | notes | string | 否 | null | 判定口径补充，≤300 字 |
 
-- 索引/约束：`id` 唯一；`valueType=enum` 时 `options` 必填且非空；`valueType=ref` 时 `refTable` 必填；`cardinality=multi` 时读取方不得做"取最新"去重
+- 索引/约束：`id` 唯一；`valueType=enum` 时 `options` 必填且非空，`optionLabels` 必填且键集合与 `options` 一致；`valueType=ref` 时 `refTable` 必填；`cardinality=multi` 时读取方不得做"取最新"去重
 - 关系：`dimension` 1─N `observation`
 - 待下线：无
 
@@ -100,6 +101,8 @@
 | 全空且 `state=na` | 该维度不适用 | 无金手指设定的书 |
 | 全空且 `state=assessed` | 全书级判定 | 「范式归属」这类不需要位置的维度 |
 
+标注工作台界面不展示 `assessed`/`absent`/`na` 四态术语：留空表示未评估；输入取值或设置位置后自动成为 `assessed`；「无结果」是唯一的显式标记入口，内含「未出现/未闭合」（`absent`）与「不适用」（`na`）两项。
+
 **两套坐标的分工**：
 
 - `fromChapter`/`toChapter` + `fromChar`/`toChar`：定位原文位置，偏移相对落盘后的 `NN.txt`（含空白与换行，上界是 `book_chapter.charLength`）；`evidence.locatorCharStart/End` 采用同一口径。
@@ -152,7 +155,7 @@ fromCumulativeChar = 第 fromChapter-1 章末的 cumulativeCharCount
 
 ## 附录：v1 维度清单
 
-共 18 条。位置层用 `position`，界面呈现时显示为「第 N 章 + 偏移」，跨书统计时使用 `observation.fromCumulativeChar`/`toCumulativeChar`（非空白累计字符），不依赖原文。
+共 18 条。位置层用 `position`，界面呈现时显示为「第 N 章 + 累计字数」，跨书统计时使用 `observation.fromCumulativeChar`/`toCumulativeChar`（非空白累计字符），不依赖原文；文件字符偏移（`fromChar`/`toChar`）只用于定位与校验，不在界面展示。
 
 | # | id | label | 层 | valueType | 基数 | 来源 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -175,16 +178,16 @@ fromCumulativeChar = 第 fromChapter-1 章末的 cumulativeCharCount
 | 17 | `paradigmMembership` | 范式归属 | paradigm | ref→paradigm | multi | 多框架综合 |
 | 18 | `counterExampleFlags` | 反例标记 | paradigm | enum | multi | 反方话语 |
 
-取值集合：
+取值集合（中文显示名由维度字典的 `optionLabels` 提供）：
 
 - `incipitFunction`：`coding`（编码型，先给语境与交代）/ `seducing`（诱惑型，先给悬念）
 - `incipitSituation`：`inMediasRes`（事件中段切入）/ `postRes`（事后追述）/ `dailyGround`（日常铺垫）
-- `openingSceneType`：`action` / `atmosphere` / `vision` / `description`
-- `first300HookType`：`suspense` / `conflict` / `anomaly` / `empathy` / `informationGap`
+- `openingSceneType`：`action`（动作）/ `atmosphere`（氛围）/ `vision`（画面）/ `description`（描写）
+- `first300HookType`：`suspense`（悬念）/ `conflict`（冲突）/ `anomaly`（异常）/ `empathy`（共情）/ `informationGap`（信息差）
 - `counterExampleFlags`：`slowBurn`（慢热）/ `emotionalCompensation`（情绪代偿）/ `delayedGratification`（延迟满足）/ `unfulfilledSuspense`（悬念未兑现）
 
 `suspenseClose` 的「30 章内未闭合」用 `state=absent` 表达（`value` 为 null、六个位置字段全空），不是「不写观测」（那表示未评估），也不是 `na`（那表示维度不适用）。
 
-标注总量：18 条 × 50 本 ≈ 900 条，是本项目唯一的人工瓶颈。其中 1–6 与 13–16 为位置/数值型，可由双栏工作台的「选中即定位」直接产出，同时生成 `evidence`。
+标注总量：18 条 × 50 本 ≈ 900 条，是本项目唯一的人工瓶颈。其中 1–6 与 13–16 为位置/数值型，可由双栏工作台通过字段旁的「取选区起点/区间」与「引用当前选区」操作直接产出，同时生成 `evidence`。
 
 反例维度（16、18）是刻意保留的：若维度清单全部由黄金三章派生，结论必然是「大部分书三章内都做到了」——因为清单本身就是按那三件事去找的。

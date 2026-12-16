@@ -37,6 +37,28 @@ const patchBook = (dir: string, fn: (data: Record<string, JsonValue>) => void) =
   writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
 };
 
+const patchDimensions = (dir: string, fn: (dims: Array<Record<string, JsonValue>>) => void) => {
+  const file = join(dir, 'dimensions.json');
+  const dims = JSON.parse(readFileSync(file, 'utf8')) as Array<Record<string, JsonValue>>;
+  fn(dims);
+  writeFileSync(file, `${JSON.stringify(dims, null, 2)}\n`);
+};
+
+const enumDimension = (input: { optionLabels: JsonValue | null }): Record<string, JsonValue> => ({
+  id: 'demoEnum',
+  label: '示例枚举',
+  layer: 'form',
+  valueType: 'enum',
+  cardinality: 'single',
+  options: ['a', 'b'],
+  optionLabels: input.optionLabels,
+  range: null,
+  refTable: null,
+  source: 'fixture',
+  isCounterExample: false,
+  notes: null,
+});
+
 const setChapters = (dir: string, count: number, charCount: number) => {
   patchBook(dir, (data) => {
     data.chapters = Array.from({ length: count }, (_, i) => ({
@@ -75,6 +97,40 @@ const strictCorpus = (libDir: string): void => {
 
 const cases: Case[] = [
   { name: '合法最小样本', mutate: () => {}, expect: /结论：通过/ },
+  {
+    name: 'enum 维度 optionLabels 键集合匹配',
+    expectOk: true,
+    mutate: (dir) => patchDimensions(dir, (dims) => dims.push(enumDimension({ optionLabels: { a: '甲', b: '乙' } }))),
+    expect: /结论：通过/,
+  },
+  {
+    name: 'enum 维度缺少 optionLabels',
+    mutate: (dir) => patchDimensions(dir, (dims) => dims.push(enumDimension({ optionLabels: null }))),
+    expect: /optionLabels 必填/,
+  },
+  {
+    name: 'enum 维度 optionLabels 键集合不一致',
+    mutate: (dir) => patchDimensions(dir, (dims) => dims.push(enumDimension({ optionLabels: { a: '甲', c: '丙' } }))),
+    expect: /optionLabels 键集合必须与 options 完全一致/,
+  },
+  {
+    name: 'rawCleanRuleVersion 可写',
+    expectOk: true,
+    mutate: (dir) => patchBook(dir, (data) => {
+      const source = data.novelSource as Record<string, JsonValue>;
+      source.rawCleanRuleVersion = 'raw-clean-v1';
+    }),
+    expect: /结论：通过/,
+  },
+  {
+    name: 'rawCleanRuleVersion 允许缺省',
+    expectOk: true,
+    mutate: (dir) => patchBook(dir, (data) => {
+      const source = data.novelSource as Record<string, JsonValue>;
+      delete source.rawCleanRuleVersion;
+    }),
+    expect: /结论：通过/,
+  },
   {
     name: '未知键',
     mutate: (dir) => patchBook(dir, (data) => { data.bogus = 1; }),

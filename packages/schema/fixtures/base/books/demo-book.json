@@ -42,6 +42,7 @@
     "sampledChapterCount": 1,
     "sampledCharCount": 2000,
     "droppedLineCount": 0,
+    "rawCleanRuleVersion": null,
     "splitRuleVersion": "fixture-v1",
     "splitPolicy": {
       "dropLeadingLines": 0,
