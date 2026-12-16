@@ -100,7 +100,7 @@ const AcquisitionPanel = ({ meta, error }: { meta: AcquisitionMeta | null; error
       return (
         <div className="hint-box stack">
           <p>尚无本机获取状态。</p>
-          <p>可在下方上传原始 txt 或抓取免费章节，完成后点击「重新切章」。</p>
+          <p>可在下方上传原始 txt 或下载整本 TXT，完成后点击「重新切章」。</p>
         </div>
       );
     }
@@ -115,54 +115,27 @@ const AcquisitionPanel = ({ meta, error }: { meta: AcquisitionMeta | null; error
           <StatusBadge status={meta.status} />
           <span className="small">{meta.reason}</span>
         </div>
-        <span className="small muted">fetchedAt：{meta.fetchedAt}</span>
       </div>
       {meta.status === 'unqualified' && meta.reason.startsWith('切章判据未通过') ? (
-        <p className="small muted">抓取/导入成功不等于样本合格；章节长度分布等质量判据未通过时，重新抓取会得到相同章节，不会改变判据结果。</p>
+        <p className="small muted">下载/导入成功不等于样本合格；章节长度分布等质量判据未通过时，重新下载会得到相同章节，不会改变判据结果。</p>
       ) : null}
       <dl className="kv-grid">
         <div className="kv-item">
           <dt>来源</dt>
           <dd>{meta.source}</dd>
         </div>
-        <div className="kv-item">
-          <dt>sourceUrl</dt>
-          <dd className="mono">{meta.sourceUrl ?? '—'}</dd>
-        </div>
-        <div className="kv-item">
-          <dt>raw 文件</dt>
-          <dd>{meta.rawFileName ?? '—'}</dd>
-        </div>
-        <div className="kv-item">
-          <dt>raw SHA-256</dt>
-          <dd className="mono">{meta.rawSha256 ? meta.rawSha256.slice(0, 16) : '—'}</dd>
-        </div>
-        <div className="kv-item">
-          <dt>免费卷</dt>
-          <dd>{meta.range.freeVolume ?? '—'}</dd>
-        </div>
-        <div className="kv-item">
-          <dt>起止</dt>
-          <dd>
-            {meta.range.startedAt ?? '—'} → {meta.range.stoppedAt ?? '—'}
-          </dd>
-        </div>
-        <div className="kv-item">
-          <dt>下载/导入章数</dt>
-          <dd>{meta.range.downloadedChapters}</dd>
-        </div>
-        <div className="kv-item">
-          <dt>下载/导入字数</dt>
-          <dd>{meta.range.downloadedCharCount}</dd>
-        </div>
-        <div className="kv-item">
-          <dt>排除的非正文条目</dt>
-          <dd>{meta.range.excludedNotices.length > 0 ? meta.range.excludedNotices.join(' / ') : '无'}</dd>
-        </div>
-        <div className="kv-item">
-          <dt>跳过章节</dt>
-          <dd>{meta.range.skippedChapters.length > 0 ? meta.range.skippedChapters.join(' / ') : '无'}</dd>
-        </div>
+        {meta.clean ? (
+          <>
+            <div className="kv-item">
+              <dt>清洗</dt>
+              <dd>删除噪声行 {meta.clean.counts.droppedLines}，规范化标题 {meta.clean.counts.headingNormalized}</dd>
+            </div>
+            <div className="kv-item">
+              <dt>处理时间</dt>
+              <dd>{meta.fetchedAt}</dd>
+            </div>
+          </>
+        ) : null}
       </dl>
       <div>
         <h3 className="card-title">尝试记录</h3>
@@ -363,8 +336,6 @@ const ReportPanel = ({ report, reportError }: { report: SplitReportData | null; 
 
 export const NovelPage = ({ id }: { id: string }) => {
   const [title, setTitle] = useState<string | null>(null);
-  const [platformId, setPlatformId] = useState<string | null>(null);
-  const [platformBookId, setPlatformBookId] = useState<string | null>(null);
   const [pageError, setPageError] = useState<unknown>(null);
   const [meta, setMeta] = useState<AcquisitionMeta | null>(null);
   const [metaError, setMetaError] = useState<unknown>(null);
@@ -376,7 +347,6 @@ export const NovelPage = ({ id }: { id: string }) => {
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [overwrite, setOverwrite] = useState(false);
-  const [downloadSource, setDownloadSource] = useState<'qidian' | 'qishuxia'>('qidian');
   const [downloadUrl, setDownloadUrl] = useState('');
   const [dropLeadingLines, setDropLeadingLines] = useState('');
   const [excludedLinesInput, setExcludedLinesInput] = useState('');
@@ -394,12 +364,8 @@ export const NovelPage = ({ id }: { id: string }) => {
     ]);
     if (bookResult.status === 'fulfilled') {
       setTitle(bookResult.value.book.book.title);
-      setPlatformId(bookResult.value.book.book.platformId);
-      setPlatformBookId(bookResult.value.book.book.platformBookId);
     } else {
       setTitle(null);
-      setPlatformId(null);
-      setPlatformBookId(null);
       setPageError(bookResult.reason);
     }
     if (metaResult.status === 'fulfilled') setMeta(metaResult.value);
@@ -421,11 +387,6 @@ export const NovelPage = ({ id }: { id: string }) => {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  useEffect(() => {
-    if (platformId === null) return;
-    setDownloadSource(platformId === 'qidian' ? 'qidian' : 'qishuxia');
-  }, [id, platformId]);
 
   useEffect(() => {
     if (busy !== 'download') return;
@@ -490,22 +451,18 @@ export const NovelPage = ({ id }: { id: string }) => {
 
   const handleDownload = async (): Promise<void> => {
     const url = downloadUrl.trim();
-    if (downloadSource === 'qidian' && derivedQidianUrl === null) {
-      setActionMessage(null);
-      setNextStep(null);
-      setActionError(new Error('无法从书目推导起点书籍页 URL（需要 platformId=qidian 且 platformBookId 非空）'));
-      return;
-    }
-    if (downloadSource === 'qishuxia' && url === '') {
+    if (url === '') {
       setActionMessage(null);
       setNextStep(null);
       setActionError(new Error('请填写 qishuxia 书籍页 URL'));
       return;
     }
     await runAction('download', async () => {
-      const result = await downloadNovel(id, downloadSource === 'qidian' ? { source: 'qidian' } : { source: 'qishuxia', url });
+      const result = await downloadNovel(id, { source: 'qishuxia', url });
+      const clean = result.clean;
+      const summary = clean ? `（清洗：删除噪声行 ${clean.counts.droppedLines}，规范化标题 ${clean.counts.headingNormalized}）` : '';
       return {
-        message: `抓取完成：${result.reason}（${result.range.downloadedChapters} 章 / ${result.range.downloadedCharCount} 字）。`,
+        message: `下载完成：${result.reason}${summary}。`,
         nextStep: 'split',
       };
     });
@@ -536,11 +493,7 @@ export const NovelPage = ({ id }: { id: string }) => {
     });
   };
 
-  const derivedQidianUrl =
-    platformId === 'qidian' && platformBookId !== null && platformBookId.trim() !== ''
-      ? `https://www.qidian.com/book/${platformBookId.trim()}/`
-      : null;
-  const downloadLabel = meta !== null ? '重新抓取免费章节' : '抓取免费章节';
+  const downloadLabel = meta !== null ? '重新下载整本 TXT' : '下载整本 TXT';
   const focusSplitSection = (): void => {
     const section = document.getElementById('split-section');
     if (!section) return;
@@ -610,7 +563,7 @@ export const NovelPage = ({ id }: { id: string }) => {
           <p className="small muted">写入 data/raw-novel/{'{id}'}.txt 与本地 meta，只标记待切章，不写事实源。</p>
           <div className="stack">
             <label className="field">
-              <span className="label-text">本地 txt 文件（文件名需为 {id}.txt）</span>
+              <span className="label-text">本地 txt 文件（任意文件名）</span>
               <input
                 type="file"
                 accept=".txt,text/plain"
@@ -619,7 +572,7 @@ export const NovelPage = ({ id }: { id: string }) => {
             </label>
             <label className="row small">
               <input type="checkbox" checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)} />
-              <span>覆盖已有 raw（overwrite=true）</span>
+              <span>覆盖已有文件</span>
             </label>
             <div className="row">
               <button type="button" className="button button-primary" onClick={() => void handleUpload()} disabled={busy !== null}>
@@ -631,69 +584,34 @@ export const NovelPage = ({ id }: { id: string }) => {
 
         <div className="card">
           <h2 className="card-title">{downloadLabel}</h2>
-          <p className="small muted">起点只取免费卷内从第 1 章起逐章连续的无锁免费正文章；非起点走 qishuxia 适配。遇付费/锁定/断档/卷尾即停。</p>
+          <p className="small muted">来源：qishuxia（整本 TXT）。经真实无头浏览器识别书页下载链接并下载，随后自动清洗；样本只取开头连续前缀。</p>
           <div className="stack">
             <label className="field">
-              <span className="label-text">来源</span>
-              <select value={downloadSource} onChange={(event) => setDownloadSource(event.target.value as 'qidian' | 'qishuxia')}>
-                <option value="qidian">qidian（起点官方免费卷）</option>
-                <option value="qishuxia">qishuxia（非起点适配）</option>
-              </select>
+              <span className="label-text">书籍页 URL（必填）</span>
+              <input value={downloadUrl} onChange={(event) => setDownloadUrl(event.target.value)} placeholder="https://www.qishuxia.com/book/..." />
+              <span className="small muted">奇书网书籍页地址，例如 https://www.qishuxia.com/book/181483/</span>
             </label>
-            {downloadSource === 'qidian' ? (
-              <label className="field">
-                <span className="label-text">书籍页 URL（只读推导）</span>
-                <input value={derivedQidianUrl ?? ''} readOnly placeholder="无法推导：书目缺少起点 platformBookId" />
-                <span className="small muted">
-                  {derivedQidianUrl
-                    ? '由书目 platformId + platformBookId 自动推导；服务端在未传 url 时同样兜底。'
-                    : '无法推导起点 URL：需要书目 platformId=qidian 且 platformBookId 非空。'}
-                </span>
-              </label>
-            ) : (
-              <label className="field">
-                <span className="label-text">书籍页 URL（必填）</span>
-                <input value={downloadUrl} onChange={(event) => setDownloadUrl(event.target.value)} placeholder="https://www.qishuxia.com/book/..." />
-                <span className="small muted">
-                  奇书网页面虽有整本 TXT，但整本会超出样本范围并可能包含付费内容；这里只逐章抓取连续正文章，达到 30 章或约 10 万字即停。
-                </span>
-              </label>
-            )}
             <div className="notice notice-info">
-              <p className="notice-title">红线</p>
-              <p>只下载免费章节；VIP/订阅/锁定章节永不请求、不解析、不落盘。不提供跳过付费或锁定章节的开关。</p>
+              <p className="notice-title">说明</p>
+              <p>起点官方页只读元数据，不抓取章节正文；整本 TXT 只存本机 data/raw-novel（不入库、不进静态产物），不提供绕过登录/付费墙的抓取。</p>
             </div>
             <div className="row">
               <button
                 type="button"
                 className="button button-primary"
                 onClick={() => void handleDownload()}
-                disabled={busy !== null || (downloadSource === 'qidian' && derivedQidianUrl === null)}
+                disabled={busy !== null}
               >
-                {busy === 'download' ? '抓取中…' : downloadLabel}
+                {busy === 'download' ? '下载中…' : downloadLabel}
               </button>
             </div>
             {busy === 'download' ? (
               <div className="download-progress" role="status" aria-live="polite">
                 <div className="row-between">
-                  <span>{downloadProgress?.message ?? '正在准备抓取…'}</span>
-                  {downloadProgress && downloadProgress.total > 0 ? (
-                    <span className="small muted">
-                      {downloadProgress.current}/{downloadProgress.total} 章
-                    </span>
-                  ) : null}
+                  <span>{downloadProgress?.message ?? '正在准备下载…'}</span>
                 </div>
-                <progress
-                  className="download-progress-bar"
-                  max={downloadProgress && downloadProgress.total > 0 ? downloadProgress.total : undefined}
-                  value={downloadProgress && downloadProgress.total > 0 ? downloadProgress.current : undefined}
-                  aria-label="抓取进度"
-                />
-                <p className="small muted">
-                  {downloadSource === 'qishuxia'
-                    ? '奇书网虽有整本 TXT，但整本会超出样本范围并可能包含付费内容；这里只逐章抓取连续章节，达到 30 章或约 10 万字即停。单次只抓这一本书，按章串行请求（单章间隔约 3 秒，限速 20 次/分）；同步等待抓取完成后才写入本地文件。'
-                    : '单次只抓这一本书，按章串行请求（单章间隔约 3 秒，限速 20 次/分）；同步等待抓取完成后才写入本地文件。'}
-                </p>
+                <progress className="download-progress-bar" aria-label="下载进度" />
+                <p className="small muted">单次只处理这一本书，经真实无头浏览器同步下载并清洗完成后才写入本地文件。</p>
               </div>
             ) : null}
           </div>

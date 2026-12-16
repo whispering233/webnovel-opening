@@ -1,4 +1,6 @@
-export type DownloadSource = 'qidian' | 'qishuxia' | 'manual';
+import type { RawCleanReport } from './raw/pipeline.ts';
+
+export type DownloadSource = string;
 export type AcquisitionStatus = 'qualified' | 'unqualified';
 export type AttemptAction = 'download' | 'import' | 'split';
 export type AttemptOutcome = 'success' | 'failed';
@@ -12,66 +14,83 @@ export type AcquisitionAttempt = {
   reason: string;
 };
 
-export type AcquisitionRange = {
-  freeVolume: string | null;
-  startedAt: string | null;
-  stoppedAt: string | null;
-  downloadedChapters: number;
-  downloadedCharCount: number;
-  excludedNotices: string[];
-  skippedChapters: string[];
-};
-
 export type AcquisitionMeta = {
   bookId: string;
   source: DownloadSource;
   sourceUrl: string | null;
   fetchedAt: string;
-  rawSha256: string | null;
+  sourceFileName: string | null;
+  sourceSha256: string | null;
   rawFileName: string | null;
-  range: AcquisitionRange;
+  rawSha256: string | null;
+  clean: RawCleanReport | null;
   status: AcquisitionStatus;
   reason: string;
   attempts: AcquisitionAttempt[];
 };
 
-export const SOURCES: DownloadSource[] = ['qidian', 'qishuxia', 'manual'];
 export const STATUSES: AcquisitionStatus[] = ['qualified', 'unqualified'];
 export const ACTIONS: AttemptAction[] = ['download', 'import', 'split'];
 export const OUTCOMES: AttemptOutcome[] = ['success', 'failed'];
+const ENCODINGS = ['utf-8', 'gb18030', 'utf-16le'];
+const DETECTED_BYS = ['bom', 'utf8-fatal-probe', 'gb18030-fallback', 'cli-override'];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 const assertString = (value: unknown, field: string): string => {
   if (typeof value !== 'string') throw new Error(`meta.${field} 必须是字符串`);
   return value;
 };
 
+const assertNonEmptyString = (value: unknown, field: string): string => {
+  const text = assertString(value, field);
+  if (text.trim() === '') throw new Error(`meta.${field} 必须是非空字符串`);
+  return text;
+};
+
 const assertNullableString = (value: unknown, field: string): string | null => {
-  if (value === null) return null;
+  if (value === null || value === undefined) return null;
   return assertString(value, field);
 };
 
 const assertNonNegativeInt = (value: unknown, field: string): number => {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
-    throw new Error(`meta.${field} 必须是非负整数`);
-  }
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) throw new Error(`meta.${field} 必须是非负整数`);
   return value;
 };
 
-export const emptyRange = (): AcquisitionRange => ({
-  freeVolume: null,
-  startedAt: null,
-  stoppedAt: null,
-  downloadedChapters: 0,
-  downloadedCharCount: 0,
-  excludedNotices: [],
-  skippedChapters: [],
-});
+const parseCleanReport = (value: unknown): RawCleanReport | null => {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) throw new Error('meta.clean 必须是对象或 null');
+  const ruleVersion = assertNonEmptyString(value.ruleVersion, 'clean.ruleVersion');
+  const profileId = assertNonEmptyString(value.profileId, 'clean.profileId');
+  const encoding = assertString(value.encoding, 'clean.encoding');
+  if (!ENCODINGS.includes(encoding)) throw new Error(`meta.clean.encoding 非法：${encoding}`);
+  const detectedBy = assertString(value.detectedBy, 'clean.detectedBy');
+  if (!DETECTED_BYS.includes(detectedBy)) throw new Error(`meta.clean.detectedBy 非法：${detectedBy}`);
+  if (!isRecord(value.counts)) throw new Error('meta.clean.counts 必须是对象');
+  const counts = {
+    droppedLines: assertNonNegativeInt(value.counts.droppedLines, 'clean.counts.droppedLines'),
+    inlineRemovedChars: assertNonNegativeInt(value.counts.inlineRemovedChars, 'clean.counts.inlineRemovedChars'),
+    headingNormalized: assertNonNegativeInt(value.counts.headingNormalized, 'clean.counts.headingNormalized'),
+  };
+  if (!Array.isArray(value.ruleHits)) throw new Error('meta.clean.ruleHits 必须是数组');
+  const ruleHits = value.ruleHits.map((item, index) => {
+    if (!isRecord(item)) throw new Error(`meta.clean.ruleHits[${index}] 必须是对象`);
+    return {
+      id: assertNonEmptyString(item.id, `clean.ruleHits[${index}].id`),
+      hits: assertNonNegativeInt(item.hits, `clean.ruleHits[${index}].hits`),
+    };
+  });
+  return {
+    ruleVersion,
+    profileId,
+    encoding: encoding as RawCleanReport['encoding'],
+    detectedBy: detectedBy as RawCleanReport['detectedBy'],
+    counts,
+    ruleHits,
+  };
+};
 
 export const emptyMeta = (input: {
   bookId: string;
@@ -84,9 +103,11 @@ export const emptyMeta = (input: {
   source: input.source,
   sourceUrl: input.sourceUrl,
   fetchedAt: input.fetchedAt,
-  rawSha256: null,
+  sourceFileName: null,
+  sourceSha256: null,
   rawFileName: null,
-  range: emptyRange(),
+  rawSha256: null,
+  clean: null,
   status: 'unqualified',
   reason: input.reason,
   attempts: [],
@@ -101,36 +122,24 @@ export const parseAcquisitionMeta = (raw: string): AcquisitionMeta => {
   }
   if (!isRecord(value)) throw new Error('meta 必须是对象');
   const bookId = assertString(value.bookId, 'bookId');
-  const source = assertString(value.source, 'source');
-  if (!SOURCES.includes(source as DownloadSource)) throw new Error(`meta.source 非法：${source}`);
+  const source = assertNonEmptyString(value.source, 'source');
   const sourceUrl = assertNullableString(value.sourceUrl, 'sourceUrl');
   const fetchedAt = assertString(value.fetchedAt, 'fetchedAt');
-  const rawSha256 = assertNullableString(value.rawSha256, 'rawSha256');
+  const sourceFileName = assertNullableString(value.sourceFileName, 'sourceFileName');
+  const sourceSha256 = assertNullableString(value.sourceSha256, 'sourceSha256');
   const rawFileName = assertNullableString(value.rawFileName, 'rawFileName');
+  const rawSha256 = assertNullableString(value.rawSha256, 'rawSha256');
+  const clean = parseCleanReport(value.clean);
   const status = assertString(value.status, 'status');
   if (!STATUSES.includes(status as AcquisitionStatus)) throw new Error(`meta.status 非法：${status}`);
   const reason = assertString(value.reason, 'reason');
-  if (!isRecord(value.range)) throw new Error('meta.range 必须是对象');
-  const rangeRaw = value.range;
-  if (!isStringArray(rangeRaw.excludedNotices)) throw new Error('meta.range.excludedNotices 必须是字符串数组');
-  if (!isStringArray(rangeRaw.skippedChapters)) throw new Error('meta.range.skippedChapters 必须是字符串数组');
-  const range: AcquisitionRange = {
-    freeVolume: assertNullableString(rangeRaw.freeVolume, 'range.freeVolume'),
-    startedAt: assertNullableString(rangeRaw.startedAt, 'range.startedAt'),
-    stoppedAt: assertNullableString(rangeRaw.stoppedAt, 'range.stoppedAt'),
-    downloadedChapters: assertNonNegativeInt(rangeRaw.downloadedChapters, 'range.downloadedChapters'),
-    downloadedCharCount: assertNonNegativeInt(rangeRaw.downloadedCharCount, 'range.downloadedCharCount'),
-    excludedNotices: rangeRaw.excludedNotices,
-    skippedChapters: rangeRaw.skippedChapters,
-  };
   if (!Array.isArray(value.attempts)) throw new Error('meta.attempts 必须是数组');
   const attempts: AcquisitionAttempt[] = value.attempts.map((item, index) => {
     if (!isRecord(item)) throw new Error(`meta.attempts[${index}] 必须是对象`);
     const at = assertString(item.at, `attempts[${index}].at`);
     const action = assertString(item.action, `attempts[${index}].action`);
     if (!ACTIONS.includes(action as AttemptAction)) throw new Error(`meta.attempts[${index}].action 非法：${action}`);
-    const attemptSource = assertString(item.source, `attempts[${index}].source`);
-    if (!SOURCES.includes(attemptSource as DownloadSource)) throw new Error(`meta.attempts[${index}].source 非法：${attemptSource}`);
+    const attemptSource = assertNonEmptyString(item.source, `attempts[${index}].source`);
     const outcome = assertString(item.outcome, `attempts[${index}].outcome`);
     if (!OUTCOMES.includes(outcome as AttemptOutcome)) throw new Error(`meta.attempts[${index}].outcome 非法：${outcome}`);
     const attemptStatus = assertString(item.status, `attempts[${index}].status`);
@@ -138,7 +147,7 @@ export const parseAcquisitionMeta = (raw: string): AcquisitionMeta => {
     return {
       at,
       action: action as AttemptAction,
-      source: attemptSource as DownloadSource,
+      source: attemptSource,
       outcome: outcome as AttemptOutcome,
       status: attemptStatus as AcquisitionStatus,
       reason: assertString(item.reason, `attempts[${index}].reason`),
@@ -146,12 +155,14 @@ export const parseAcquisitionMeta = (raw: string): AcquisitionMeta => {
   });
   return {
     bookId,
-    source: source as DownloadSource,
+    source,
     sourceUrl,
     fetchedAt,
-    rawSha256,
+    sourceFileName,
+    sourceSha256,
     rawFileName,
-    range,
+    rawSha256,
+    clean,
     status: status as AcquisitionStatus,
     reason,
     attempts,

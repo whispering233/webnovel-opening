@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'no
 import { basename, dirname, join, resolve } from 'node:path';
 import {
   emptyMeta,
-  emptyRange,
   readAcquisitionMeta,
   writeAcquisitionMeta,
   type AcquisitionMeta,
@@ -85,9 +84,7 @@ const applyToBook = (
 
 const inferSource = (book: ReturnType<typeof bookFileSchema.parse>, existing: AcquisitionMeta | null): DownloadSource => {
   if (existing) return existing.source;
-  const acquired = book.novelSource?.acquiredFrom;
-  if (acquired === 'qidian' || acquired === 'qishuxia' || acquired === 'manual') return acquired;
-  return 'manual';
+  return book.novelSource?.acquiredFrom ?? 'manual';
 };
 
 const splitMeta = (input: {
@@ -109,18 +106,10 @@ const splitMeta = (input: {
     status,
     reason,
   };
-  const range = existing
-    ? existing.range
-    : {
-        ...emptyRange(),
-        downloadedChapters: report.counts.chapters,
-        downloadedCharCount: report.chars.rawNonWhitespace,
-      };
   return {
     ...base,
     rawSha256: report.rawSha256,
     rawFileName: report.rawFileName,
-    range,
     status,
     reason,
     attempts: [...(existing?.attempts ?? []), attempt],

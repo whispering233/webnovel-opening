@@ -3,18 +3,17 @@ import { basename, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { authorsFileSchema, bookFileSchema } from '@webnovel/schema';
+import { parseAcquisitionMeta, type DownloadSource } from '../../../../scripts/acquisition-meta.ts';
+import { fetchBytesViaBrowser, fetchDom, resolveBrowser } from '../../../../scripts/collect/browser.ts';
 import {
-  emptyRange,
-  parseAcquisitionMeta,
-  readAcquisitionMeta,
-  writeAcquisitionMeta,
-  type AcquisitionMeta,
-  type DownloadSource,
-} from '../../../../scripts/acquisition-meta.ts';
-import { fetchDom, resolveBrowser } from '../../../../scripts/collect/browser.ts';
-import { runManualImport, runWebDownload, type DownloadFileDeps } from '../../../../scripts/download/book.ts';
+  runManualBytesImport,
+  runManualImport,
+  runWebDownload,
+  type DownloadFileDeps,
+} from '../../../../scripts/download/book.ts';
+import { DOWNLOAD } from '../../../../scripts/download/config.ts';
+import { listDownloadSources, resolveDownloadSource } from '../../../../scripts/download/sources.ts';
 import { runImport } from '../../../../scripts/annotate/store.ts';
-import { countNonWhitespace, decodeBuffer } from '../../../../scripts/split/text.ts';
 import { validateBookForApi } from './book-validation.ts';
 import { ApiError } from './api-error.ts';
 import { buildCheckData } from './check-service.ts';
@@ -23,7 +22,6 @@ import {
   ok,
   readBytesIfExists,
   readTextIfExists,
-  sha256Bytes,
   sha256Text,
   writeFileAtomic,
 } from './io.ts';
@@ -35,6 +33,7 @@ export type AdminAppDeps = {
   root?: string;
   now?: () => string;
   fetchPage?: (url: string) => Promise<string>;
+  fetchBytes?: (input: { url: string; pageUrl?: string }) => Promise<{ bytes: Uint8Array; fileName: string | null }>;
   sleep?: (ms: number) => Promise<void>;
   browserPath?: string | null;
 } & SourceAdminOverrides;
@@ -108,11 +107,6 @@ const makeDownloadFiles = (root: string, now: () => string): DownloadFileDeps =>
   log: () => {},
 });
 
-const countManualChapters = (text: string): number => {
-  const pattern = /^\s*第\s*[0-9０-９零〇一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟廿卅干]+\s*[章节回话]/gmu;
-  return [...text.matchAll(pattern)].length;
-};
-
 const isFileLike = (value: unknown): value is { arrayBuffer: () => Promise<ArrayBuffer>; name: string } =>
   typeof value === 'object' && value !== null && 'arrayBuffer' in value && typeof (value as { arrayBuffer?: unknown }).arrayBuffer === 'function';
 
@@ -124,14 +118,12 @@ const errorFromOutcome = (source: DownloadSource, message: string): { code: stri
   return { code: '1004', data: { reason: message } };
 };
 
-type DownloadProgressPhase = 'idle' | 'preparing' | 'catalog' | 'downloading' | 'writing' | 'done' | 'failed';
+type DownloadProgressPhase = 'idle' | 'preparing' | 'book-page' | 'downloading' | 'cleaning' | 'writing' | 'done' | 'failed';
 
 type DownloadProgressState = {
   active: boolean;
   phase: DownloadProgressPhase;
   message: string;
-  current: number;
-  total: number;
   source: DownloadSource | null;
   startedAt: string | null;
   updatedAt: string | null;
@@ -140,26 +132,10 @@ type DownloadProgressState = {
 const IDLE_DOWNLOAD_PROGRESS: DownloadProgressState = {
   active: false,
   phase: 'idle',
-  message: '当前没有进行中的抓取。',
-  current: 0,
-  total: 0,
+  message: '当前没有进行中的下载。',
   source: null,
   startedAt: null,
   updatedAt: null,
-};
-
-const qidianUrlFromBook = (root: string, id: string): string | null => {
-  const bookPath = join(root, 'data', 'library', 'books', `${id}.json`);
-  if (!existsSync(bookPath)) return null;
-  try {
-    const parsed = bookFileSchema.safeParse(JSON.parse(readFileSync(bookPath, 'utf8')) as unknown);
-    if (!parsed.success) return null;
-    const { platformId, platformBookId } = parsed.data.book;
-    if (platformId !== 'qidian' || platformBookId.trim() === '') return null;
-    return `https://www.qidian.com/book/${platformBookId.trim()}/`;
-  } catch {
-    return null;
-  }
 };
 
 export const createApp = (deps: AdminAppDeps = {}): Hono => {
@@ -347,13 +323,15 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     }
   });
 
+  app.get('/api/download-sources', (c) => c.json(ok({ sources: listDownloadSources() })));
+
   app.get('/api/novels/:id/acquisition', (c) => {
     const id = c.req.param('id');
     const metaPath = join(root, 'data', 'raw-novel', `${id}.meta.json`);
     if (!existsSync(metaPath)) {
       return c.json(
         fail('1003', {
-          hint: '先抓取或上传正文并完成切章。',
+          hint: '先下载或上传正文并完成切章。',
         }),
       );
     }
@@ -391,49 +369,21 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       url = record.url;
       file = record.file;
     }
-    if (source !== 'qidian' && source !== 'qishuxia' && source !== 'manual') {
-      return c.json(fail('1001', { path: 'source', message: 'source 必须是 qidian/qishuxia/manual' }));
+    if (typeof source !== 'string' || source.trim() === '') {
+      return c.json(fail('1001', { path: 'source', message: 'source 必须是来源适配器 id 或 manual' }));
     }
     const files = makeDownloadFiles(root, now);
     if (source === 'manual') {
       if (isFileLike(file)) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (bytes.length === 0) return c.json(fail('1004', { path: 'file', message: '上传文件为空' }));
-        const rawPath = join(root, 'data', 'raw-novel', `${id}.txt`);
-        const decoded = decodeBuffer(bytes);
-        const rawSha256 = sha256Bytes(bytes);
-        const metaPath = join(root, 'data', 'raw-novel', `${id}.meta.json`);
-        let existing: AcquisitionMeta | null = null;
-        try {
-          existing = readAcquisitionMeta(metaPath, readTextIfExists);
-        } catch {
-          existing = null;
+        if (bytes.length > DOWNLOAD.maxBytes) return c.json(fail('1004', { path: 'file', message: '文件超过 50 MB 上限' }));
+        const outcome = runManualBytesImport({ bookId: id, fileName: file.name, bytes, origin: 'upload', files });
+        if (!outcome.ok) {
+          const mapped = errorFromOutcome('manual', outcome.error ?? outcome.meta.reason);
+          return c.json(fail(mapped.code, { ...mapped.data, meta: outcome.meta }));
         }
-        const nowIso = now();
-        const reason = '已上传，待切章';
-        const meta: AcquisitionMeta = {
-          bookId: id,
-          source: 'manual',
-          sourceUrl: null,
-          fetchedAt: nowIso,
-          rawSha256,
-          rawFileName: `${id}.txt`,
-          range: {
-            ...emptyRange(),
-            stoppedAt: '本地上传',
-            downloadedChapters: countManualChapters(decoded.text),
-            downloadedCharCount: countNonWhitespace(decoded.text),
-          },
-          status: 'unqualified',
-          reason,
-          attempts: [
-            ...(existing?.attempts ?? []),
-            { at: nowIso, action: 'import', source: 'manual', outcome: 'success', status: 'unqualified', reason },
-          ],
-        };
-        writeFileAtomic(rawPath, bytes);
-        writeAcquisitionMeta(metaPath, meta, writeFileAtomic);
-        return c.json(ok(meta));
+        return c.json(ok(outcome.meta));
       }
       if (typeof file !== 'string' || file.trim() === '') {
         return c.json(fail('1001', { path: 'file', message: 'manual 需要 file 路径或上传文件' }));
@@ -446,30 +396,23 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       }
       return c.json(ok(outcome.meta));
     }
-    let resolvedUrl: string;
-    if (source === 'qidian') {
-      const provided = typeof url === 'string' ? url.trim() : '';
-      const derived = provided !== '' ? provided : qidianUrlFromBook(root, id);
-      if (derived === null) {
-        return c.json(
-          fail('1001', {
-            path: 'url',
-            message: '无法从书目推导起点书籍页 URL（需要 platformId=qidian 且 platformBookId 非空）',
-          }),
-        );
-      }
-      resolvedUrl = derived;
-    } else {
-      if (typeof url !== 'string' || url.trim() === '') {
-        return c.json(fail('1001', { path: 'url', message: 'qishuxia 需要 url' }));
-      }
-      resolvedUrl = url.trim();
+    try {
+      resolveDownloadSource(source);
+    } catch (error) {
+      return c.json(fail('1001', { path: 'source', message: (error as Error).message }));
     }
-    const fetcher = {
+    if (typeof url !== 'string' || url.trim() === '') {
+      return c.json(fail('1001', { path: 'url', message: `${source} 需要书籍页 url` }));
+    }
+    const resolvedUrl = url.trim();
+    const network = {
       fetchPage:
         deps.fetchPage ??
         ((target: string) => fetchDom(target, { browserPath: deps.browserPath ?? resolveBrowser() })),
-      sleep: deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms))),
+      fetchBytes:
+        deps.fetchBytes ??
+        ((target: { url: string; pageUrl?: string }) =>
+          fetchBytesViaBrowser({ ...target, browserPath: deps.browserPath ?? resolveBrowser() })),
     };
     const startedAt = now();
     const reportProgress = (patch: Partial<DownloadProgressState>): void => {
@@ -483,7 +426,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         ...patch,
       });
     };
-    reportProgress({ phase: 'preparing', message: '正在准备抓取…', current: 0, total: 0 });
+    reportProgress({ phase: 'preparing', message: '正在准备下载…' });
     let outcome: Awaited<ReturnType<typeof runWebDownload>>;
     try {
       outcome = await runWebDownload({
@@ -491,14 +434,14 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         source,
         sourceUrl: resolvedUrl,
         files,
-        fetcher,
-        onProgress: (event) => reportProgress(event),
+        network,
+        onProgress: (event) => reportProgress({ phase: event.phase, message: event.message }),
       });
     } catch (error) {
       reportProgress({
         active: false,
         phase: 'failed',
-        message: `抓取失败：${error instanceof Error ? error.message : String(error)}`,
+        message: `下载失败：${error instanceof Error ? error.message : String(error)}`,
       });
       throw error;
     }
@@ -507,7 +450,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       ...previous,
       active: false,
       phase: outcome.ok ? 'done' : 'failed',
-      message: outcome.ok ? '抓取完成' : `抓取失败：${outcome.error ?? outcome.meta.reason}`,
+      message: outcome.ok ? '下载并清洗完成' : `下载失败：${outcome.error ?? outcome.meta.reason}`,
       updatedAt: now(),
     });
     if (!outcome.ok) {
@@ -521,66 +464,47 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     const id = c.req.param('id');
     const contentType = c.req.header('content-type') ?? '';
     let bytes: Uint8Array;
+    let fileName: string | null = null;
     let overwrite = c.req.query('overwrite') === 'true' || c.req.header('x-overwrite') === 'true';
     if (contentType.includes('multipart/form-data')) {
       const form = await c.req.formData();
       const file = form.get('file');
       if (!isFileLike(file)) return c.json(fail('1001', { path: 'file', message: 'multipart 需要 file 字段' }));
-      const filename = basename(file.name);
-      if (filename !== `${id}.txt` && filename !== id) {
-        return c.json(fail('1004', { path: 'file', message: `文件名必须与书目 id 一致（${id}.txt）` }));
-      }
+      fileName = basename(file.name);
       overwrite = overwrite || form.get('overwrite') === 'true';
       bytes = new Uint8Array(await file.arrayBuffer());
     } else {
       bytes = new Uint8Array(await c.req.arrayBuffer());
     }
     if (bytes.length === 0) return c.json(fail('1004', { path: 'file', message: '上传文件为空' }));
-    if (bytes.length > 20 * 1024 * 1024) return c.json(fail('1004', { path: 'file', message: '上传文件超过 20 MB' }));
+    if (bytes.length > DOWNLOAD.maxBytes) return c.json(fail('1004', { path: 'file', message: '上传文件超过 50 MB' }));
     const rawPath = join(root, 'data', 'raw-novel', `${id}.txt`);
-    if (existsSync(rawPath) && !overwrite) {
-      return c.json(fail('1006', { path: rawPath, message: '目标 raw 已存在，需 overwrite=true 才覆盖' }));
+    const sourcePath = join(root, 'data', 'raw-novel', `${id}.source`);
+    if ((existsSync(rawPath) || existsSync(sourcePath)) && !overwrite) {
+      return c.json(fail('1006', { path: rawPath, message: '目标文件已存在，需 overwrite=true 才覆盖' }));
     }
-    const decoded = decodeBuffer(bytes);
-    const rawSha256 = sha256Bytes(bytes);
-    const metaPath = join(root, 'data', 'raw-novel', `${id}.meta.json`);
-    let existing: AcquisitionMeta | null = null;
-    try {
-      existing = readAcquisitionMeta(metaPath, readTextIfExists);
-    } catch {
-      existing = null;
+    const files = makeDownloadFiles(root, now);
+    const outcome = runManualBytesImport({ bookId: id, fileName, bytes, origin: 'upload', files });
+    if (!outcome.ok) {
+      const mapped = errorFromOutcome('manual', outcome.error ?? outcome.meta.reason);
+      return c.json(fail(mapped.code, { ...mapped.data, meta: outcome.meta }));
     }
-    const nowIso = now();
-    const reason = '已上传，待切章';
-    const meta: AcquisitionMeta = {
-      bookId: id,
-      source: 'manual',
-      sourceUrl: null,
-      fetchedAt: nowIso,
-      rawSha256,
-      rawFileName: `${id}.txt`,
-      range: {
-        ...emptyRange(),
-        stoppedAt: '本地上传',
-        downloadedChapters: countManualChapters(decoded.text),
-        downloadedCharCount: countNonWhitespace(decoded.text),
-      },
-      status: 'unqualified',
-      reason,
-      attempts: [
-        ...(existing?.attempts ?? []),
-        { at: nowIso, action: 'import', source: 'manual', outcome: 'success', status: 'unqualified', reason },
-      ],
-    };
-    writeFileAtomic(rawPath, bytes);
-    writeAcquisitionMeta(metaPath, meta, writeFileAtomic);
+    const clean = outcome.meta.clean;
     return c.json(
       ok({
-        path: rawPath,
+        path: outcome.rawPath,
+        sourcePath: outcome.sourcePath,
         byteLength: bytes.length,
-        sha256: rawSha256,
-        encoding: decoded.encoding,
-        detectedBy: decoded.detectedBy,
+        encoding: clean?.encoding ?? null,
+        detectedBy: clean?.detectedBy ?? null,
+        clean: clean
+          ? {
+              ruleVersion: clean.ruleVersion,
+              profileId: clean.profileId,
+              counts: clean.counts,
+              ruleHits: clean.ruleHits,
+            }
+          : null,
       }),
     );
   });

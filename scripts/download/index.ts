@@ -1,19 +1,29 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fetchDom, resolveBrowser } from '../collect/browser.ts';
-import { readFileIfExists, writeFileAtomic } from '../collect/file-io.ts';
-import { runManualImport, runWebDownload, type DownloadFileDeps } from './book.ts';
+import { resolve } from 'node:path';
+import { fetchBytesViaBrowser, fetchDom, resolveBrowser } from '../collect/browser.ts';
+import { RAW_ENCODINGS, type RawEncoding } from '../raw/index.ts';
+import { runManualImport, runWebDownload } from './book.ts';
+import { makeCliDownloadFiles } from './cli-files.ts';
+import { resolveDownloadSource } from './sources.ts';
 
 type CliArgs = {
   bookId: string;
-  source: 'qidian' | 'qishuxia' | 'manual' | null;
+  source: string | null;
   url: string | null;
   from: string | null;
+  encoding: RawEncoding | null;
 };
 
 const USAGE =
-  '用法：pnpm data:download --book <bookId> (--source qidian|qishuxia --url <bookUrl> | --from <local.txt>)\n' +
-  '只抓取免费章节（起点仅免费卷内从第 1 章起逐章连续的无锁免费正文章；VIP/付费永不请求）。\n';
+  '用法：pnpm data:download --book <bookId> (--source <sourceId> --url <bookUrl> | --from <local.txt>) [--encoding utf-8|gb18030|utf-16le]\n' +
+  '当前来源适配器：qishuxia（整本 TXT，真实无头浏览器下载并清洗）。\n';
+
+const parseEncoding = (value: string | undefined): RawEncoding | null => {
+  if (value === undefined) return null;
+  if (!RAW_ENCODINGS.includes(value as RawEncoding)) {
+    throw new Error(`--encoding 只接受 ${RAW_ENCODINGS.join(' / ')}，收到：${value}`);
+  }
+  return value as RawEncoding;
+};
 
 const parseArgs = (argv: string[]): CliArgs => {
   const get = (flag: string): string | undefined => {
@@ -26,44 +36,19 @@ const parseArgs = (argv: string[]): CliArgs => {
   const sourceRaw = get('--source');
   const from = get('--from') ?? null;
   const url = get('--url') ?? null;
+  const encoding = parseEncoding(get('--encoding'));
   if (from !== null) {
     if (sourceRaw !== undefined && sourceRaw !== 'manual') throw new Error('--from 只能与 --source manual 同时使用');
     if (url !== null) throw new Error('--from 与 --url 不能同时使用');
-    return { bookId, source: 'manual', url: null, from };
+    return { bookId, source: 'manual', url: null, from, encoding };
   }
-  if (sourceRaw !== 'qidian' && sourceRaw !== 'qishuxia') {
-    throw new Error('缺少 --source（qidian / qishuxia）或 --from <local.txt>');
+  if (sourceRaw === undefined) {
+    throw new Error('缺少 --source（当前可用：qishuxia）或 --from <local.txt>');
   }
+  resolveDownloadSource(sourceRaw);
   if (url === null) throw new Error('缺少 --url <bookUrl>');
-  return { bookId, source: sourceRaw, url, from: null };
+  return { bookId, source: sourceRaw, url, from: null, encoding };
 };
-
-const writeBytesAtomic = (path: string, bytes: Uint8Array): void => {
-  const dir = dirname(path);
-  mkdirSync(dir, { recursive: true });
-  const temp = `${path}.tmp-${process.pid}`;
-  try {
-    writeFileSync(temp, bytes);
-    renameSync(temp, path);
-  } catch (error) {
-    try {
-      if (existsSync(temp)) unlinkSync(temp);
-    } catch {
-      // 清理临时文件失败不覆盖原始错误
-    }
-    throw error;
-  }
-};
-
-const makeFiles = (): DownloadFileDeps => ({
-  rawDir: resolve('data', 'raw-novel'),
-  readText: readFileIfExists,
-  readBytes: (path) => (existsSync(path) ? readFileSync(path) : null),
-  writeTextAtomic: writeFileAtomic,
-  writeBytesAtomic,
-  now: () => new Date().toISOString(),
-  log: (message) => process.stdout.write(`${message}\n`),
-});
 
 const main = async (): Promise<number> => {
   const argv = process.argv.slice(2);
@@ -72,28 +57,37 @@ const main = async (): Promise<number> => {
     return 0;
   }
   const args = parseArgs(argv);
-  const files = makeFiles();
+  const files = makeCliDownloadFiles();
   if (args.source === 'manual' && args.from !== null) {
-    const outcome = runManualImport({ bookId: args.bookId, filePath: resolve(args.from), files });
+    const outcome = runManualImport({
+      bookId: args.bookId,
+      filePath: resolve(args.from),
+      files,
+      forcedEncoding: args.encoding,
+    });
     process.stdout.write(
-      `完成：${outcome.ok ? '已导入' : '失败'} ${outcome.rawPath}（${outcome.meta.status}：${outcome.meta.reason}）\n`,
+      `完成：${outcome.ok ? '已导入并清洗' : '失败'} ${outcome.rawPath}（${outcome.meta.status}：${outcome.meta.reason}）\n`,
     );
     return outcome.ok ? 0 : 1;
   }
-  if ((args.source !== 'qidian' && args.source !== 'qishuxia') || args.url === null) throw new Error('参数不完整');
+  if (args.source === null || args.url === null) throw new Error('参数不完整');
   const browserPath = resolveBrowser();
   const outcome = await runWebDownload({
     bookId: args.bookId,
     source: args.source,
     sourceUrl: args.url,
     files,
-    fetcher: {
+    forcedEncoding: args.encoding,
+    network: {
       fetchPage: (url) => fetchDom(url, { browserPath }),
-      sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+      fetchBytes: (input) => fetchBytesViaBrowser({ ...input, browserPath }),
+    },
+    onProgress: (event) => {
+      process.stdout.write(`[${event.phase}] ${event.message}\n`);
     },
   });
   process.stdout.write(
-    `完成：${outcome.ok ? '已下载' : '失败'} ${outcome.rawPath}（${outcome.meta.status}：${outcome.meta.reason}）\n`,
+    `完成：${outcome.ok ? '已下载并清洗' : '失败'} ${outcome.rawPath}（${outcome.meta.status}：${outcome.meta.reason}）\n`,
   );
   return outcome.ok ? 0 : 1;
 };

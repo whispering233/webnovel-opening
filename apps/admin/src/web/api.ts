@@ -28,22 +28,19 @@ export type Attempt = {
   reason: string;
 };
 
-export type AcquisitionRange = {
-  freeVolume: string | null;
-  startedAt: string | null;
-  stoppedAt: string | null;
-  downloadedChapters: number;
-  downloadedCharCount: number;
-  excludedNotices: string[];
-  skippedChapters: string[];
+export type RawCleanReport = {
+  ruleVersion: string;
+  profileId: string;
+  encoding: string;
+  detectedBy: string;
+  counts: { droppedLines: number; inlineRemovedChars: number; headingNormalized: number };
+  ruleHits: Array<{ id: string; hits: number }>;
 };
 
 export type DownloadProgress = {
   active: boolean;
-  phase: 'idle' | 'preparing' | 'catalog' | 'downloading' | 'writing' | 'done' | 'failed';
+  phase: 'idle' | 'preparing' | 'book-page' | 'downloading' | 'cleaning' | 'writing' | 'done' | 'failed';
   message: string;
-  current: number;
-  total: number;
   source: string | null;
   startedAt: string | null;
   updatedAt: string | null;
@@ -54,13 +51,17 @@ export type AcquisitionMeta = {
   source: string;
   sourceUrl: string | null;
   fetchedAt: string;
-  rawSha256: string | null;
+  sourceFileName: string | null;
+  sourceSha256: string | null;
   rawFileName: string | null;
-  range: AcquisitionRange;
+  rawSha256: string | null;
+  clean: RawCleanReport | null;
   status: 'qualified' | 'unqualified';
   reason: string;
   attempts: Attempt[];
 };
+
+export type DownloadSourceInfo = { id: string; label: string };
 
 export type SplitCandidate = {
   lineNo: number;
@@ -330,6 +331,9 @@ export const saveBook = (id: string, book: BookFile, mtimeMs: string | null): Pr
 
 export const getAcquisition = (id: string): Promise<AcquisitionMeta> =>
   apiFetch<AcquisitionMeta>(`/novels/${encodeURIComponent(id)}/acquisition`);
+
+export const getDownloadSources = (): Promise<{ sources: DownloadSourceInfo[] }> =>
+  apiFetch<{ sources: DownloadSourceInfo[] }>('/download-sources');
 
 export const getSplitReport = (id: string): Promise<SplitReportData> =>
   apiFetch<SplitReportData>(`/novels/${encodeURIComponent(id)}/split/report`);

@@ -1,23 +1,18 @@
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   appendAttempt,
   emptyMeta,
-  emptyRange,
   readAcquisitionMeta,
   writeAcquisitionMeta,
   type AcquisitionAttempt,
   type AcquisitionMeta,
   type DownloadSource,
 } from '../acquisition-meta.ts';
-import { countNonWhitespace, decodeBuffer } from '../split/text.ts';
-import {
-  NUMERAL,
-  sha256Bytes,
-  sha256Text,
-  type PageFetcher,
-} from './common.ts';
-import { downloadQidian } from './qidian.ts';
-import { downloadQishuxia } from './qishuxia.ts';
+import { runRawCleaning, type RawEncoding } from '../raw/index.ts';
+import { sha256Bytes, sha256Text } from './common.ts';
+import { DOWNLOAD } from './config.ts';
+import { resolveDownloadSource } from './sources.ts';
+import type { DownloadNetwork, DownloadProgressEvent } from './types.ts';
 
 export type DownloadFileDeps = {
   rawDir: string;
@@ -29,19 +24,13 @@ export type DownloadFileDeps = {
   log: (message: string) => void;
 };
 
-export type DownloadProgressEvent = {
-  phase: 'preparing' | 'catalog' | 'downloading' | 'writing';
-  message: string;
-  current: number;
-  total: number;
-};
-
 export type WebDownloadInput = {
   bookId: string;
-  source: 'qidian' | 'qishuxia';
+  source: string;
   sourceUrl: string;
   files: DownloadFileDeps;
-  fetcher: PageFetcher;
+  network: DownloadNetwork;
+  forcedEncoding?: RawEncoding | null;
   onProgress?: (event: DownloadProgressEvent) => void;
 };
 
@@ -49,21 +38,43 @@ export type ManualDownloadInput = {
   bookId: string;
   filePath: string;
   files: DownloadFileDeps;
+  forcedEncoding?: RawEncoding | null;
+};
+
+export type ManualBytesInput = {
+  bookId: string;
+  fileName: string | null;
+  bytes: Uint8Array;
+  origin: 'upload' | 'import';
+  files: DownloadFileDeps;
+  forcedEncoding?: RawEncoding | null;
 };
 
 export type DownloadOutcome = {
   ok: boolean;
   meta: AcquisitionMeta;
   rawPath: string;
+  sourcePath: string;
   error?: string;
 };
 
-const metaPathFor = (files: DownloadFileDeps, bookId: string): string => join(files.rawDir, `${bookId}.meta.json`);
-const rawPathFor = (files: DownloadFileDeps, bookId: string): string => join(files.rawDir, `${bookId}.txt`);
+export type CleanSourceOutcome = {
+  ok: boolean;
+  meta: AcquisitionMeta | null;
+  rawPath: string;
+  error?: string;
+};
 
-const countManualChapters = (text: string): number => {
-  const pattern = new RegExp(`^\\s*第\\s*${NUMERAL}\\s*[章节回话]`, 'gmu');
-  return [...text.matchAll(pattern)].length;
+export const metaPathFor = (files: DownloadFileDeps, bookId: string): string => join(files.rawDir, `${bookId}.meta.json`);
+export const rawPathFor = (files: DownloadFileDeps, bookId: string): string => join(files.rawDir, `${bookId}.txt`);
+export const sourcePathFor = (files: DownloadFileDeps, bookId: string): string => join(files.rawDir, `${bookId}.source`);
+
+const readExistingMeta = (files: DownloadFileDeps, bookId: string): AcquisitionMeta | null => {
+  try {
+    return readAcquisitionMeta(metaPathFor(files, bookId), files.readText);
+  } catch {
+    return null;
+  }
 };
 
 const failOutcome = (input: {
@@ -73,11 +84,12 @@ const failOutcome = (input: {
   files: DownloadFileDeps;
   action: 'download' | 'import';
   error: string;
+  existing: AcquisitionMeta | null;
 }): DownloadOutcome => {
-  const { bookId, source, sourceUrl, files, action, error } = input;
+  const { bookId, source, sourceUrl, files, action, error, existing } = input;
   const metaPath = metaPathFor(files, bookId);
   const rawPath = rawPathFor(files, bookId);
-  const existing = readAcquisitionMeta(metaPath, files.readText);
+  const sourcePath = sourcePathFor(files, bookId);
   const now = files.now();
   const attempt: AcquisitionAttempt = {
     at: now,
@@ -87,68 +99,64 @@ const failOutcome = (input: {
     status: existing?.status ?? 'unqualified',
     reason: error,
   };
+  const failureLabel = action === 'import' ? '导入失败' : '下载失败';
   const meta = existing
     ? appendAttempt(existing, attempt)
-    : { ...emptyMeta({ bookId, source, sourceUrl, fetchedAt: now, reason: `下载失败：${error}` }), attempts: [attempt] };
+    : { ...emptyMeta({ bookId, source, sourceUrl, fetchedAt: now, reason: `${failureLabel}：${error}` }), attempts: [attempt] };
   writeAcquisitionMeta(metaPath, meta, files.writeTextAtomic);
   files.log(`[FAIL] ${error}`);
-  return { ok: false, meta, rawPath, error };
+  return { ok: false, meta, rawPath, sourcePath, error };
 };
 
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 export const runWebDownload = async (input: WebDownloadInput): Promise<DownloadOutcome> => {
-  const { bookId, source, sourceUrl, files, fetcher, onProgress } = input;
+  const { bookId, source, sourceUrl, files, network, forcedEncoding, onProgress } = input;
   const metaPath = metaPathFor(files, bookId);
   const rawPath = rawPathFor(files, bookId);
-  const existing = readAcquisitionMeta(metaPath, files.readText);
+  const sourcePath = sourcePathFor(files, bookId);
+  const existing = readExistingMeta(files, bookId);
   try {
-    onProgress?.({ phase: 'preparing', message: '正在准备抓取…', current: 0, total: 0 });
-    const result =
-      source === 'qidian'
-        ? await downloadQidian({ sourceUrl, fetcher, onProgress })
-        : await downloadQishuxia({ sourceUrl, fetcher, onProgress });
-    if (result.chapters.length === 0) {
-      return failOutcome({
-        bookId,
-        source,
-        sourceUrl,
-        files,
-        action: 'download',
-        error: `未获取到免费正文章：${result.range.stoppedAt ?? '未知原因'}`,
-      });
-    }
-    onProgress?.({
-      phase: 'writing',
-      message: '正在写入本地 raw 与状态文件…',
-      current: result.chapters.length,
-      total: result.chapters.length,
+    onProgress?.({ phase: 'preparing', message: '正在准备下载…' });
+    const adapter = resolveDownloadSource(source);
+    const document = await adapter.fetchDocument({ sourceUrl, network, onProgress });
+    onProgress?.({ phase: 'cleaning', message: '正在清洗文本…' });
+    const cleaned = runRawCleaning({
+      bytes: document.bytes,
+      source: adapter.id,
+      profileId: adapter.cleanProfileId,
+      forcedEncoding: forcedEncoding ?? null,
     });
+    onProgress?.({ phase: 'writing', message: '正在写入本地文件…' });
     const now = files.now();
-    const rawSha256 = sha256Text(result.rawText);
-    const reason = `已下载 ${result.chapters.length} 章，待切章`;
+    const reason = '已下载并清洗，待切章';
     const attempt: AcquisitionAttempt = {
       at: now,
       action: 'download',
-      source,
+      source: adapter.id,
       outcome: 'success',
       status: 'unqualified',
       reason,
     };
     const meta: AcquisitionMeta = {
       bookId,
-      source,
-      sourceUrl,
+      source: adapter.id,
+      sourceUrl: document.sourceUrl,
       fetchedAt: now,
-      rawSha256,
+      sourceFileName: document.fileName,
+      sourceSha256: sha256Bytes(document.bytes),
       rawFileName: `${bookId}.txt`,
-      range: result.range,
+      rawSha256: sha256Text(cleaned.text),
+      clean: cleaned.report,
       status: 'unqualified',
       reason,
       attempts: [...(existing?.attempts ?? []), attempt],
     };
-    files.writeTextAtomic(rawPath, result.rawText);
+    files.writeBytesAtomic(sourcePath, document.bytes);
+    files.writeTextAtomic(rawPath, cleaned.text);
     writeAcquisitionMeta(metaPath, meta, files.writeTextAtomic);
-    files.log(`已写入 ${rawPath}（${result.chapters.length} 章，${result.range.downloadedCharCount} 字；停止：${result.range.stoppedAt ?? '—'}）`);
-    return { ok: true, meta, rawPath };
+    files.log(`已写入 ${rawPath}（${cleaned.report.counts.headingNormalized} 个标题规范化；停止：—）`);
+    return { ok: true, meta, rawPath, sourcePath };
   } catch (error) {
     return failOutcome({
       bookId,
@@ -156,64 +164,131 @@ export const runWebDownload = async (input: WebDownloadInput): Promise<DownloadO
       sourceUrl,
       files,
       action: 'download',
-      error: error instanceof Error ? error.message : String(error),
+      error: errorText(error),
+      existing,
+    });
+  }
+};
+
+export const runManualBytesImport = (input: ManualBytesInput): DownloadOutcome => {
+  const { bookId, fileName, bytes, origin, files, forcedEncoding } = input;
+  const metaPath = metaPathFor(files, bookId);
+  const rawPath = rawPathFor(files, bookId);
+  const sourcePath = sourcePathFor(files, bookId);
+  const existing = readExistingMeta(files, bookId);
+  try {
+    if (bytes.length === 0) throw new Error(origin === 'upload' ? '上传文件为空' : '导入文件为空');
+    if (bytes.length > DOWNLOAD.maxBytes) throw new Error('文件超过 50 MB 上限');
+    const cleaned = runRawCleaning({
+      bytes,
+      source: 'manual',
+      profileId: 'generic',
+      forcedEncoding: forcedEncoding ?? null,
+    });
+    const now = files.now();
+    const reason = origin === 'upload' ? '已上传，待切章' : '已导入，待切章';
+    const attempt: AcquisitionAttempt = {
+      at: now,
+      action: 'import',
+      source: 'manual',
+      outcome: 'success',
+      status: 'unqualified',
+      reason,
+    };
+    const meta: AcquisitionMeta = {
+      bookId,
+      source: 'manual',
+      sourceUrl: null,
+      fetchedAt: now,
+      sourceFileName: fileName,
+      sourceSha256: sha256Bytes(bytes),
+      rawFileName: `${bookId}.txt`,
+      rawSha256: sha256Text(cleaned.text),
+      clean: cleaned.report,
+      status: 'unqualified',
+      reason,
+      attempts: [...(existing?.attempts ?? []), attempt],
+    };
+    files.writeBytesAtomic(sourcePath, bytes);
+    files.writeTextAtomic(rawPath, cleaned.text);
+    writeAcquisitionMeta(metaPath, meta, files.writeTextAtomic);
+    files.log(`已${origin === 'upload' ? '上传' : '导入'} ${rawPath}（${cleaned.report.counts.headingNormalized} 个标题规范化，待切章）`);
+    return { ok: true, meta, rawPath, sourcePath };
+  } catch (error) {
+    return failOutcome({
+      bookId,
+      source: 'manual',
+      sourceUrl: null,
+      files,
+      action: 'import',
+      error: errorText(error),
+      existing,
     });
   }
 };
 
 export const runManualImport = (input: ManualDownloadInput): DownloadOutcome => {
-  const { bookId, filePath, files } = input;
-  const metaPath = metaPathFor(files, bookId);
-  const rawPath = rawPathFor(files, bookId);
-  const existing = readAcquisitionMeta(metaPath, files.readText);
-  try {
-    const bytes = files.readBytes(filePath);
-    if (bytes === null || bytes.length === 0) {
-      return failOutcome({ bookId, source: 'manual', sourceUrl: null, files, action: 'import', error: `导入文件不存在或为空：${filePath}` });
-    }
-    const decoded = decodeBuffer(bytes);
-    const chapterCount = countManualChapters(decoded.text);
-    const charCount = countNonWhitespace(decoded.text);
-    const now = files.now();
-    const rawSha256 = sha256Bytes(bytes);
-    const reason = `已导入，待切章`;
-    const attempt: AcquisitionAttempt = {
-      at: now,
-      action: 'import',
-      source: 'manual',
-      outcome: 'success',
-      status: 'unqualified',
-      reason,
-    };
-    const meta: AcquisitionMeta = {
-      bookId,
-      source: 'manual',
-      sourceUrl: null,
-      fetchedAt: now,
-      rawSha256,
-      rawFileName: `${bookId}.txt`,
-      range: {
-        ...emptyRange(),
-        stoppedAt: '人工导入',
-        downloadedChapters: chapterCount,
-        downloadedCharCount: charCount,
-      },
-      status: 'unqualified',
-      reason,
-      attempts: [...(existing?.attempts ?? []), attempt],
-    };
-    files.writeBytesAtomic(rawPath, bytes);
-    writeAcquisitionMeta(metaPath, meta, files.writeTextAtomic);
-    files.log(`已导入 ${rawPath}（${chapterCount} 章，${charCount} 字，待切章）`);
-    return { ok: true, meta, rawPath };
-  } catch (error) {
+  const { bookId, filePath, files, forcedEncoding } = input;
+  const bytes = files.readBytes(filePath);
+  if (bytes === null || bytes.length === 0) {
+    const existing = readExistingMeta(files, bookId);
     return failOutcome({
       bookId,
       source: 'manual',
       sourceUrl: null,
       files,
       action: 'import',
-      error: error instanceof Error ? error.message : String(error),
+      error: `导入文件不存在或为空：${filePath}`,
+      existing,
     });
+  }
+  return runManualBytesImport({
+    bookId,
+    fileName: basename(filePath),
+    bytes,
+    origin: 'import',
+    files,
+    forcedEncoding,
+  });
+};
+
+export const runCleanFromSource = (input: {
+  bookId: string;
+  files: DownloadFileDeps;
+  forcedEncoding?: RawEncoding | null;
+}): CleanSourceOutcome => {
+  const { bookId, files, forcedEncoding } = input;
+  const metaPath = metaPathFor(files, bookId);
+  const rawPath = rawPathFor(files, bookId);
+  const sourcePath = sourcePathFor(files, bookId);
+  try {
+    const meta = readAcquisitionMeta(metaPath, files.readText);
+    if (!meta) throw new Error(`本地状态不存在：${metaPath}`);
+    const bytes = files.readBytes(sourcePath);
+    if (bytes === null || bytes.length === 0) throw new Error(`原始文件不存在或为空：${sourcePath}`);
+    const cleaned = runRawCleaning({
+      bytes,
+      source: meta.source,
+      profileId: meta.clean?.profileId,
+      forcedEncoding: forcedEncoding ?? null,
+    });
+    const now = files.now();
+    const nextMeta: AcquisitionMeta = {
+      ...meta,
+      rawFileName: `${bookId}.txt`,
+      rawSha256: sha256Text(cleaned.text),
+      clean: cleaned.report,
+      status: 'unqualified',
+      reason: '已重新清洗，待切章',
+      attempts: meta.attempts,
+    };
+    files.writeTextAtomic(rawPath, cleaned.text);
+    writeAcquisitionMeta(metaPath, nextMeta, files.writeTextAtomic);
+    files.log(`已重新清洗 ${rawPath}（规则 ${cleaned.report.ruleVersion}，${now}）`);
+    return { ok: true, meta: nextMeta, rawPath };
+  } catch (error) {
+    const message = errorText(error);
+    files.log(`[FAIL] ${message}`);
+    return { ok: false, meta: readExistingMeta(files, bookId), rawPath, error: message };
   }
 };

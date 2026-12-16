@@ -1,0 +1,28 @@
+export type DownloadProgressPhase = 'preparing' | 'book-page' | 'downloading' | 'cleaning' | 'writing';
+
+export type DownloadProgressEvent = {
+  phase: DownloadProgressPhase;
+  message: string;
+};
+
+export type DownloadNetwork = {
+  fetchPage: (url: string) => Promise<string>;
+  fetchBytes: (input: { url: string; pageUrl?: string }) => Promise<{ bytes: Uint8Array; fileName: string | null }>;
+};
+
+export type DownloadDocument = {
+  bytes: Uint8Array;
+  fileName: string | null;
+  sourceUrl: string;
+};
+
+export type DownloadSourceAdapter = {
+  id: string;
+  label: string;
+  cleanProfileId: string;
+  fetchDocument: (input: {
+    sourceUrl: string;
+    network: DownloadNetwork;
+    onProgress?: (event: DownloadProgressEvent) => void;
+  }) => Promise<DownloadDocument>;
+};

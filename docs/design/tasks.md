@@ -2,21 +2,10 @@
 
 > 本批卡片按设计文档（commit `fc07942`）拆分；`docs/db/` 与 `packages/schema` 的变更必须在同一 commit 完成。任务卡片只由主会话修改。
 
-### T03 正文获取后端与 CLI（适配器/整本下载/上传/清洗/meta/EPERM）
-- **目标**：移除起点官方章节下载与新下载的 qidian 来源；实现来源适配器注册表与 qishuxia 书页 TXT 链接识别 + 浏览器 CDP 下载整本 TXT；下载/上传/导入统一运行 raw 清洗管线并原子写入 `.source`、`.txt` 与新 meta；修复浏览器临时 profile 清理 EPERM 覆盖结果；新增 `pnpm data:clean` 重跑入口。
-- **改动范围**：`scripts/download/**`、`scripts/raw/**`（仅调用，不改规则）、`scripts/acquisition-meta.ts`、`scripts/collect/browser.ts`、`scripts/split/index.ts`（仅 meta 兼容适配）、`apps/admin/src/server/app.ts`、`apps/admin/src/server/app.test.ts`、`apps/admin/src/server/split-service.ts`（仅 meta 兼容适配）、`apps/admin/src/web/api.ts`、`apps/admin/src/web/pages/NovelPage.tsx`（仅移除旧 meta 字段引用以保持编译）、根 `package.json`（新增 `data:clean` 脚本）；不改 split 前缀判据与前端整体样式。
-- **依赖**：无
-- **验收**：
-  1. `pnpm data:download:test` 与 `pnpm --filter ./apps/admin test` 全绿：覆盖适配器注册表、qishuxia TXT 链接识别、假浏览器下载成功/失败、上传任意文件名/50MB 上限、清洗报告与 meta 新结构、`.source` 保留、`.txt`/meta 原子替换、失败不覆盖上一版文件与原件、EPERM 清理失败不覆盖真实结果、不请求官方章节页。
-  2. `pnpm typecheck` 通过；下载成功返回值与 `GET /novels/{id}/acquisition`、`GET /download-sources`、`GET /novels/{id}/download/progress` 契约符合设计（进度阶段为 `preparing/book-page/downloading/cleaning/writing/done/failed`）。
-  3. 离线 CLI 冒烟：`pnpm data:download --book <id> --from <fixture.txt>` 写出 `.source`/`.txt`/meta 并含 `clean.ruleVersion` 与 `sourceSha256`；`pnpm data:clean --book <id>` 可从 `.source` 重跑清洗并保持幂等。
-- **回滚**：`git revert <sha>`；本地 `data/raw-novel/**` 不入库，回滚后旧代码可能无法读取新 meta，如需清理可手工删除对应本机 `.source`/`.txt`/meta 并重新获取；无事实源数据迁移。
-- **参考**：`docs/design/10-pipeline.md#10-正文获取与-raw-清洗`、`docs/design/30-admin.md#正文获取`、`docs/api/10-api-admin.md#post-novelsidraw`
-
 ### T04 切章前缀化与 novel_source 写回口径
 - **目标**：切章只读取清洗后 `{id}.txt` 从第 1 章起连续覆盖样本的前缀；守恒只计入切章策略丢弃行；`novel_source` 写回 `rawCleanRuleVersion`、`encoding`/`droppedLineCount` 新口径；`data:split` 不再接受 `--encoding`。
 - **改动范围**：`scripts/split/**`、`apps/admin/src/server/split-service.ts`、`apps/admin/src/server/app.test.ts`（仅切章/报告相关断言）；不改下载、raw 管线、前端页面。
-- **依赖**：T03
+- **依赖**：无
 - **验收**：
   1. `pnpm data:split:test` 全绿：前缀范围判据、尾部不参与判据、守恒等式、短章严格度、` 1 第1章` 清洗后切章、无 `--encoding` 入口。
   2. `pnpm --filter ./apps/admin test` 全绿：`POST /novels/{id}/split` 只取前缀、报告契约与 `novel_source` 写回字段（`rawCleanRuleVersion`、`encoding`、`droppedLineCount`）正确。
@@ -49,7 +38,7 @@
 ### T07 标注工作台改造（宽屏/表单/控件/引文/草稿队列）
 - **目标**：标注工作台按设计改造：视口 ≥1440px 进入宽屏模式（流式最大 1600px，≥1664px 完整 1600px；导航同宽；<1440px 回退 1280px 单栏）；AntD `Splitter` 可拖拽双栏、左侧正文 sticky 独立滚动、右侧 5 层锚点导航；表单字段常显、留空/填值/「无结果」标记；枚举显示 `optionLabels` 中文名、ref 用中文词表选择；位置/引文使用字段旁操作与引文卡片；移除 annotator/sourceRef/偏移/mtime/字段名等技术信息；草稿队列业务化。
 - **改动范围**：`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/pages/AnnotateListPage.tsx`、`apps/admin/src/web/components/annotate/**`；不改 `annotate/model.ts` 的保存数据结构、不改 `apps/admin/src/web/api.ts`、不改共享 `BookWorkspaceHeader`（必要时仅传空 lede）。
-- **依赖**：T03、T05（在 T06 完成后执行，避免共享样式冲突）
+- **依赖**：T05、T06
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck` 通过；`pnpm --filter ./apps/admin test` 通过（含已有 schema/引文/坐标/草稿校验）。
   2. 用 `ui-verifier` 在 `/novels/qidian-1041637443/annotate` 实测并取证：≥1440px 与 <1440px 的布局切换；Splitter 拖拽与 5 层锚点；留空/填值自动已评估/「无结果」absent/na；枚举多选可点击、ref 显示中文名；选中文本→字段旁取选区起点/区间与引用当前选区→引文卡片可删除；界面无 `NN.txt`/observation/dimensionId/valueType/cardinality/sourceRef/mtime 等文案；草稿队列业务化。
@@ -71,7 +60,7 @@
 ### T09 全量验证与设计文档状态收尾
 - **目标**：全部改造完成后运行全量离线验证，并同步设计文档/README 中「改造设计稿/待实施」状态为已实现，确保文档与代码、schema 与 `docs/db` 一致。
 - **改动范围**：`docs/design/30-admin.md`、`docs/design/10-pipeline.md`、`docs/design/architecture.md`、`docs/api/00-api-index.md`、`docs/api/10-api-admin.md`、`docs/design/test.md`、`README.md`；不改业务代码。
-- **依赖**：T03、T04、T05、T06、T07、T08
+- **依赖**：T04、T05、T06、T07、T08
 - **验收**：
   1. 全量离线自测全绿：`pnpm typecheck`、`pnpm lint`、`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm data:download:test`、`pnpm data:annotate:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/admin test`、`pnpm gate:test`；`pnpm data:check` 通过。
   2. 文档状态与实现一致：设计/接口/README 中不再残留对应能力的「待实施/改造设计稿」标记；`docs/db/` 与 `packages/schema` 字段一致。
@@ -81,6 +70,6 @@
 
 ## 并行与依赖说明
 
-- T03、T05 可并行（改动范围无交集）。
-- T03 无未完成依赖；T04 依赖 T03；T06 依赖 T04、T05；T07 依赖 T03、T05，并排在 T06 之后；T08 排在 T06、T07 之后；T09 最后。
+- T04、T05 可并行（改动范围无交集）。
+- T04、T05 无未完成依赖且可并行；T06 依赖 T04、T05；T07 依赖 T05、T06；T08 排在 T06、T07 之后；T09 最后。
 - 任何情况下修改 `packages/schema` 的 commit 必须同步包含 `docs/db/` 对应改动。

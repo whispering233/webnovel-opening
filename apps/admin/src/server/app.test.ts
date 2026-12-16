@@ -204,7 +204,7 @@ test('后台服务与管线 API 集成', async () => {
 
     const noAcquisition = await jsonCall(app, '/api/novels/test-book/acquisition');
     expectCode(noAcquisition, '1003');
-    assert.equal((noAcquisition.body.data as { hint?: string }).hint, '先抓取或上传正文并完成切章。');
+    assert.equal((noAcquisition.body.data as { hint?: string }).hint, '先下载或上传正文并完成切章。');
     const noReport = await jsonCall(app, '/api/novels/test-book/split/report');
     expectCode(noReport, '1003');
     const noChapter = await jsonCall(app, '/api/novels/test-book/chapter/1');
@@ -217,10 +217,21 @@ test('后台服务与管线 API 集成', async () => {
     uploadForm.set('file', new File([rawText], 'test-book.txt', { type: 'text/plain' }));
     const upload = await jsonCall(app, '/api/novels/test-book/raw', { method: 'POST', body: uploadForm });
     expectCode(upload, '0');
-    const uploadData = dataOf<{ path: string; byteLength: number; sha256: string; encoding: string; detectedBy: string }>(upload);
+    const uploadData = dataOf<{
+      path: string;
+      sourcePath: string;
+      byteLength: number;
+      encoding: string;
+      detectedBy: string;
+      clean: { ruleVersion: string; profileId: string; counts: { droppedLines: number; inlineRemovedChars: number; headingNormalized: number }; ruleHits: unknown[] };
+    }>(upload);
     assert.equal(uploadData.byteLength, Buffer.byteLength(rawText, 'utf8'));
     assert.equal(uploadData.encoding, 'utf-8');
+    assert.equal(uploadData.clean.ruleVersion, 'raw-clean-v1');
+    assert.equal(uploadData.clean.profileId, 'generic');
     assert.ok(uploadData.path.endsWith(join('raw-novel', 'test-book.txt')));
+    assert.ok(uploadData.sourcePath.endsWith(join('raw-novel', 'test-book.source')));
+    assert.ok(existsSync(join(root, 'data/raw-novel/test-book.source')));
 
     const uploadAgainForm = new FormData();
     uploadAgainForm.set('file', new File([rawText], 'test-book.txt', { type: 'text/plain' }));
@@ -231,10 +242,11 @@ test('后台服务与管线 API 集成', async () => {
     const uploadOverwrite = await jsonCall(app, '/api/novels/test-book/raw?overwrite=true', { method: 'POST', body: uploadOverwriteForm });
     expectCode(uploadOverwrite, '0');
 
-    const badNameForm = new FormData();
-    badNameForm.set('file', new File([rawText], 'other.txt', { type: 'text/plain' }));
-    const badName = await jsonCall(app, '/api/novels/test-book/raw?overwrite=true', { method: 'POST', body: badNameForm });
-    expectCode(badName, '1004');
+    const arbitraryNameForm = new FormData();
+    arbitraryNameForm.set('file', new File([rawText], '诡秘之主.txt', { type: 'text/plain' }));
+    const arbitraryName = await jsonCall(app, '/api/novels/test-book/raw?overwrite=true', { method: 'POST', body: arbitraryNameForm });
+    expectCode(arbitraryName, '0');
+    assert.equal(dataOf<{ clean: { profileId: string } }>(arbitraryName).clean.profileId, 'generic');
 
     const manualFile = join(root, 'manual-source.txt');
     writeFileSync(manualFile, rawText, 'utf8');
@@ -251,11 +263,11 @@ test('后台服务与管线 API 集成', async () => {
     assert.ok(acquiredMeta.attempts.length >= 2);
 
     const rawBeforeFail = readFileSync(join(root, 'data/raw-novel/test-book.txt'), 'utf8');
-    const rateLimited = await jsonCall(app, '/api/novels/test-book/download', postJson({ source: 'qidian', url: 'https://www.qidian.com/book/1050460263/' }));
+    const rateLimited = await jsonCall(app, '/api/novels/test-book/download', postJson({ source: 'qishuxia', url: 'https://www.qishuxia.com/book/181483/' }));
     expectCode(rateLimited, '1008');
     assert.equal((rateLimited.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 60);
     fetchError = 'network down';
-    const unavailable = await jsonCall(app, '/api/novels/test-book/download', postJson({ source: 'qidian', url: 'https://www.qidian.com/book/1050460263/' }));
+    const unavailable = await jsonCall(app, '/api/novels/test-book/download', postJson({ source: 'qishuxia', url: 'https://www.qishuxia.com/book/181483/' }));
     expectCode(unavailable, '1007');
     assert.equal(readFileSync(join(root, 'data/raw-novel/test-book.txt'), 'utf8'), rawBeforeFail);
     const badSource = await jsonCall(app, '/api/novels/test-book/download', postJson({ source: 'unknown' }));
@@ -527,118 +539,135 @@ test('后台服务与管线 API 集成', async () => {
   }
 });
 
-test('POST /novels/:id/download 推导 qidian URL 与错误码', async () => {
+test('POST /novels/:id/download 使用 qishuxia 适配器下载整本 TXT 并清洗', async () => {
   const root = makeRoot();
   try {
-    const withId = baseBook('derive-book');
-    withId.book.platformId = 'qidian';
-    withId.book.platformBookId = '1050460263';
-    const withoutId = baseBook('no-id-book');
-    const otherPlatform = baseBook('other-platform-book');
-    otherPlatform.book.platformId = 'fanqie';
-    otherPlatform.book.platformBookId = '12345';
-    for (const book of [withId, withoutId, otherPlatform]) {
-      writeFileSync(join(root, 'data/library/books', `${book.book.id}.json`), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
-    }
-
-    const catalogHtml =
-      '<div class="volume"><h3>第一卷：免费<span class="free">免费</span></h3><ul class="cf">' +
-      '<li data-rid="1"><h2 class="book_name"><a href="//www.qidian.com/chapter/1/9001/">第一章：测试</a></h2></li>' +
-      '</ul></div>';
-    const chapterHtml = `<script id="vite-plugin-ssr_pageContext" type="application/json">${JSON.stringify({
-      pageContext: {
-        pageProps: {
-          chapterInfo: {
-            isBuy: 0,
-            vipStatus: 0,
-            chapterName: '第一章：测试',
-            content: '<p>测试正文第一段。</p><p>测试正文第二段。</p>',
-          },
-        },
-      },
-    })}</script>`;
-    const pages = new Map<string, string>([
-      ['https://www.qidian.com/book/1050460263/catalog/', catalogHtml],
-      ['https://www.qidian.com/chapter/1/9001/', chapterHtml],
-    ]);
-    const requests: string[] = [];
-    let networkDown = false;
+    const book = baseBook('derive-book');
+    writeFileSync(join(root, 'data/library/books/derive-book.json'), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
+    const bookPage = '<html><body><a href="/modules/article/txtarticle.php?id=181483" class="red btn-dl">TXT下载</a></body></html>';
+    const fileBytes = new TextEncoder().encode(
+      '\uFEFF 1 第1章 测试章节1\r\r\n正文第一段。\r\n最快更新阅读，请访问 请收藏本站阅读最新小说!\r\n第2章 测试章节2\r\n正文第二段。\r\n',
+    );
+    const pageRequests: string[] = [];
+    const downloadRequests: Array<{ url: string; pageUrl?: string }> = [];
+    let failBytes = false;
     const app = createApp({
       root,
       now: () => '2026-12-15T00:00:00Z',
       fetchPage: async (url: string) => {
-        requests.push(url);
-        if (networkDown) throw new Error('network down');
-        const html = pages.get(url);
-        if (html === undefined) throw new Error(`unexpected URL: ${url}`);
-        return html;
+        pageRequests.push(url);
+        return bookPage;
       },
-      sleep: async () => {},
+      fetchBytes: async (request: { url: string; pageUrl?: string }) => {
+        downloadRequests.push(request);
+        if (failBytes) throw new Error('download failed');
+        return { bytes: fileBytes, fileName: '测试书.txt' };
+      },
     });
 
-    const success = await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'qidian' }));
-    expectCode(success, '0');
-    const meta = dataOf<{ sourceUrl: string; status: string; attempts: unknown[] }>(success);
-    assert.equal(meta.sourceUrl, 'https://www.qidian.com/book/1050460263/');
-    assert.ok(requests.includes('https://www.qidian.com/book/1050460263/catalog/'));
-    const rawPath = join(root, 'data/raw-novel/derive-book.txt');
-    const rawBefore = readFileSync(rawPath, 'utf8');
-    assert.ok(rawBefore.includes('测试正文'));
+    const sources = dataOf<{ sources: Array<{ id: string; label: string }> }>(await jsonCall(app, '/api/download-sources'));
+    assert.deepEqual(sources.sources.map((source) => source.id), ['qishuxia']);
 
-    networkDown = true;
-    const failed = await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'qidian' }));
+    const success = await jsonCall(
+      app,
+      '/api/novels/derive-book/download',
+      postJson({ source: 'qishuxia', url: 'https://www.qishuxia.com/book/181483/' }),
+    );
+    expectCode(success, '0');
+    const meta = dataOf<{
+      source: string;
+      sourceUrl: string;
+      sourceFileName: string;
+      sourceSha256: string;
+      rawSha256: string;
+      clean: { ruleVersion: string; profileId: string; counts: { droppedLines: number; headingNormalized: number } };
+      status: string;
+      reason: string;
+      attempts: unknown[];
+    }>(success);
+    assert.equal(meta.source, 'qishuxia');
+    assert.equal(meta.sourceUrl, 'https://www.qishuxia.com/book/181483/');
+    assert.equal(meta.sourceFileName, '测试书.txt');
+    assert.match(meta.sourceSha256, /^[a-f0-9]{64}$/u);
+    assert.match(meta.rawSha256, /^[a-f0-9]{64}$/u);
+    assert.equal(meta.clean.ruleVersion, 'raw-clean-v1');
+    assert.equal(meta.clean.profileId, 'qishuxia');
+    assert.equal(meta.clean.counts.droppedLines, 1);
+    assert.equal(meta.clean.counts.headingNormalized, 1);
+    assert.equal(meta.status, 'unqualified');
+    assert.ok(pageRequests.includes('https://www.qishuxia.com/book/181483/'));
+    assert.deepEqual(downloadRequests, [
+      {
+        url: 'https://www.qishuxia.com/modules/article/txtarticle.php?id=181483',
+        pageUrl: 'https://www.qishuxia.com/book/181483/',
+      },
+    ]);
+    const sourcePath = join(root, 'data/raw-novel/derive-book.source');
+    const rawPath = join(root, 'data/raw-novel/derive-book.txt');
+    assert.ok(readFileSync(sourcePath).equals(Buffer.from(fileBytes)));
+    const rawBefore = readFileSync(rawPath, 'utf8');
+    assert.ok(rawBefore.startsWith('第1章 测试章节1\n正文第一段。\n第2章 测试章节2\n正文第二段。\n'));
+    assert.ok(!rawBefore.includes('最快更新阅读'));
+
+    failBytes = true;
+    const failed = await jsonCall(
+      app,
+      '/api/novels/derive-book/download',
+      postJson({ source: 'qishuxia', url: 'https://www.qishuxia.com/book/181483/' }),
+    );
     expectCode(failed, '1007');
     assert.equal(readFileSync(rawPath, 'utf8'), rawBefore);
-    const failedMeta = JSON.parse(readFileSync(join(root, 'data/raw-novel/derive-book.meta.json'), 'utf8')) as { attempts: unknown[] };
+    const failedMeta = JSON.parse(readFileSync(join(root, 'data/raw-novel/derive-book.meta.json'), 'utf8')) as {
+      attempts: unknown[];
+      rawSha256: string;
+    };
     assert.ok(failedMeta.attempts.length >= 2);
+    assert.equal(failedMeta.rawSha256, meta.rawSha256);
 
-    const requestCount = requests.length;
-    expectCode(await jsonCall(app, '/api/novels/no-id-book/download', postJson({ source: 'qidian' })), '1001');
-    expectCode(await jsonCall(app, '/api/novels/other-platform-book/download', postJson({ source: 'qidian' })), '1001');
+    const requestCount = pageRequests.length;
+    expectCode(
+      await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'qidian', url: 'https://www.qidian.com/book/1050460263/' })),
+      '1001',
+    );
     expectCode(await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'qishuxia' })), '1001');
-    assert.equal(requests.length, requestCount);
+    expectCode(await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'nope', url: 'https://example.test/' })), '1001');
+    assert.equal(pageRequests.length, requestCount);
+
+    const manualFile = join(root, 'manual-book.txt');
+    writeFileSync(manualFile, '第1章 手工\n正文\n', 'utf8');
+    const manual = await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'manual', file: manualFile }));
+    expectCode(manual, '0');
+    const manualMeta = dataOf<{ source: string; sourceFileName: string }>(manual);
+    assert.equal(manualMeta.source, 'manual');
+    assert.equal(manualMeta.sourceFileName, 'manual-book.txt');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('GET /novels/:id/download/progress 返回同步抓取进度', async () => {
+test('GET /novels/:id/download/progress 返回下载/清洗阶段', async () => {
   const root = makeRoot();
   try {
     const book = baseBook('progress-book');
-    book.book.platformId = 'qidian';
-    book.book.platformBookId = '1050460263';
     writeFileSync(join(root, 'data/library/books/progress-book.json'), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
-    const catalogHtml =
-      '<div class="volume"><h3>第一卷：免费<span class="free">免费</span></h3><ul class="cf">' +
-      '<li data-rid="1"><h2 class="book_name"><a href="//www.qidian.com/chapter/1/9001/">第一章：一</a></h2></li>' +
-      '<li data-rid="2"><h2 class="book_name"><a href="//www.qidian.com/chapter/1/9002/">第二章：二</a></h2></li>' +
-      '</ul></div>';
-    const chapterHtml = (name: string, text: string): string =>
-      `<script id="vite-plugin-ssr_pageContext" type="application/json">${JSON.stringify({
-        pageContext: { pageProps: { chapterInfo: { isBuy: 0, vipStatus: 0, chapterName: name, content: `<p>${text}</p>` } } },
-      })}</script>`;
-    let releaseChapterOne: () => void = () => {};
-    const chapterOneGate = new Promise<void>((resolve) => {
-      releaseChapterOne = resolve;
+    const bookPage = '<html><body><a href="/modules/article/txtarticle.php?id=181483">TXT下载</a></body></html>';
+    let markStarted: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
     });
-    let markChapterOneStarted: () => void = () => {};
-    const chapterOneStarted = new Promise<void>((resolve) => {
-      markChapterOneStarted = resolve;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
     });
+    const fileBytes = new TextEncoder().encode('第1章 测试\n正文\n');
     const app = createApp({
       root,
       now: () => '2026-12-15T00:00:00Z',
-      sleep: async () => {},
-      fetchPage: async (url: string) => {
-        if (url === 'https://www.qidian.com/book/1050460263/catalog/') return catalogHtml;
-        if (url === 'https://www.qidian.com/chapter/1/9001/') {
-          markChapterOneStarted();
-          await chapterOneGate;
-          return chapterHtml('第一章：一', '第一段正文。');
-        }
-        if (url === 'https://www.qidian.com/chapter/1/9002/') return chapterHtml('第二章：二', '第二段正文。');
-        throw new Error(`unexpected URL: ${url}`);
+      fetchPage: async () => bookPage,
+      fetchBytes: async () => {
+        markStarted();
+        await gate;
+        return { bytes: fileBytes, fileName: '进度书.txt' };
       },
     });
 
@@ -646,26 +675,25 @@ test('GET /novels/:id/download/progress 返回同步抓取进度', async () => {
     assert.equal(idle.active, false);
     assert.equal(idle.phase, 'idle');
 
-    const pending = jsonCall(app, '/api/novels/progress-book/download', postJson({ source: 'qidian' }));
-    await chapterOneStarted;
-    const during = dataOf<{ active: boolean; phase: string; current: number; total: number; source: string }>(
+    const pending = jsonCall(
+      app,
+      '/api/novels/progress-book/download',
+      postJson({ source: 'qishuxia', url: 'https://www.qishuxia.com/book/181483/' }),
+    );
+    await started;
+    const during = dataOf<{ active: boolean; phase: string; message: string; source: string }>(
       await jsonCall(app, '/api/novels/progress-book/download/progress'),
     );
     assert.equal(during.active, true);
     assert.equal(during.phase, 'downloading');
-    assert.equal(during.current, 0);
-    assert.equal(during.total, 2);
-    assert.equal(during.source, 'qidian');
+    assert.equal(during.source, 'qishuxia');
+    assert.ok(during.message.includes('下载'));
 
-    releaseChapterOne();
+    release();
     expectCode(await pending, '0');
-    const after = dataOf<{ active: boolean; phase: string; current: number; total: number }>(
-      await jsonCall(app, '/api/novels/progress-book/download/progress'),
-    );
+    const after = dataOf<{ active: boolean; phase: string }>(await jsonCall(app, '/api/novels/progress-book/download/progress'));
     assert.equal(after.active, false);
     assert.equal(after.phase, 'done');
-    assert.equal(after.current, 2);
-    assert.equal(after.total, 2);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
