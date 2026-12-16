@@ -21,6 +21,8 @@ export const adminTheme: ThemeConfig = {
     colorTextSecondary: '#6b6b66',
     colorTextTertiary: '#6b6b66',
     borderRadius: 8,
+    borderRadiusLG: 8,
+    borderRadiusSM: 8,
     fontFamily: 'var(--font-ui)',
     fontFamilyCode: 'var(--font-mono)',
     boxShadow: 'none',

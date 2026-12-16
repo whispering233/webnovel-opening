@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react';
+import { Alert, Button, Card, Col, Input, Row, Select, Table, Tag, Typography, type TableProps } from 'antd';
 import type { BookSummary, SampleStatus } from '../api.ts';
 import { listBooks } from '../api.ts';
 import { DIMENSIONS } from '../annotate/dimensions.ts';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
-import { NavLink } from '../components/NavLink.tsx';
-import { StatusBadge } from '../components/StatusBadge.tsx';
+import { LinkButton } from '../components/NavLink.tsx';
+import {
+  StatusBadge,
+  formatBusinessTime,
+  platformLabel,
+  platformOptions,
+  sampleReasonText,
+} from '../components/StatusBadge.tsx';
 
 const DIMENSION_COUNT = DIMENSIONS.length;
 
@@ -28,6 +35,69 @@ const completionMatches = (count: number, completion: CompletionFilter): boolean
   if (completion === 'complete') return count === DIMENSION_COUNT;
   return true;
 };
+
+const columns: TableProps<BookSummary>['columns'] = [
+  {
+    title: '书名 / 编号',
+    dataIndex: 'title',
+    key: 'title',
+    width: 230,
+    render: (_, book) => (
+      <div>
+        <Typography.Text strong>{book.title}</Typography.Text>
+        <span className="table-sub mono">{book.id}</span>
+      </div>
+    ),
+  },
+  {
+    title: '平台',
+    dataIndex: 'platformId',
+    key: 'platform',
+    width: 110,
+    render: (_, book) => platformLabel(book.platformId),
+  },
+  {
+    title: '样本状态与原因',
+    dataIndex: 'sampleStatus',
+    key: 'sampleStatus',
+    width: 300,
+    render: (_, book) => (
+      <div>
+        <StatusBadge status={book.sampleStatus} />
+        <span className="table-sub">{sampleReasonText(book.sampleReason)}</span>
+      </div>
+    ),
+  },
+  {
+    title: '标注完成度',
+    key: 'completion',
+    width: 130,
+    render: (_, book) => <Tag>已完成 {book.assessedDimensionCount}/{DIMENSION_COUNT}</Tag>,
+  },
+  {
+    title: '结论 / 引文',
+    key: 'counts',
+    width: 110,
+    render: (_, book) => `${book.observationCount} / ${book.evidenceCount}`,
+  },
+  {
+    title: '更新时间',
+    dataIndex: 'updatedAt',
+    key: 'updatedAt',
+    width: 160,
+    render: (_, book) => formatBusinessTime(book.updatedAt),
+  },
+  {
+    title: '操作',
+    key: 'actions',
+    width: 160,
+    render: (_, book) => (
+      <LinkButton to={`/novels/${encodeURIComponent(book.id)}/annotate`} kind="primary">
+        进入标注工作台
+      </LinkButton>
+    ),
+  },
+];
 
 export const AnnotateListPage = () => {
   const [q, setQ] = useState('');
@@ -84,115 +154,97 @@ export const AnnotateListPage = () => {
         <p className="page-lede">展示全部书目的样本状态与标注完成度，进入单书后可阅读章节、填写维度表单并审核草稿。</p>
       </header>
 
-      <div className="card">
-        <div className="form-grid">
-          <label className="field">
-            <span className="label-text">搜索书名 / 作者</span>
-            <input type="search" value={q} onChange={(event) => setQ(event.target.value)} placeholder="输入关键词" />
-          </label>
-          <label className="field">
-            <span className="label-text">平台 id</span>
-            <input value={platform} onChange={(event) => setPlatform(event.target.value.trim())} placeholder="如 qidian / fanqie" />
-          </label>
-          <label className="field">
-            <span className="label-text">样本状态</span>
-            <select value={status} onChange={(event) => setStatus(event.target.value as '' | SampleStatus)}>
-              {STATUS_OPTIONS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="label-text">标注完成度</span>
-            <select value={completion} onChange={(event) => setCompletion(event.target.value as CompletionFilter)}>
-              {COMPLETION_OPTIONS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
+      <Card>
+        <div className="stack">
+          <Row gutter={[16, 12]}>
+            <Col span={8}>
+              <div className="filter-field">
+                <span className="label-text">搜索书名 / 作者</span>
+                <Input
+                  type="search"
+                  allowClear
+                  value={q}
+                  onChange={(event) => setQ(event.target.value)}
+                  placeholder="输入关键词"
+                />
+              </div>
+            </Col>
+            <Col span={6}>
+              <div className="filter-field">
+                <span className="label-text">平台</span>
+                <Select
+                  value={platform === '' ? undefined : platform}
+                  onChange={(value) => setPlatform(value ?? '')}
+                  options={platformOptions}
+                  allowClear
+                  placeholder="全部平台"
+                />
+              </div>
+            </Col>
+            <Col span={5}>
+              <div className="filter-field">
+                <span className="label-text">样本状态</span>
+                <Select value={status} onChange={(value) => setStatus(value as '' | SampleStatus)} options={STATUS_OPTIONS} />
+              </div>
+            </Col>
+            <Col span={5}>
+              <div className="filter-field">
+                <span className="label-text">标注完成度</span>
+                <Select
+                  value={completion}
+                  onChange={(value) => setCompletion(value as CompletionFilter)}
+                  options={COMPLETION_OPTIONS}
+                />
+              </div>
+            </Col>
+          </Row>
+          <div className="row">
+            <Button onClick={() => setRefreshToken((value) => value + 1)} loading={loading}>
+              刷新
+            </Button>
+          </div>
         </div>
-        <div className="row">
-          <button type="button" className="button" onClick={() => setRefreshToken((value) => value + 1)} disabled={loading}>
-            {loading ? '加载中…' : '刷新'}
-          </button>
-        </div>
-      </div>
+      </Card>
 
       {error ? <ErrorNotice title="读取标注列表失败" error={error} /> : null}
 
-      {books === null && !error ? <p className="hint-box">正在读取标注列表…</p> : null}
+      {books === null && !error ? (
+        <Alert className="section-alert" type="info" showIcon title="正在读取标注列表…" />
+      ) : null}
 
       {visibleBooks !== null && visibleBooks.length === 0 ? (
         hasActiveFilters ? (
-          <div className="hint-box stack">
-            <p>没有符合条件的书目。</p>
-            <div className="row">
-              <button type="button" className="button" onClick={clearFilters}>
-                清空筛选
-              </button>
-            </div>
-          </div>
+          <Alert
+            className="section-alert"
+            type="info"
+            showIcon
+            title="没有符合条件的书目。"
+            action={<Button onClick={clearFilters}>清空筛选</Button>}
+          />
         ) : (
-          <div className="hint-box stack">
-            <p>事实源尚无书目。榜单是抽样框，需先在榜单页抓取榜单记录并生成书目。</p>
-            <div className="row">
-              <NavLink className="button button-primary" to="/ranks">
-                去榜单页
-              </NavLink>
-            </div>
-          </div>
+          <Alert
+            className="section-alert"
+            type="info"
+            showIcon
+            title="事实源尚无书目"
+            description="榜单是抽样框，需先在榜单页抓取榜单记录并生成书目。"
+            action={<LinkButton to="/ranks" kind="primary">去榜单页</LinkButton>}
+          />
         )
       ) : null}
 
       {visibleBooks !== null && visibleBooks.length > 0 ? (
-        <div className="card table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>书名 / id</th>
-                <th>平台</th>
-                <th>样本状态与原因</th>
-                <th>标注完成度</th>
-                <th>结论 / 引文</th>
-                <th>更新时间</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleBooks.map((book) => (
-                <tr key={book.id}>
-                  <td>
-                    <strong>{book.title}</strong>
-                    <span className="table-sub mono">{book.id}</span>
-                  </td>
-                  <td>{book.platformId}</td>
-                  <td className="cell-wide">
-                    <StatusBadge status={book.sampleStatus} />
-                    <span className="table-sub">{book.sampleReason}</span>
-                  </td>
-                  <td>
-                    <span className="badge">
-                      已完成 {book.assessedDimensionCount}/{DIMENSION_COUNT}
-                    </span>
-                  </td>
-                  <td>
-                    {book.observationCount} / {book.evidenceCount}
-                  </td>
-                  <td>{book.updatedAt}</td>
-                  <td>
-                    <NavLink className="button button-small button-primary" to={`/novels/${encodeURIComponent(book.id)}/annotate`}>
-                      进入标注工作台
-                    </NavLink>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Card>
+          <Table<BookSummary>
+            rowKey="id"
+            columns={columns}
+            dataSource={visibleBooks}
+            pagination={false}
+            size="small"
+            loading={loading}
+            scroll={{ x: 1180 }}
+          />
+        </Card>
       ) : null}
     </section>
   );

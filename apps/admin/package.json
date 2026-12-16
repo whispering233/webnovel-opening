@@ -18,6 +18,7 @@
     "@webnovel/schema": "workspace:*",
     "@webnovel/ui": "workspace:*",
     "antd": "6.7.3",
+    "dayjs": "1.11.23",
     "hono": "^4.13.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

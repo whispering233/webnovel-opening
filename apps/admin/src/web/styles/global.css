@@ -13,13 +13,18 @@ body {
   margin: 0;
 }
 
-a {
+a:not(.ant-btn) {
   color: var(--color-hyperref-blue);
   text-decoration: none;
 }
 
-a:hover {
+a:not(.ant-btn):hover {
   text-decoration: underline;
+}
+
+.ant-tabs-tab a {
+  color: inherit;
+  text-decoration: none;
 }
 
 button,
@@ -132,6 +137,62 @@ pre,
   margin: 0 0 12px;
   font-size: var(--text-body);
   font-weight: 700;
+}
+
+.admin-main section > .ant-card {
+  margin-bottom: 16px;
+}
+
+.admin-main section > .ant-card:last-child {
+  margin-bottom: 0;
+}
+
+.section-alert {
+  margin-bottom: 16px;
+}
+
+.section-actions {
+  margin-bottom: 16px;
+}
+
+.section-note {
+  margin: 0 0 12px;
+}
+
+.stack-tight {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notice-line {
+  margin: 0;
+}
+
+.error-notice {
+  margin-bottom: 16px;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filter-field .ant-input,
+.filter-field .ant-input-affix-wrapper,
+.filter-field .ant-select,
+.filter-field .ant-picker {
+  width: 100%;
+}
+
+.form-card .ant-form-item {
+  margin-bottom: 12px;
+}
+
+.form-card .ant-input-number,
+.form-card .ant-select {
+  width: 100%;
 }
 
 .stack {
@@ -283,8 +344,58 @@ pre,
   margin-bottom: 0;
 }
 
+.ranks-side .ant-card,
+.ranks-main .ant-card {
+  margin-bottom: 16px;
+}
+
+.ranks-side .ant-card:last-child {
+  margin-bottom: 0;
+}
+
 .ranks-main {
   min-width: 0;
+}
+
+.source-card .ant-card-body {
+  padding: 12px 16px;
+}
+
+.source-card .ant-collapse-header {
+  padding: 0;
+  align-items: center;
+}
+
+.source-card .ant-collapse-content-box {
+  padding: 12px 0 0;
+}
+
+.source-summary {
+  width: 100%;
+}
+
+.history-table {
+  margin-top: 12px;
+}
+
+.ranks-table-card .ant-table-container {
+  font-size: var(--text-small);
+}
+
+.ranks-table-card .ant-table-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranks-table-card .ant-table-tbody > tr > td {
+  padding: 6px 10px;
+}
+
+.ranks-table-card .ant-table-thead > tr > th {
+  color: var(--color-muted);
+  font-size: var(--text-label);
+  white-space: nowrap;
 }
 
 .ranks-side .collect-button {
@@ -374,9 +485,11 @@ pre,
   display: inline-flex;
   flex: none;
   align-items: center;
+  margin-inline-end: 0;
   padding: 0 4px;
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-tool);
+  background-color: transparent;
   color: var(--color-muted);
   font-size: var(--text-label);
   line-height: 1.4;

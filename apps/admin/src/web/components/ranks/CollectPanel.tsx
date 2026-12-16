@@ -1,3 +1,5 @@
+import { Alert, Button, Card, DatePicker, Input, Select, Space } from 'antd';
+import dayjs from 'dayjs';
 import type { RankBoard } from '../../api.ts';
 import { ErrorNotice } from '../ErrorNotice.tsx';
 
@@ -58,94 +60,99 @@ export const CollectPanel = ({
   const showSingleBoard = boards.length === 1 && singleBoardLabel !== null;
   const batchDisabled = loading || collecting || batchGenerating || batchDisabledReason !== null;
   return (
-    <div className="card">
-      <h2 className="card-title">榜单快照</h2>
-      <p className="page-lede">切换榜单或期号即读取该期；采集按钮只针对当前所选期号，约 40–55 秒。</p>
+    <Card title="榜单快照">
       <div className="stack">
+        <p className="page-lede">切换榜单或期号即读取该期；采集按钮只针对当前所选期号，约 40–55 秒。</p>
         {showSingleBoard ? (
           <p className="board-static">{singleBoardLabel}</p>
         ) : (
-          <label className="field">
+          <div className="filter-field">
             <span className="label-text">榜单</span>
-            <select value={boardId} onChange={(event) => onBoardChange(event.target.value)} disabled={controlsDisabled || boards.length === 0}>
-              {boards.length === 0 ? <option value="">尚无榜单</option> : null}
-              {boards.map((board) => (
-                <option key={board.id} value={board.id}>
-                  {board.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            <Select
+              value={boardId === '' ? undefined : boardId}
+              onChange={onBoardChange}
+              options={boards.map((board) => ({ value: board.id, label: board.name }))}
+              placeholder="尚无榜单"
+              disabled={controlsDisabled || boards.length === 0}
+            />
+          </div>
         )}
-        <label className="field">
+        <div className="filter-field">
           <span className="label-text">期号（已结束月份）</span>
-          <input
-            type="month"
-            value={period}
-            max={periodMax}
-            onChange={(event) => onPeriodChange(event.target.value)}
+          <DatePicker
+            picker="month"
+            format="YYYY-MM"
+            value={period ? dayjs(period, 'YYYY-MM') : null}
+            maxDate={periodMax ? dayjs(periodMax, 'YYYY-MM') : undefined}
+            onChange={(date) => onPeriodChange(date ? date.format('YYYY-MM') : '')}
+            allowClear={false}
+            placeholder="选择月份"
             disabled={controlsDisabled}
           />
-        </label>
+        </div>
         <p className="page-lede">
           {existingPeriods.length > 0
             ? `已有快照 ${existingPeriods.length} 期（${firstPeriod} 至 ${latestPeriod}）`
             : '尚无快照；选择已结束月份后可采集。'}
         </p>
-        <label className="field">
+        <div className="filter-field">
           <span className="label-text">筛选当前期（书名 / 作者 / 平台书号）</span>
-          <input
+          <Input
             type="search"
             value={q}
             onChange={(event) => onQChange(event.target.value)}
             placeholder="输入关键词"
             disabled={loading}
+            allowClear
           />
-        </label>
+        </div>
         <p className="small muted">固定采集 top100；采集约 40–55 秒。</p>
-        <button
-          type="button"
-          className="button button-primary collect-button"
+        <Button
+          type="primary"
+          className="collect-button"
           onClick={onCollect}
-          disabled={collecting || loading || boardId === '' || period === ''}
+          loading={collecting}
+          disabled={loading || boardId === '' || period === ''}
         >
           {collecting ? '采集中，约 40–55 秒…' : hasSnapshot ? '重新采集该期榜单' : '采集该期榜单'}
-        </button>
-        <button
-          type="button"
-          className="button collect-button"
+        </Button>
+        <Button
+          className="collect-button"
           onClick={onBatchGenerate}
+          loading={batchGenerating}
           disabled={batchDisabled}
         >
           {batchGenerating ? '抓取中…' : '抓取本期书目数据'}
-        </button>
+        </Button>
         <p className="small muted">{batchDisabledReason ?? batchNote}</p>
-        {message ? (
-          <div className="notice notice-success" role="status">
-            <p className="notice-title">{message}</p>
-          </div>
-        ) : null}
+        {message ? <Alert type="success" showIcon title={message} /> : null}
         {error ? <ErrorNotice title="采集失败" error={error} /> : null}
         {shrinkReasons ? (
-          <div className="notice notice-warn" role="alert">
-            <p className="notice-title">检测到榜单变化，已拒绝写入</p>
-            <ul>
-              {shrinkReasons.map((reason, index) => (
-                <li key={`${index}-${reason}`}>{reason}</li>
-              ))}
-            </ul>
-            <p>确认后将重新采集该期并写入本次结果（约 40–55 秒）。</p>
-            <div className="row">
-              <button type="button" className="button" onClick={onConfirmShrink} disabled={collecting}>
-                {collecting ? '采集中…' : '确认差异并重新采集（约 40–55 秒）'}
-              </button>
-              <button type="button" className="button" onClick={onCancelShrink} disabled={collecting}>
-                取消
-              </button>
-            </div>
-          </div>
+          <Alert
+            type="warning"
+            showIcon
+            title="检测到榜单变化，已拒绝写入"
+            description={
+              <div className="stack">
+                <ul className="list-clean">
+                  {shrinkReasons.map((reason, index) => (
+                    <li key={`${index}-${reason}`}>{reason}</li>
+                  ))}
+                </ul>
+                <p>确认后将重新采集该期并写入本次结果（约 40–55 秒）。</p>
+                <Space wrap>
+                  <Button onClick={onConfirmShrink} disabled={collecting} loading={collecting}>
+                    {collecting ? '采集中…' : '确认差异并重新采集（约 40–55 秒）'}
+                  </Button>
+                  <Button onClick={onCancelShrink} disabled={collecting}>
+                    取消
+                  </Button>
+                </Space>
+              </div>
+            }
+          />
         ) : null}
       </div>
-    </div>
+    </Card>
   );
 };

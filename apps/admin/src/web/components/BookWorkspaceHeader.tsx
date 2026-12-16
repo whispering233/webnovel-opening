@@ -1,3 +1,4 @@
+import { Breadcrumb, Tabs } from 'antd';
 import type { ReactNode } from 'react';
 import { NavLink } from './NavLink.tsx';
 
@@ -18,22 +19,23 @@ const TABS: Array<{ key: BookWorkspaceTab; label: string; to: (id: string) => st
 
 export const BookWorkspaceHeader = ({ id, title, current, lede }: BookWorkspaceHeaderProps) => (
   <header className="page-head book-workspace-head">
-    <p className="label-text">
-      <NavLink to="/books">书目列表</NavLink> / {title}
-    </p>
+    <Breadcrumb
+      items={[
+        { title: <NavLink to="/books">书目列表</NavLink> },
+        { title },
+      ]}
+    />
     <h1 className="page-title">{title}</h1>
     {lede ? <p className="page-lede">{lede}</p> : null}
-    <nav className="tab-bar book-workspace-tabs" aria-label="单书工作区">
-      {TABS.map((tab) => (
-        <NavLink
-          key={tab.key}
-          to={tab.to(id)}
-          className={`button ${current === tab.key ? 'button-active' : ''}`}
-          current={current === tab.key}
-        >
-          {tab.label}
-        </NavLink>
-      ))}
+    <nav aria-label="单书工作区">
+      <Tabs
+        className="book-workspace-tabs"
+        activeKey={current}
+        items={TABS.map((tab) => ({
+          key: tab.key,
+          label: <NavLink to={tab.to(id)}>{tab.label}</NavLink>,
+        }))}
+      />
     </nav>
   </header>
 );
