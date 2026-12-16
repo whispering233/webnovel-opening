@@ -1,11 +1,49 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Col,
+  Descriptions,
+  Input,
+  InputNumber,
+  Progress,
+  Row,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  Upload,
+  type TableProps,
+  type UploadFile,
+} from 'antd';
 import type { SplitPolicy } from '@webnovel/schema';
-import type { AcquisitionMeta, DownloadProgress, SplitJudgment, SplitReportData } from '../api.ts';
-import { ApiError, downloadNovel, getAcquisition, getBook, getDownloadProgress, getSplitReport, saveExclusions, splitNovel, uploadRaw } from '../api.ts';
+import type {
+  AcquisitionMeta,
+  DownloadProgress,
+  DownloadSourceInfo,
+  RawCleanReport,
+  SplitCandidate,
+  SplitJudgment,
+  SplitReportData,
+} from '../api.ts';
+import {
+  ApiError,
+  downloadNovel,
+  getAcquisition,
+  getBook,
+  getDownloadProgress,
+  getDownloadSources,
+  getSplitReport,
+  saveExclusions,
+  splitNovel,
+  uploadRaw,
+} from '../api.ts';
 import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
-import { NavLink } from '../components/NavLink.tsx';
-import { BooleanBadge, StatusBadge } from '../components/StatusBadge.tsx';
+import { navigate } from '../router.ts';
 
 const valueText = (value: unknown): string => {
   if (value === null || value === undefined) return '—';
@@ -21,7 +59,7 @@ const parseLineNumbers = (input: string): number[] => {
   const numbers: number[] = [];
   for (const token of tokens) {
     const parsed = Number(token);
-    if (!Number.isInteger(parsed) || parsed < 0) throw new Error(`excludedLines 含非法行号：${token}`);
+    if (!Number.isInteger(parsed) || parsed < 0) throw new Error(`排除行号含有非法数字：${token}`);
     numbers.push(parsed);
   }
   return numbers;
@@ -34,7 +72,7 @@ const parseBoundaries = (input: string): Array<{ index: number; startLine: numbe
     .filter((line) => line.length > 0);
   return lines.map((line) => {
     const parts = line.split(':').map((part) => part.trim());
-    if (parts.length !== 3) throw new Error(`边界格式应为 index:startLine:endLine，收到：${line}`);
+    if (parts.length !== 3) throw new Error(`边界格式应为「章号:起始行:结束行」，收到：${line}`);
     const index = Number(parts[0]);
     const startLine = Number(parts[1]);
     const endLine = Number(parts[2]);
@@ -59,10 +97,20 @@ const failureText = (failure: string, judgments: SplitJudgment[]): string => {
 };
 
 const ACTION_ERROR_MESSAGES: Record<string, string> = {
-  '1003': '先上传原文或抓取免费章节，并完成切章后再试。',
+  '1003': '先上传原文或下载整本 TXT，并完成切章后再试。',
   '1004': '校验失败：请检查输入内容或文件格式后重试。',
   '1006': '写入冲突：文件在读取后发生变化，请刷新页面后重试。',
   '1007': '外部数据源不可用：请稍后重试，或改用手工上传 txt。',
+};
+
+const errorDetail = (error: ApiError): string | null => {
+  if (error.data?.reason) return error.data.reason;
+  if (error.data?.message) return error.data.message;
+  if (error.data?.issues && error.data.issues.length > 0) {
+    const messages = error.data.issues.map((issue) => issue.message).filter((item): item is string => Boolean(item));
+    if (messages.length > 0) return messages.join('；');
+  }
+  return null;
 };
 
 const ActionErrorNotice = ({ error }: { error: unknown }) => {
@@ -75,263 +123,265 @@ const ActionErrorNotice = ({ error }: { error: unknown }) => {
           ? `限流或额度受限：请等待 ${retry} 秒后重试。`
           : '限流或额度受限：请稍后重试。'
         : ACTION_ERROR_MESSAGES[error.code];
-    const reason = typeof error.data?.reason === 'string' && error.data.reason.trim() !== '' ? error.data.reason.trim() : null;
+    const detail = errorDetail(error);
     return (
-      <div className="notice notice-error" role="alert">
-        <p className="notice-title">
-          操作失败（{error.code}：{error.message}）
-        </p>
-        {mapped ? <p>{mapped}</p> : null}
-        {reason ? <p>失败原因：{reason}</p> : null}
-      </div>
+      <Alert
+        type="error"
+        showIcon
+        title={`操作失败（${error.code}：${error.message}）`}
+        description={
+          <div className="stack">
+            {mapped ? <span>{mapped}</span> : null}
+            {detail && detail !== mapped ? <span>失败原因：{detail}</span> : null}
+          </div>
+        }
+      />
     );
   }
-  return (
-    <div className="notice notice-error" role="alert">
-      <p className="notice-title">输入有误</p>
-      <p>{error instanceof Error ? error.message : String(error)}</p>
-    </div>
-  );
+  return <Alert type="error" showIcon title="输入有误" description={error instanceof Error ? error.message : String(error)} />;
 };
 
-const AcquisitionPanel = ({ meta, error }: { meta: AcquisitionMeta | null; error: unknown }) => {
+const SOURCE_LABELS: Record<string, string> = {
+  qishuxia: '奇书网（整本 TXT）',
+  manual: '手动上传',
+  qidian: '起点官方页（旧记录）',
+};
+
+const sourceLabel = (source: string, sources: DownloadSourceInfo[]): string =>
+  sources.find((item) => item.id === source)?.label ?? SOURCE_LABELS[source] ?? source;
+
+const cleanSummary = (clean: RawCleanReport | null | undefined): string => {
+  if (!clean) return '尚无清洗记录';
+  const parts = [`删除噪声行 ${clean.counts.droppedLines}`, `规范化标题 ${clean.counts.headingNormalized}`];
+  if (clean.counts.inlineRemovedChars > 0) parts.push(`替换行内短串 ${clean.counts.inlineRemovedChars} 字`);
+  return parts.join('，');
+};
+
+const formatTime = (iso: string): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('zh-CN', { hour12: false });
+};
+
+const ACQUISITION_STATUS_LABELS: Record<string, string> = {
+  qualified: '合格',
+  unqualified: '不合格',
+};
+
+const AcquisitionPanel = ({
+  meta,
+  error,
+  sources,
+}: {
+  meta: AcquisitionMeta | null;
+  error: unknown;
+  sources: DownloadSourceInfo[];
+}) => {
   if (error) {
     if (isMissingCorpus(error)) {
       return (
-        <div className="hint-box stack">
-          <p>尚无本机获取状态。</p>
-          <p>可在下方上传原始 txt 或下载整本 TXT，完成后点击「重新切章」。</p>
-        </div>
+        <Alert
+          type="info"
+          showIcon
+          title="尚无本机获取状态"
+          description="可在下方上传原始 txt 或下载整本 TXT，完成后点击「重新切章」。"
+        />
       );
     }
     return <ErrorNotice title="读取本地获取状态失败" error={error} />;
   }
-  if (!meta) return <p className="hint-box">正在读取获取状态…</p>;
+  if (!meta) return <Alert type="info" showIcon title="正在读取获取状态…" />;
   return (
     <div className="stack">
-      <div className="row-between">
-        <div className="row">
-          <span className="label-text">样本状态</span>
-          <StatusBadge status={meta.status} />
-          <span className="small">{meta.reason}</span>
-        </div>
-      </div>
+      <Space wrap size={8}>
+        <Typography.Text strong>样本状态</Typography.Text>
+        <Tag color={meta.status === 'qualified' ? 'success' : 'error'}>
+          {ACQUISITION_STATUS_LABELS[meta.status] ?? meta.status}
+        </Tag>
+        <Typography.Text>{meta.reason}</Typography.Text>
+      </Space>
       {meta.status === 'unqualified' && meta.reason.startsWith('切章判据未通过') ? (
-        <p className="small muted">下载/导入成功不等于样本合格；章节长度分布等质量判据未通过时，重新下载会得到相同章节，不会改变判据结果。</p>
+        <Typography.Text type="secondary">
+          下载/导入成功不等于样本合格；章节长度分布等质量判据未通过时，重新下载会得到相同章节，不会改变判据结果。
+        </Typography.Text>
       ) : null}
-      <dl className="kv-grid">
-        <div className="kv-item">
-          <dt>来源</dt>
-          <dd>{meta.source}</dd>
-        </div>
-        {meta.clean ? (
-          <>
-            <div className="kv-item">
-              <dt>清洗</dt>
-              <dd>删除噪声行 {meta.clean.counts.droppedLines}，规范化标题 {meta.clean.counts.headingNormalized}</dd>
-            </div>
-            <div className="kv-item">
-              <dt>处理时间</dt>
-              <dd>{meta.fetchedAt}</dd>
-            </div>
-          </>
-        ) : null}
-      </dl>
-      <div>
-        <h3 className="card-title">尝试记录</h3>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>时间</th>
-                <th>动作</th>
-                <th>来源</th>
-                <th>结果</th>
-                <th>状态</th>
-                <th>原因</th>
-              </tr>
-            </thead>
-            <tbody>
-              {meta.attempts.map((attempt, index) => (
-                <tr key={`${attempt.at}-${index}`}>
-                  <td className="mono">{attempt.at}</td>
-                  <td>{attempt.action}</td>
-                  <td>{attempt.source}</td>
-                  <td>
-                    <span className={`badge ${attempt.outcome === 'success' ? 'badge-ok' : 'badge-fail'}`}>{attempt.outcome}</span>
-                  </td>
-                  <td>{attempt.status}</td>
-                  <td className="cell-wide">{attempt.reason}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Descriptions
+        size="small"
+        column={2}
+        items={[
+          { key: 'source', label: '来源', children: sourceLabel(meta.source, sources) },
+          {
+            key: 'sourceUrl',
+            label: '来源页面',
+            children: meta.sourceUrl ? (
+              <a href={meta.sourceUrl} target="_blank" rel="noreferrer">
+                {meta.sourceUrl}
+              </a>
+            ) : (
+              '—'
+            ),
+          },
+          { key: 'clean', label: '清洗结果', children: cleanSummary(meta.clean) },
+          { key: 'time', label: '处理时间', children: formatTime(meta.fetchedAt) },
+        ]}
+      />
     </div>
   );
 };
 
+const JUDGMENT_STATUS: Record<string, { text: string; color: string }> = {
+  pass: { text: '通过', color: 'success' },
+  fail: { text: '未通过', color: 'error' },
+  na: { text: '不适用', color: 'default' },
+};
+
+const judgmentColumns: TableProps<SplitJudgment>['columns'] = [
+  { title: '判据', dataIndex: 'label', key: 'label' },
+  {
+    title: '结果',
+    dataIndex: 'status',
+    key: 'status',
+    render: (status: string) => {
+      const mapped = JUDGMENT_STATUS[status] ?? { text: status, color: 'default' };
+      return <Tag color={mapped.color}>{mapped.text}</Tag>;
+    },
+  },
+  { title: '实际值', dataIndex: 'value', key: 'value' },
+  { title: '阈值', dataIndex: 'threshold', key: 'threshold' },
+];
+
+const candidateColumns: TableProps<SplitCandidate>['columns'] = [
+  { title: '行号', dataIndex: 'lineNo', key: 'lineNo', width: 80 },
+  { title: '原始行', dataIndex: 'raw', key: 'raw', ellipsis: true },
+  { title: '归一化标题', dataIndex: 'normalized', key: 'normalized', ellipsis: true },
+  {
+    title: '是否采纳',
+    dataIndex: 'accepted',
+    key: 'accepted',
+    width: 100,
+    render: (accepted: boolean) => <Tag color={accepted ? 'success' : 'default'}>{accepted ? '是' : '否'}</Tag>,
+  },
+];
+
 const ReportPanel = ({ report, reportError }: { report: SplitReportData | null; reportError: unknown }) => {
   if (reportError) {
-    if (isMissingCorpus(reportError)) return <p className="hint-box">尚无切章报告。上传或抓取原始文本后点击「重新切章」。</p>;
+    if (isMissingCorpus(reportError)) {
+      return <Alert type="info" showIcon title="尚无切章报告" description="上传或下载原始文本后点击「重新切章」。" />;
+    }
     return <ErrorNotice title="读取切章报告失败" error={reportError} />;
   }
-  if (!report) return <p className="hint-box">尚无切章报告。上传或抓取原始文本后点击「重新切章」。</p>;
+  if (!report) {
+    return <Alert type="info" showIcon title="尚无切章报告" description="上传或下载原始文本后点击「重新切章」。" />;
+  }
   const judgments: SplitJudgment[] = report.metrics.judgments ?? [];
   const counts = report.metrics.counts ?? {};
   const sample = report.metrics.sample ?? {};
   const chapterStats = report.metrics.chapterStats ?? {};
-  const policy = report.policy ?? report.metrics.policy;
+  const warnings = report.warnings ?? report.metrics.warnings ?? [];
   const visibleCandidates = report.candidates.slice(0, 500);
   return (
     <div className="stack">
-      <div className="row-between">
-        <div className="row">
-          <span className="label-text">样本合格判据</span>
-          <BooleanBadge ok={report.sampleQualified} okLabel="合格" failLabel="不合格" />
-          <span className="small muted">规则版本：{report.ruleVersion}</span>
-        </div>
-        <span className="small muted">
-          候选 {report.candidates.length} 条，展示前 {visibleCandidates.length} 条
-        </span>
-      </div>
+      <Space wrap size={8}>
+        <Typography.Text strong>样本合格判据</Typography.Text>
+        <Tag color={report.sampleQualified ? 'success' : 'error'}>{report.sampleQualified ? '合格' : '不合格'}</Tag>
+      </Space>
 
       {report.failures.length > 0 ? (
-        <div className="notice notice-error" role="alert">
-          <p className="notice-title">切章判据失败（未写入样本与切章事实字段）</p>
-          <ul>
-            {report.failures.map((failure) => (
-              <li key={failure}>{failureText(failure, judgments)}</li>
-            ))}
-          </ul>
-        </div>
+        <Alert
+          type="error"
+          showIcon
+          title="切章判据未通过（未写入样本与事实源）"
+          description={
+            <ul className="list-clean">
+              {report.failures.map((failure) => (
+                <li key={failure}>{failureText(failure, judgments)}</li>
+              ))}
+            </ul>
+          }
+        />
       ) : (
-        <div className="notice notice-success">
-          <p className="notice-title">切章判据全部通过</p>
-        </div>
+        <Alert type="success" showIcon title="切章判据全部通过" />
       )}
 
-      {report.warnings && report.warnings.length > 0 ? (
-        <div className="notice notice-warn">
-          <p className="notice-title">警告</p>
-          <ul>
-            {report.warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
-        </div>
+      {warnings.length > 0 ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="警告"
+          description={
+            <ul className="list-clean">
+              {warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          }
+        />
       ) : null}
 
-      <dl className="kv-grid">
-        <div className="kv-item">
-          <dt>总章数 / 样本章数</dt>
-          <dd>
-            {valueText(counts.chapters)} / {valueText(counts.sampleChapters)}
-          </dd>
-        </div>
-        <div className="kv-item">
-          <dt>原始行 / 丢弃行</dt>
-          <dd>
-            {valueText(counts.rawLines)} / {valueText(counts.droppedLines)}
-          </dd>
-        </div>
-        <div className="kv-item">
-          <dt>样本字数 / 硬上限</dt>
-          <dd>
-            {valueText(sample.charCount)} / {valueText(sample.maxSampleChars)}
-          </dd>
-        </div>
-        <div className="kv-item">
-          <dt>章长中位数 / P10 / P90</dt>
-          <dd>
-            {valueText(chapterStats.median)} / {valueText(chapterStats.p10)} / {valueText(chapterStats.p90)}
-          </dd>
-        </div>
-        <div className="kv-item">
-          <dt>短章 / 超长章</dt>
-          <dd>
-            {valueText(chapterStats.shortCount)} / {valueText(chapterStats.overlongCount)}
-          </dd>
-        </div>
-        <div className="kv-item">
-          <dt>重复标题数</dt>
-          <dd>{Array.isArray(chapterStats.duplicateTitles) ? chapterStats.duplicateTitles.length : '—'}</dd>
-        </div>
-        <div className="kv-item">
-          <dt>排除行 / 手动边界</dt>
-          <dd>
-            {policy ? `${policy.excludedLines.length > 0 ? policy.excludedLines.join(', ') : '无'} / ${policy.manualBoundaries.length}` : '—'}
-          </dd>
-        </div>
-        <div className="kv-item">
-          <dt>丢弃前 N 行</dt>
-          <dd>{policy ? policy.dropLeadingLines : '—'}</dd>
-        </div>
-      </dl>
+      <Descriptions
+        size="small"
+        column={3}
+        items={[
+          {
+            key: 'chapters',
+            label: '章数 / 样本章数',
+            children: `${valueText(counts.chapters)} / ${valueText(counts.sampleChapters)}`,
+          },
+          {
+            key: 'chars',
+            label: '样本字数 / 上限',
+            children: `${valueText(sample.charCount)} / ${valueText(sample.maxSampleChars)}`,
+          },
+          {
+            key: 'length',
+            label: '章长中位数 / P10 / P90',
+            children: `${valueText(chapterStats.median)} / ${valueText(chapterStats.p10)} / ${valueText(chapterStats.p90)}`,
+          },
+          {
+            key: 'anomaly',
+            label: '短章 / 超长章',
+            children: `${valueText(chapterStats.shortCount)} / ${valueText(chapterStats.overlongCount)}`,
+          },
+          {
+            key: 'duplicate',
+            label: '重复标题数',
+            children: Array.isArray(chapterStats.duplicateTitles) ? String(chapterStats.duplicateTitles.length) : '—',
+          },
+        ]}
+      />
 
       {judgments.length > 0 ? (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>判据</th>
-                <th>结果</th>
-                <th>值</th>
-                <th>阈值</th>
-              </tr>
-            </thead>
-            <tbody>
-              {judgments.map((judgment) => (
-                <tr key={judgment.id}>
-                  <td>{judgment.label}</td>
-                  <td>
-                    <span className={`badge ${judgment.status === 'pass' ? 'badge-ok' : judgment.status === 'fail' ? 'badge-fail' : 'badge-missing'}`}>
-                      {judgment.status}
-                    </span>
-                  </td>
-                  <td>{judgment.value}</td>
-                  <td>{judgment.threshold}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table<SplitJudgment>
+          columns={judgmentColumns}
+          dataSource={judgments}
+          rowKey="id"
+          pagination={false}
+          size="small"
+        />
       ) : null}
 
-      <div>
-        <h3 className="card-title">候选标题行</h3>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>行号</th>
-                <th>原始行</th>
-                <th>归一化标题</th>
-                <th>置信度</th>
-                <th>理由码</th>
-                <th>采纳</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleCandidates.map((candidate) => (
-                <tr key={`${candidate.lineNo}-${candidate.raw}`}>
-                  <td>{candidate.lineNo}</td>
-                  <td className="cell-wide mono">{candidate.raw}</td>
-                  <td className="cell-wide">{candidate.normalized}</td>
-                  <td>{candidate.confidence}</td>
-                  <td>{candidate.reasonCode}</td>
-                  <td>
-                    <span className={`badge ${candidate.accepted ? 'badge-ok' : 'badge-missing'}`}>{candidate.accepted ? '是' : '否'}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Typography.Text strong>候选标题行</Typography.Text>
+      <Table<SplitCandidate>
+        columns={candidateColumns}
+        dataSource={visibleCandidates}
+        rowKey={(record) => `${record.lineNo}-${record.raw}`}
+        pagination={false}
+        size="small"
+        scroll={{ x: 720 }}
+      />
     </div>
   );
+};
+
+const PHASE_PERCENT: Record<string, number> = {
+  idle: 0,
+  preparing: 10,
+  'book-page': 30,
+  downloading: 55,
+  cleaning: 80,
+  writing: 95,
+  done: 100,
+  failed: 100,
 };
 
 export const NovelPage = ({ id }: { id: string }) => {
@@ -341,11 +391,14 @@ export const NovelPage = ({ id }: { id: string }) => {
   const [metaError, setMetaError] = useState<unknown>(null);
   const [report, setReport] = useState<SplitReportData | null>(null);
   const [reportError, setReportError] = useState<unknown>(null);
+  const [downloadSources, setDownloadSources] = useState<DownloadSourceInfo[]>([]);
+  const [downloadSourceId, setDownloadSourceId] = useState('');
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
   const [nextStep, setNextStep] = useState<'split' | 'annotate' | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadFileList, setUploadFileList] = useState<UploadFile[]>([]);
   const [overwrite, setOverwrite] = useState(false);
   const [downloadUrl, setDownloadUrl] = useState('');
   const [dropLeadingLines, setDropLeadingLines] = useState('');
@@ -387,6 +440,24 @@ export const NovelPage = ({ id }: { id: string }) => {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getDownloadSources()
+      .then((result) => {
+        if (cancelled) return;
+        setDownloadSources(result.sources);
+        if (result.sources.length > 0) {
+          setDownloadSourceId((previous) => (previous !== '' ? previous : (result.sources[0]?.id ?? '')));
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (!cancelled) setActionError(requestError);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (busy !== 'download') return;
@@ -443,26 +514,32 @@ export const NovelPage = ({ id }: { id: string }) => {
       return;
     }
     await runAction('upload', async () => {
-      await uploadRaw(id, uploadFile, overwrite);
+      const result = (await uploadRaw(id, uploadFile, overwrite)) as { clean?: RawCleanReport | null };
       setUploadFile(null);
-      return { message: `已上传 ${uploadFile.name}；状态更新为待切章（unqualified）。`, nextStep: 'split' };
+      setUploadFileList([]);
+      setOverwrite(false);
+      return {
+        message: `已上传并清洗 ${uploadFile.name}：${cleanSummary(result.clean)}；状态更新为待切章。`,
+        nextStep: 'split',
+      };
     });
   };
 
   const handleDownload = async (): Promise<void> => {
+    const selectedSource = downloadSourceId !== '' ? downloadSourceId : (downloadSources[0]?.id ?? '');
     const url = downloadUrl.trim();
+    if (selectedSource === '') {
+      setActionError(new Error('当前没有可用的下载来源'));
+      return;
+    }
     if (url === '') {
-      setActionMessage(null);
-      setNextStep(null);
-      setActionError(new Error('请填写 qishuxia 书籍页 URL'));
+      setActionError(new Error('请填写书籍页 URL'));
       return;
     }
     await runAction('download', async () => {
-      const result = await downloadNovel(id, { source: 'qishuxia', url });
-      const clean = result.clean;
-      const summary = clean ? `（清洗：删除噪声行 ${clean.counts.droppedLines}，规范化标题 ${clean.counts.headingNormalized}）` : '';
+      const result = await downloadNovel(id, { source: selectedSource, url });
       return {
-        message: `下载完成：${result.reason}${summary}。`,
+        message: `下载并清洗完成：${result.reason}（${cleanSummary(result.clean)}）。`,
         nextStep: 'split',
       };
     });
@@ -517,149 +594,203 @@ export const NovelPage = ({ id }: { id: string }) => {
     }
   };
 
+  const selectedSource = downloadSourceId !== '' ? downloadSourceId : (downloadSources[0]?.id ?? '');
+  const progress = downloadProgress
+    ? {
+        percent: PHASE_PERCENT[downloadProgress.phase] ?? 20,
+        status: downloadProgress.phase === 'failed' ? ('exception' as const) : ('active' as const),
+        message: downloadProgress.message,
+      }
+    : { percent: 10, status: 'active' as const, message: '正在准备下载…' };
+
   return (
     <section>
       <BookWorkspaceHeader
         id={id}
         title={title ?? id}
         current="novel"
-        lede={
-          <>
-            只获取免费正文章；公告/感言等非正文不进入 raw、不占样本名额。下载失败或未合格样本不写 <code>novelSource</code>/<code>chapters</code>。
-          </>
-        }
+        lede="在这里上传或下载正文、切章并校对。样本只取开头连续前缀；未通过切章的样本不写入事实源。"
       />
 
       {pageError ? <ErrorNotice title="读取书目失败" error={pageError} /> : null}
       <ActionErrorNotice error={actionError} />
       {actionMessage ? (
-        <div className="notice notice-success" role="status">
-          <p className="notice-title">{actionMessage}</p>
-          {nextStep === 'split' ? (
-            <div className="row next-step-row">
-              <button type="button" className="button button-small" onClick={focusSplitSection}>
-                去切章
-              </button>
-            </div>
-          ) : null}
-          {nextStep === 'annotate' ? (
-            <div className="row next-step-row">
-              <NavLink className="button button-small" to={`/novels/${encodeURIComponent(id)}/annotate`}>
-                去标注工作台
-              </NavLink>
-            </div>
-          ) : null}
-        </div>
+        <Alert
+          type="success"
+          showIcon
+          title={actionMessage}
+          description={
+            nextStep === 'split' ? (
+              <Space>
+                <Button size="small" onClick={focusSplitSection}>
+                  去切章
+                </Button>
+              </Space>
+            ) : nextStep === 'annotate' ? (
+              <Space>
+                <Button size="small" onClick={() => navigate(`/novels/${encodeURIComponent(id)}/annotate`)}>
+                  去标注工作台
+                </Button>
+              </Space>
+            ) : null
+          }
+        />
       ) : null}
 
-      <div className="card">
-        <h2 className="card-title">获取与样本状态</h2>
-        <AcquisitionPanel meta={meta} error={metaError} />
-      </div>
+      <Card title="获取与样本状态">
+        <AcquisitionPanel meta={meta} error={metaError} sources={downloadSources} />
+      </Card>
 
-      <div className="split-grid" id="download-section">
-        <div className="card">
-          <h2 className="card-title">上传原始 txt</h2>
-          <p className="small muted">写入 data/raw-novel/{'{id}'}.txt 与本地 meta，只标记待切章，不写事实源。</p>
+      <Row gutter={[16, 16]} id="download-section" align="top">
+        <Col xs={24} lg={12}>
+        <Card title="上传原始 txt">
+          <Typography.Paragraph type="secondary">
+            上传本地 txt 后会保存原件并自动清洗，标记为待切章；接受任意文件名，大小不超过 50 MB，不写入事实源。
+          </Typography.Paragraph>
           <div className="stack">
-            <label className="field">
-              <span className="label-text">本地 txt 文件（任意文件名）</span>
-              <input
-                type="file"
-                accept=".txt,text/plain"
-                onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)}
-              />
-            </label>
-            <label className="row small">
-              <input type="checkbox" checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)} />
-              <span>覆盖已有文件</span>
-            </label>
-            <div className="row">
-              <button type="button" className="button button-primary" onClick={() => void handleUpload()} disabled={busy !== null}>
-                {busy === 'upload' ? '上传中…' : '上传 txt'}
-              </button>
+            <Upload
+              accept=".txt,text/plain"
+              maxCount={1}
+              fileList={uploadFileList}
+              beforeUpload={(file) => {
+                setUploadFile(file as File);
+                setUploadFileList([{ uid: file.uid, name: file.name }]);
+                return false;
+              }}
+              onRemove={() => {
+                setUploadFile(null);
+                setUploadFileList([]);
+                return true;
+              }}
+            >
+              <Button>选择 txt 文件</Button>
+            </Upload>
+            <Checkbox checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)}>
+              覆盖已有文件
+            </Checkbox>
+            <div>
+              <Button type="primary" onClick={() => void handleUpload()} loading={busy === 'upload'} disabled={busy !== null}>
+                上传 txt
+              </Button>
             </div>
           </div>
-        </div>
+        </Card>
+        </Col>
 
-        <div className="card">
-          <h2 className="card-title">{downloadLabel}</h2>
-          <p className="small muted">来源：qishuxia（整本 TXT）。经真实无头浏览器识别书页下载链接并下载，随后自动清洗；样本只取开头连续前缀。</p>
+        <Col xs={24} lg={12}>
+        <Card title={downloadLabel}>
+          <Typography.Paragraph type="secondary">
+            生成书目草稿后可从非官方来源下载整本 TXT；当前来源由来源注册表提供，下载后自动清洗。
+          </Typography.Paragraph>
           <div className="stack">
-            <label className="field">
-              <span className="label-text">书籍页 URL（必填）</span>
-              <input value={downloadUrl} onChange={(event) => setDownloadUrl(event.target.value)} placeholder="https://www.qishuxia.com/book/..." />
-              <span className="small muted">奇书网书籍页地址，例如 https://www.qishuxia.com/book/181483/</span>
-            </label>
-            <div className="notice notice-info">
-              <p className="notice-title">说明</p>
-              <p>起点官方页只读元数据，不抓取章节正文；整本 TXT 只存本机 data/raw-novel（不入库、不进静态产物），不提供绕过登录/付费墙的抓取。</p>
+            <div className="stack">
+              <Typography.Text>来源</Typography.Text>
+              {downloadSources.length > 1 ? (
+                <Select
+                  value={selectedSource}
+                  onChange={(value) => setDownloadSourceId(value)}
+                  options={downloadSources.map((source) => ({ value: source.id, label: source.label }))}
+                />
+              ) : (
+                <Typography.Text>{downloadSources[0]?.label ?? '尚无可用下载来源'}</Typography.Text>
+              )}
             </div>
-            <div className="row">
-              <button
-                type="button"
-                className="button button-primary"
+            <div className="stack">
+              <Typography.Text>书籍页 URL（必填）</Typography.Text>
+              <Input
+                value={downloadUrl}
+                onChange={(event) => setDownloadUrl(event.target.value)}
+                placeholder="https://www.qishuxia.com/book/..."
+              />
+              <Typography.Text type="secondary">例如 https://www.qishuxia.com/book/181483/</Typography.Text>
+            </div>
+            <Alert
+              type="info"
+              showIcon
+              title="说明"
+              description="起点官方页只读元数据，不抓取章节正文；整本 TXT 只保存在本机（不入库、不进静态产物），不提供绕过登录或付费墙的抓取；样本只取开头连续前缀。"
+            />
+            <div>
+              <Button
+                type="primary"
                 onClick={() => void handleDownload()}
-                disabled={busy !== null}
+                loading={busy === 'download'}
+                disabled={busy !== null || selectedSource === '' || downloadUrl.trim() === ''}
               >
-                {busy === 'download' ? '下载中…' : downloadLabel}
-              </button>
+                {downloadLabel}
+              </Button>
             </div>
             {busy === 'download' ? (
               <div className="download-progress" role="status" aria-live="polite">
-                <div className="row-between">
-                  <span>{downloadProgress?.message ?? '正在准备下载…'}</span>
-                </div>
-                <progress className="download-progress-bar" aria-label="下载进度" />
-                <p className="small muted">单次只处理这一本书，经真实无头浏览器同步下载并清洗完成后才写入本地文件。</p>
+                <Space wrap size={8}>
+                  <span>{progress.message}</span>
+                </Space>
+                <Progress percent={progress.percent} status={progress.status} showInfo={false} />
+                <Typography.Text type="secondary">
+                  单次只处理这一本书，经真实无头浏览器下载并清洗完成后才写入本地文件。
+                </Typography.Text>
               </div>
             ) : null}
           </div>
-        </div>
+        </Card>
+        </Col>
+      </Row>
+
+      <div id="split-section" tabIndex={-1}>
+        <Card
+          title="切章与报告"
+          extra={
+            <Space wrap size={8}>
+              <Typography.Text>丢弃前 N 行</Typography.Text>
+              <InputNumber
+                min={0}
+                precision={0}
+                aria-label="丢弃前 N 行"
+                value={dropLeadingLines === '' ? null : Number(dropLeadingLines)}
+                onChange={(value) => setDropLeadingLines(value === null || value === undefined ? '' : String(value))}
+              />
+              <Button type="primary" onClick={() => void handleSplit()} loading={busy === 'split'} disabled={busy !== null}>
+                重新切章
+              </Button>
+            </Space>
+          }
+        >
+          <Typography.Paragraph type="secondary">
+            切章按规则切分并生成报告；判据未通过时不写入样本与事实源，下方列出未通过项。
+          </Typography.Paragraph>
+          <ReportPanel report={report} reportError={reportError} />
+        </Card>
       </div>
 
-      <div className="card" id="split-section" tabIndex={-1}>
-        <div className="row-between">
-          <h2 className="card-title">切章与报告</h2>
-          <div className="row">
-            <label className="row small">
-              <span className="label-text">丢弃前 N 行</span>
-              <input
-                type="number"
-                min={0}
-                value={dropLeadingLines}
-                onChange={(event) => setDropLeadingLines(event.target.value)}
-                placeholder="0"
-              />
-            </label>
-            <button type="button" className="button button-primary" onClick={() => void handleSplit()} disabled={busy !== null}>
-              {busy === 'split' ? '切章中…' : '重新切章'}
-            </button>
+      <Card title="人工排除清单">
+        <Typography.Paragraph type="secondary">
+          保存后由下一次「重新切章」生效；不提供手工合并或拆分章节。
+        </Typography.Paragraph>
+        <div className="stack">
+          <div className="stack">
+            <Typography.Text>永不作为标题的行号（逗号或空格分隔）</Typography.Text>
+            <Input
+              value={excludedLinesInput}
+              onChange={(event) => setExcludedLinesInput(event.target.value)}
+              placeholder="例如 12, 45"
+            />
+          </div>
+          <div className="stack">
+            <Typography.Text>手动边界（每行：章号:起始行:结束行）</Typography.Text>
+            <Input.TextArea
+              value={boundariesInput}
+              onChange={(event) => setBoundariesInput(event.target.value)}
+              placeholder="1:10:80"
+              autoSize={{ minRows: 2, maxRows: 6 }}
+            />
+          </div>
+          <div>
+            <Button onClick={() => void handleSaveExclusions()} loading={busy === 'exclusions'} disabled={busy !== null}>
+              保存排除清单
+            </Button>
           </div>
         </div>
-        <p className="small muted">切章只出规则与报告；判据失败时保留旧样本与事实字段，并在下方列出 failures。</p>
-        <ReportPanel report={report} reportError={reportError} />
-      </div>
-
-      <div className="card">
-        <h2 className="card-title">人工排除清单</h2>
-        <p className="small muted">保存后由下一次「重新切章」生效；不提供手工合并/拆分章节。</p>
-        <div className="form-grid">
-          <label className="field">
-            <span className="label-text">excludedLines（永不作为标题的行号，逗号/空格分隔）</span>
-            <input value={excludedLinesInput} onChange={(event) => setExcludedLinesInput(event.target.value)} placeholder="例如 12, 45" />
-          </label>
-          <label className="field field-full">
-            <span className="label-text">manualBoundaries（每行 index:startLine:endLine）</span>
-            <textarea value={boundariesInput} onChange={(event) => setBoundariesInput(event.target.value)} placeholder="1:10:80" />
-          </label>
-        </div>
-        <div className="row">
-          <button type="button" className="button" onClick={() => void handleSaveExclusions()} disabled={busy !== null}>
-            {busy === 'exclusions' ? '保存中…' : '保存排除清单'}
-          </button>
-        </div>
-      </div>
+      </Card>
     </section>
   );
 };

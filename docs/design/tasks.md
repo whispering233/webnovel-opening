@@ -2,21 +2,10 @@
 
 > 本批卡片按设计文档（commit `fc07942`）拆分；`docs/db/` 与 `packages/schema` 的变更必须在同一 commit 完成。任务卡片只由主会话修改。
 
-### T06 正文获取与切章校对页改造
-- **目标**：正文获取页移除程序侧技术字段；上传接受任意文件名并展示清洗摘要；下载入口使用来源适配器列表与书籍页 URL；进度按阶段展示；切章报告按业务化契约展示（中文判据表、失败/警告、样本统计、候选表四列、人工排除清单；去掉置信度/理由码/规则版本/截断信息）。
-- **改动范围**：`apps/admin/src/web/pages/NovelPage.tsx`；不改 `apps/admin/src/web/api.ts`、不改共享 `ErrorNotice`/`BookWorkspaceHeader`（T08 处理）。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/admin typecheck` 通过；`pnpm --filter ./apps/admin test` 通过。
-  2. 用 `ui-verifier` 在开发服务器实测 `/novels/qidian-1041637443`（及缺失状态书）：上传任意文件名成功并展示清洗摘要；下载入口仅列注册表来源、qishuxia URL 必填；进度阶段文案正确；错误提示展示错误码与具体失败原因；切章报告无置信度/理由码/规则版本/截断信息；页面无路径/SHA/mtime/内部字段名。
-  3. 验收证据（截图/断言）随任务提交说明记录；无阻塞问题。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/30-admin.md#正文获取`、`docs/design/30-admin.md#切章校对`、`docs/design/test.md#手工验收清单`
-
 ### T07 标注工作台改造（宽屏/表单/控件/引文/草稿队列）
 - **目标**：标注工作台按设计改造：视口 ≥1440px 进入宽屏模式（流式最大 1600px，≥1664px 完整 1600px；导航同宽；<1440px 回退 1280px 单栏）；AntD `Splitter` 可拖拽双栏、左侧正文 sticky 独立滚动、右侧 5 层锚点导航；表单字段常显、留空/填值/「无结果」标记；枚举显示 `optionLabels` 中文名、ref 用中文词表选择；位置/引文使用字段旁操作与引文卡片；移除 annotator/sourceRef/偏移/mtime/字段名等技术信息；草稿队列业务化。
 - **改动范围**：`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/pages/AnnotateListPage.tsx`、`apps/admin/src/web/components/annotate/**`；不改 `annotate/model.ts` 的保存数据结构、不改 `apps/admin/src/web/api.ts`、不改共享 `BookWorkspaceHeader`（必要时仅传空 lede）。
-- **依赖**：T06
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck` 通过；`pnpm --filter ./apps/admin test` 通过（含已有 schema/引文/坐标/草稿校验）。
   2. 用 `ui-verifier` 在 `/novels/qidian-1041637443/annotate` 实测并取证：≥1440px 与 <1440px 的布局切换；Splitter 拖拽与 5 层锚点；留空/填值自动已评估/「无结果」absent/na；枚举多选可点击、ref 显示中文名；选中文本→字段旁取选区起点/区间与引用当前选区→引文卡片可删除；界面无 `NN.txt`/observation/dimensionId/valueType/cardinality/sourceRef/mtime 等文案；草稿队列业务化。
@@ -27,7 +16,7 @@
 ### T08 其余后台页面文案清理与 AntD 控件收口
 - **目标**：书目列表、书目编辑、正文列表、数据体检、榜单组件与共享组件清除程序侧技术字段（路径、SHA、mtime、内部字段名、规则版本、接口路径等）；表单控件统一为 Ant Design v6；保留数据体检页的可读文件/字段定位例外。
 - **改动范围**：`apps/admin/src/web/pages/BooksPage.tsx`、`apps/admin/src/web/pages/BookEditPage.tsx`、`apps/admin/src/web/pages/NovelListPage.tsx`、`apps/admin/src/web/pages/CheckPage.tsx`、`apps/admin/src/web/components/ranks/**`、`apps/admin/src/web/components/ErrorNotice.tsx`、`apps/admin/src/web/components/StatusBadge.tsx`、`apps/admin/src/web/components/BookWorkspaceHeader.tsx`、`apps/admin/src/web/components/NavLink.tsx`、`apps/admin/src/web/styles/global.css`（仅必要样式收口）。
-- **依赖**：T06、T07
+- **依赖**：T07
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck`、`pnpm --filter ./apps/admin build`、`pnpm --filter ./apps/admin test` 通过。
   2. 用 `ui-verifier` 抽查 `/books`、`/books/qidian-1041637443/edit`、`/novels`、`/ranks`、`/check`：技术字段（路径/SHA/mtime/内部字段名/规则版本/接口路径）不再展示；数据体检页保留可读文件与字段定位；表单/弹层/表格控件为 Ant Design v6 且视觉保持 tokens（8px 圆角、无阴影、语义色）。
@@ -38,7 +27,7 @@
 ### T09 全量验证与设计文档状态收尾
 - **目标**：全部改造完成后运行全量离线验证，并同步设计文档/README 中「改造设计稿/待实施」状态为已实现，确保文档与代码、schema 与 `docs/db` 一致。
 - **改动范围**：`docs/design/30-admin.md`、`docs/design/10-pipeline.md`、`docs/design/architecture.md`、`docs/api/00-api-index.md`、`docs/api/10-api-admin.md`、`docs/design/test.md`、`README.md`；不改业务代码。
-- **依赖**：T06、T07、T08
+- **依赖**：T07、T08
 - **验收**：
   1. 全量离线自测全绿：`pnpm typecheck`、`pnpm lint`、`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm data:download:test`、`pnpm data:annotate:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/admin test`、`pnpm gate:test`；`pnpm data:check` 通过。
   2. 文档状态与实现一致：设计/接口/README 中不再残留对应能力的「待实施/改造设计稿」标记；`docs/db/` 与 `packages/schema` 字段一致。
@@ -48,5 +37,5 @@
 
 ## 并行与依赖说明
 
-- T06 无未完成依赖；T07 依赖 T06；T08 排在 T06、T07 之后；T09 最后。
+- T07 无未完成依赖；T08 排在 T07 之后；T09 最后。
 - 任何情况下修改 `packages/schema` 的 commit 必须同步包含 `docs/db/` 对应改动。
