@@ -7,7 +7,7 @@
 | 语言 | TypeScript | 6.x | 严格模式，Node 原生类型剥离直跑 TS 脚本 |
 | 包管理 | pnpm workspace | 10.31 | `packageManager` 字段为唯一版本源 |
 | 静态站 | Astro + Tailwind v4 | 7.4 / 4.3 | 综述页零 JS、内容集合直接吃 JSON/Markdown |
-| 后台前端 | Vite + React + Ant Design v6 + Tailwind v4 | 8.4 / 19.3 / 6.7 / 4.3 | 交互密集，SPA 足够；表单/控件/弹层用成熟组件（Ant Design v6 与下方样式集成待实施） |
+| 后台前端 | Vite + React + Ant Design v6 + Tailwind v4 | 8.4 / 19.3 / 6.7 / 4.3 | 交互密集，SPA 足够；表单/控件/弹层用 Ant Design v6 |
 | 后台服务 | Hono | 4.13 | 轻量、运行在 Node |
 | 校验 | Zod | 4.6 | 一份 schema 三用：表单/API、构建期、泄露白名单 |
 | 图表/排版 | 手写 SVG + 论文/数据/工具三变体 token | — | 一张折线图不引入图表库；长文排版不依赖重型组件库 |
@@ -21,7 +21,7 @@
 - 与 Tailwind v4 共存：全局样式文件顶层先声明 `@layer theme, base, antd, components, utilities;` 再 `@import 'tailwindcss';`；根节点必须用 `<StyleProvider layer>`（来自 `@ant-design/cssinjs`，作为直接依赖与 antd 版本对齐）包裹 `<ConfigProvider>`，使 antd 样式降权到 `antd` 层，Tailwind 的 base/utilities 与项目自定义样式可按层覆盖。
 - 不引入 `antd/dist/reset.css`（与 Tailwind preflight 重复）；`message`、`modal`、`notification` 等通过 Ant Design `<App>` 上下文使用，避免静态方法拿不到 `ConfigProvider` 主题。
 - 不启用 `zeroRuntime`（本地单主题 SPA）；若未来启用，必须同时引入 `antd/dist/antd.css` 并放进 `layer(antd)`，否则其权重会高于 `StyleProvider layer` 注入的样式。
-- 在实施 Ant Design 集成时需实测验证：`@layer` 顺序、CSS Variables 注入与 Tailwind preflight/utilities 的计算样式无冲突、`antd lint` 无废弃 API 或可访问性问题；API 查询使用本地 `@ant-design/cli` 与项目 `.agents/skills/antd`。
+- 已实测验证：`@layer` 顺序、CSS Variables 注入与 Tailwind preflight/utilities 的计算样式无冲突；`antd lint` 检查废弃 API 与可访问性；API 查询使用本地 `@ant-design/cli` 与项目 `.agents/skills/antd`；中文 `locale` 与 `dayjs/locale/zh-cn` 同步设置。
 
 ## 包结构
 

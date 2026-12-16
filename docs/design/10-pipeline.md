@@ -389,7 +389,7 @@ pnpm data:split --book <slug>
 pnpm data:annotate:import --book <slug> --file <draft.json>
 ```
 
-- 状态见 §13 命令表：标「改造设计稿 / 设计稿（待实现）」的命令按本设计实施，其余已实现；不提供绕过清洗/切章校验的 `--force` 类开关；
+- 状态见 §13 命令表；不提供绕过清洗/切章校验的 `--force` 类开关；
 - 重新获取是同一命令的平常重跑，不是第二套入口；后台/agent 走等价 API/CLI。
 
 ## 11 标注
@@ -455,13 +455,13 @@ pnpm data:annotate:import --book <slug> --file <draft.json>
 
 | 命令 | 作用 | 状态 |
 | :--- | :--- | :--- |
-| `pnpm data:split --book <id>` | 切章并产出 `_report.json` + 样本 + 写回事实源（仅判据通过） | 改造设计稿（前缀判据、OR 判据、112000、派生指标与本地 meta） |
+| `pnpm data:split --book <id>` | 切章并产出 `_report.json` + 样本 + 写回事实源（仅判据通过） | 已实现（前缀判据、OR 判据、112000、派生指标与本地 meta） |
 | `pnpm data:check` | 全量校验事实源 | 已实现（`--strict` 本机语料复核 / `--ci` 无原文档） |
 | `pnpm data:ranks ...` | 采起点历史月榜 | 已实现 |
 | `pnpm data:books --from-rank <书名> --slug <id>` | 由榜快照生成书目草稿 | 已实现（作者归属规则） |
 | `pnpm data:sources` / `data:enrich` | DaoSearch 平台字典/核心元数据 | 已实现 |
-| `pnpm data:download ...` | 非官方来源整本 TXT 获取/人工导入/raw 清洗与状态记录 | 改造设计稿 |
-| `pnpm data:clean --book <id>` | 用 `.source` 原件重跑 raw 清洗并回写 `.txt`/meta | 设计稿（待实现） |
+| `pnpm data:download ...` | 非官方来源整本 TXT 获取/人工导入/raw 清洗与状态记录 | 已实现 |
+| `pnpm data:clean --book <id>` | 用 `.source` 原件重跑 raw 清洗并回写 `.txt`/meta | 已实现 |
 | `pnpm data:annotate:import ...` | 外部草稿导入校验 | 已实现 |
 | `pnpm data:leak` | 本地泄露自查 | 延后 |
 

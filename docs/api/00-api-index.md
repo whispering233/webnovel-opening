@@ -47,7 +47,7 @@
 
 ## 接口清单
 
-状态列：**已实现**表示当前 `apps/admin/src/server/app.ts` 提供实际路由；**改造设计稿**表示已有路由按本次设计文档改造、尚待实施；**设计稿（待实现）**表示新增设计、当前服务不提供该路由；**未实现**表示仅保留设计稿。
+状态列：**已实现**表示当前 `apps/admin/src/server/app.ts` 提供实际路由；**未实现**表示仅保留设计稿、当前服务不提供该路由。
 
 | 方法 | 路径 | 作用 | 文档 | 状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -59,16 +59,16 @@
 | POST | `/sources/sync` | 同步 DaoSearch 来源到 `platforms.json` | 10-api-admin | 已实现 |
 | GET | `/dictionaries/{name}` | 读字典 | 10-api-admin | 未实现 |
 | PUT | `/dictionaries/{name}` | 写字典 | 10-api-admin | 未实现 |
-| GET | `/novels/{id}/acquisition` | 读取本机获取/清洗/样本状态 | 10-api-admin | 改造设计稿 |
-| GET | `/download-sources` | 列出来源适配器（id / 展示名） | 10-api-admin | 设计稿（待实现） |
-| POST | `/novels/{id}/download` | 通过来源适配器下载整本 TXT 并清洗，或导入本地 txt | 10-api-admin | 改造设计稿 |
-| GET | `/novels/{id}/download/progress` | 读取当前进程内下载/清洗进度（内存态） | 10-api-admin | 改造设计稿 |
+| GET | `/novels/{id}/acquisition` | 读取本机获取/清洗/样本状态 | 10-api-admin | 已实现 |
+| GET | `/download-sources` | 列出来源适配器（id / 展示名） | 10-api-admin | 已实现 |
+| POST | `/novels/{id}/download` | 通过来源适配器下载整本 TXT 并清洗，或导入本地 txt | 10-api-admin | 已实现 |
+| GET | `/novels/{id}/download/progress` | 读取当前进程内下载/清洗进度（内存态） | 10-api-admin | 已实现 |
 | GET | `/novels/{id}/chapter/{no}` | 读本机章节正文 | 10-api-admin | 已实现 |
-| POST | `/novels/{id}/raw` | 上传原始 txt 并运行 raw 清洗管线 | 10-api-admin | 改造设计稿 |
+| POST | `/novels/{id}/raw` | 上传原始 txt 并运行 raw 清洗管线 | 10-api-admin | 已实现 |
 | GET | `/novels/{id}/annotation-drafts` | 列出本地标注草稿 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/annotation-drafts` | 导入/校验标注草稿（不写事实源） | 10-api-admin | 已实现 |
-| GET | `/novels/{id}/split/report` | 切章报告 | 10-api-admin | 改造设计稿 |
-| POST | `/novels/{id}/split` | 触发切章（只读前缀） | 10-api-admin | 改造设计稿 |
+| GET | `/novels/{id}/split/report` | 切章报告 | 10-api-admin | 已实现 |
+| POST | `/novels/{id}/split` | 触发切章（只读前缀） | 10-api-admin | 已实现 |
 | PUT | `/novels/{id}/split/exclusions` | 保存排除清单 | 10-api-admin | 已实现 |
 | GET | `/ranks` | 查询榜单快照（按期视图） | 10-api-admin | 已实现 |
 | GET | `/ranks/history` | 按书查询跨期名次 | 10-api-admin | 已实现 |
