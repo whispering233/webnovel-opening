@@ -23,13 +23,13 @@ const writeJson = (path: string, value: unknown): void => {
 };
 
 const dimensions = [
-  { id: 'goldenFingerFirst', label: '金手指首现', layer: 'position', valueType: 'position', cardinality: 'single', options: null, range: null, refTable: null, source: '测试', isCounterExample: false, notes: null },
-  { id: 'suspenseClose', label: '悬念闭合', layer: 'rhythm', valueType: 'position', cardinality: 'single', options: null, range: null, refTable: null, source: '测试', isCounterExample: false, notes: null },
-  { id: 'incipitFunction', label: '开篇功能', layer: 'form', valueType: 'enum', cardinality: 'single', options: ['coding', 'seducing'], range: null, refTable: null, source: '测试', isCounterExample: false, notes: null },
-  { id: 'openingTrigger', label: '开篇触发', layer: 'plot', valueType: 'ref', cardinality: 'multi', options: null, range: null, refTable: 'motif', source: '测试', isCounterExample: false, notes: null },
-  { id: 'conflictEscalations', label: '冲突升级次数', layer: 'rhythm', valueType: 'number', cardinality: 'single', options: null, range: null, refTable: null, source: '测试', isCounterExample: false, notes: null },
-  { id: 'pushEventRatio', label: '推进占比', layer: 'rhythm', valueType: 'ratio', cardinality: 'single', options: null, range: null, refTable: null, source: '测试', isCounterExample: false, notes: null },
-  { id: 'counterExampleFlags', label: '反例标记', layer: 'paradigm', valueType: 'enum', cardinality: 'multi', options: ['slowBurn'], range: null, refTable: null, source: '测试', isCounterExample: true, notes: null },
+  { id: 'goldenFingerFirst', label: '金手指首现', layer: 'position', valueType: 'position', cardinality: 'single', options: null, optionLabels: null, range: null, refTable: null, source: '测试', isCounterExample: false, notes: null },
+  { id: 'suspenseClose', label: '悬念闭合', layer: 'rhythm', valueType: 'position', cardinality: 'single', options: null, optionLabels: null, range: null, refTable: null, source: '测试', isCounterExample: false, notes: null },
+  { id: 'incipitFunction', label: '开篇功能', layer: 'form', valueType: 'enum', cardinality: 'single', options: ['coding', 'seducing'], optionLabels: { coding: '编码型', seducing: '诱惑型' }, range: null, refTable: null, source: '测试', isCounterExample: false, notes: null },
+  { id: 'openingTrigger', label: '开篇触发', layer: 'plot', valueType: 'ref', cardinality: 'multi', options: null, optionLabels: null, range: null, refTable: 'motif', source: '测试', isCounterExample: false, notes: null },
+  { id: 'conflictEscalations', label: '冲突升级次数', layer: 'rhythm', valueType: 'number', cardinality: 'single', options: null, optionLabels: null, range: null, refTable: null, source: '测试', isCounterExample: false, notes: null },
+  { id: 'pushEventRatio', label: '推进占比', layer: 'rhythm', valueType: 'ratio', cardinality: 'single', options: null, optionLabels: null, range: null, refTable: null, source: '测试', isCounterExample: false, notes: null },
+  { id: 'counterExampleFlags', label: '反例标记', layer: 'paradigm', valueType: 'enum', cardinality: 'multi', options: ['slowBurn'], optionLabels: { slowBurn: '慢热' }, range: null, refTable: null, source: '测试', isCounterExample: true, notes: null },
 ];
 
 const motifs = [
