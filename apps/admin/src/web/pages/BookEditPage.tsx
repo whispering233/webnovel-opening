@@ -175,7 +175,7 @@ export const BookEditPage = ({ id }: { id: string }) => {
         <Card className="form-card" title="基础信息">
           <Form layout="vertical" requiredMark={false}>
             <Row gutter={[16, 0]}>
-              <Col span={12}>
+              <Col span={8}>
                 <Form.Item label="书名">
                   <Input
                     value={book.book.title}
@@ -183,19 +183,24 @@ export const BookEditPage = ({ id }: { id: string }) => {
                   />
                 </Form.Item>
               </Col>
-              <Col span={6}>
+              <Col span={4}>
                 <Form.Item label="平台">
                   <Input value={platformLabel(book.book.platformId)} readOnly />
                 </Form.Item>
               </Col>
-              <Col span={6}>
+              <Col span={4}>
                 <Form.Item label="平台书号">
                   <Input value={book.book.platformBookId} readOnly />
                 </Form.Item>
               </Col>
+              <Col span={8}>
+                <Form.Item label="标识 ID">
+                  <Input className="mono" value={book.book.id} readOnly />
+                </Form.Item>
+              </Col>
             </Row>
             <Row gutter={[16, 0]}>
-              <Col span={8}>
+              <Col span={6}>
                 <Form.Item label="连载状态">
                   <Select
                     value={book.book.status}
@@ -204,7 +209,7 @@ export const BookEditPage = ({ id }: { id: string }) => {
                   />
                 </Form.Item>
               </Col>
-              <Col span={8}>
+              <Col span={6}>
                 <Form.Item label="频道">
                   <Select
                     value={book.book.genderChannel}
@@ -213,7 +218,7 @@ export const BookEditPage = ({ id }: { id: string }) => {
                   />
                 </Form.Item>
               </Col>
-              <Col span={8}>
+              <Col span={6}>
                 <Form.Item label="重要性分层">
                   <Select
                     value={book.book.importanceTier}
@@ -222,18 +227,7 @@ export const BookEditPage = ({ id }: { id: string }) => {
                   />
                 </Form.Item>
               </Col>
-            </Row>
-            <Row gutter={[16, 0]}>
-              <Col span={12}>
-                <Form.Item label="全书字数">
-                  <InputNumber
-                    min={0}
-                    value={book.book.wordCount}
-                    onChange={(value) => patchMeta({ wordCount: value ?? null })}
-                  />
-                </Form.Item>
-              </Col>
-              <Col span={12}>
+              <Col span={6}>
                 <Form.Item label="开书年份">
                   <InputNumber
                     min={1900}
@@ -244,58 +238,89 @@ export const BookEditPage = ({ id }: { id: string }) => {
                 </Form.Item>
               </Col>
             </Row>
-            <Form.Item label="分类（逗号分隔）">
-              <Input
-                value={book.book.platformCategory.join('，')}
-                onChange={(event) => patchMeta({ platformCategory: splitComma(event.target.value) })}
-              />
-            </Form.Item>
-            <Form.Item label="平台标签（逗号分隔）">
-              <Input
-                value={book.book.platformTags.join('，')}
-                onChange={(event) => patchMeta({ platformTags: splitComma(event.target.value) })}
-              />
-            </Form.Item>
-            <Form.Item label="别名（每行一个）">
-              <Input.TextArea
-                rows={3}
-                value={altTitlesText}
-                onChange={(event) => {
-                  setAltTitlesText(event.target.value);
-                  patchMeta({ altTitles: splitLines(event.target.value) });
-                }}
-              />
-            </Form.Item>
-            <Form.Item label="入选理由（每行一条）">
-              <Input.TextArea
-                rows={3}
-                value={includedReasonText}
-                onChange={(event) => {
-                  setIncludedReasonText(event.target.value);
-                  patchMeta({ includedReason: splitLines(event.target.value) });
-                }}
-              />
-            </Form.Item>
-            <Form.Item label="简介">
-              <Input.TextArea
-                rows={4}
-                value={book.book.synopsis ?? ''}
-                onChange={(event) => patchMeta({ synopsis: event.target.value === '' ? null : event.target.value })}
-              />
-            </Form.Item>
-            <Form.Item label="来源链接">
-              <Input
-                value={book.book.sourceUrl ?? ''}
-                onChange={(event) => patchMeta({ sourceUrl: event.target.value === '' ? null : event.target.value })}
-              />
-            </Form.Item>
-            <Form.Item label="备注">
-              <Input.TextArea
-                rows={3}
-                value={book.book.notes ?? ''}
-                onChange={(event) => patchMeta({ notes: event.target.value === '' ? null : event.target.value })}
-              />
-            </Form.Item>
+            <Row gutter={[16, 0]}>
+              <Col span={6}>
+                <Form.Item label="全书字数">
+                  <InputNumber
+                    min={0}
+                    value={book.book.wordCount}
+                    onChange={(value) => patchMeta({ wordCount: value ?? null })}
+                  />
+                </Form.Item>
+              </Col>
+              <Col span={9}>
+                <Form.Item label="分类（逗号分隔）">
+                  <Input
+                    value={book.book.platformCategory.join('，')}
+                    onChange={(event) => patchMeta({ platformCategory: splitComma(event.target.value) })}
+                  />
+                </Form.Item>
+              </Col>
+              <Col span={9}>
+                <Form.Item label="平台标签（逗号分隔）">
+                  <Input
+                    value={book.book.platformTags.join('，')}
+                    onChange={(event) => patchMeta({ platformTags: splitComma(event.target.value) })}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+            <Row gutter={[16, 0]}>
+              <Col span={12}>
+                <Form.Item label="别名（每行一个）">
+                  <Input.TextArea
+                    rows={2}
+                    value={altTitlesText}
+                    onChange={(event) => {
+                      setAltTitlesText(event.target.value);
+                      patchMeta({ altTitles: splitLines(event.target.value) });
+                    }}
+                  />
+                </Form.Item>
+              </Col>
+              <Col span={12}>
+                <Form.Item label="入选理由（每行一条）">
+                  <Input.TextArea
+                    rows={2}
+                    value={includedReasonText}
+                    onChange={(event) => {
+                      setIncludedReasonText(event.target.value);
+                      patchMeta({ includedReason: splitLines(event.target.value) });
+                    }}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+            <Row gutter={[16, 0]}>
+              <Col span={12}>
+                <Form.Item label="简介">
+                  <Input.TextArea
+                    rows={3}
+                    value={book.book.synopsis ?? ''}
+                    onChange={(event) => patchMeta({ synopsis: event.target.value === '' ? null : event.target.value })}
+                  />
+                </Form.Item>
+              </Col>
+              <Col span={12}>
+                <Form.Item label="备注">
+                  <Input.TextArea
+                    rows={3}
+                    value={book.book.notes ?? ''}
+                    onChange={(event) => patchMeta({ notes: event.target.value === '' ? null : event.target.value })}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+            <Row gutter={[16, 0]}>
+              <Col span={24}>
+                <Form.Item label="来源链接">
+                  <Input
+                    value={book.book.sourceUrl ?? ''}
+                    onChange={(event) => patchMeta({ sourceUrl: event.target.value === '' ? null : event.target.value })}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
           </Form>
           <Space wrap>
             <Button

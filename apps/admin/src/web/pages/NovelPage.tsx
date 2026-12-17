@@ -191,6 +191,24 @@ const AcquisitionPanel = ({
     return <ErrorNotice title="读取本地获取状态失败" error={error} />;
   }
   if (!meta) return <Alert type="info" showIcon title="正在读取获取状态…" />;
+  const sourceFileName = meta.sourceFileName?.trim() ?? '';
+  const detailItems = [
+    { key: 'source', label: '来源', children: sourceLabel(meta.source, sources) },
+    ...(sourceFileName === '' ? [] : [{ key: 'sourceFileName', label: '原始文件名', children: sourceFileName }]),
+    {
+      key: 'sourceUrl',
+      label: '来源页面',
+      children: meta.sourceUrl ? (
+        <a href={meta.sourceUrl} target="_blank" rel="noreferrer">
+          {meta.sourceUrl}
+        </a>
+      ) : (
+        '—'
+      ),
+    },
+    { key: 'clean', label: '清洗结果', children: cleanSummary(meta.clean) },
+    { key: 'time', label: '处理时间', children: formatTime(meta.fetchedAt) },
+  ];
   return (
     <div className="stack">
       <Space wrap size={8}>
@@ -205,26 +223,7 @@ const AcquisitionPanel = ({
           下载/导入成功不等于样本合格；章节长度分布等质量判据未通过时，重新下载会得到相同章节，不会改变判据结果。
         </Typography.Text>
       ) : null}
-      <Descriptions
-        size="small"
-        column={2}
-        items={[
-          { key: 'source', label: '来源', children: sourceLabel(meta.source, sources) },
-          {
-            key: 'sourceUrl',
-            label: '来源页面',
-            children: meta.sourceUrl ? (
-              <a href={meta.sourceUrl} target="_blank" rel="noreferrer">
-                {meta.sourceUrl}
-              </a>
-            ) : (
-              '—'
-            ),
-          },
-          { key: 'clean', label: '清洗结果', children: cleanSummary(meta.clean) },
-          { key: 'time', label: '处理时间', children: formatTime(meta.fetchedAt) },
-        ]}
-      />
+      <Descriptions size="small" column={2} items={detailItems} />
     </div>
   );
 };
