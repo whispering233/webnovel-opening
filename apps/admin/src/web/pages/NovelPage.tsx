@@ -4,12 +4,10 @@ import {
   Button,
   Card,
   Checkbox,
-  Col,
   Descriptions,
   Input,
   InputNumber,
   Progress,
-  Row,
   Select,
   Space,
   Table,
@@ -42,6 +40,7 @@ import {
   uploadRaw,
 } from '../api.ts';
 import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
+import { DownloadSearchPanel } from '../components/novels/DownloadSearchPanel.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
 import { navigate } from '../router.ts';
 
@@ -399,7 +398,6 @@ export const NovelPage = ({ id }: { id: string }) => {
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadFileList, setUploadFileList] = useState<UploadFile[]>([]);
   const [overwrite, setOverwrite] = useState(false);
-  const [downloadUrl, setDownloadUrl] = useState('');
   const [dropLeadingLines, setDropLeadingLines] = useState('');
   const [excludedLinesInput, setExcludedLinesInput] = useState('');
   const [boundariesInput, setBoundariesInput] = useState('');
@@ -524,9 +522,9 @@ export const NovelPage = ({ id }: { id: string }) => {
     });
   };
 
-  const handleDownload = async (): Promise<void> => {
+  const handleDownload = async (targetUrl: string): Promise<void> => {
     const selectedSource = downloadSourceId !== '' ? downloadSourceId : (downloadSources[0]?.id ?? '');
-    const url = downloadUrl.trim();
+    const url = targetUrl.trim();
     if (selectedSource === '') {
       setActionError(new Error('当前没有可用的下载来源'));
       return;
@@ -594,6 +592,7 @@ export const NovelPage = ({ id }: { id: string }) => {
   };
 
   const selectedSource = downloadSourceId !== '' ? downloadSourceId : (downloadSources[0]?.id ?? '');
+  const selectedSourceInfo = downloadSources.find((source) => source.id === selectedSource);
   const progress = downloadProgress
     ? {
         percent: PHASE_PERCENT[downloadProgress.phase] ?? 20,
@@ -640,8 +639,54 @@ export const NovelPage = ({ id }: { id: string }) => {
         <AcquisitionPanel meta={meta} error={metaError} sources={downloadSources} />
       </Card>
 
-      <Row gutter={[16, 16]} id="download-section" align="top">
-        <Col xs={24} lg={12}>
+      <div id="download-section" className="stack">
+        <Card title={downloadLabel}>
+          <Typography.Paragraph type="secondary">
+            优先按书名搜索非官方来源的整本 TXT 候选，确认后再下载并自动清洗；也可展开手动填写书籍页链接或直接上传本地 TXT。
+          </Typography.Paragraph>
+          <div className="stack">
+            <div className="stack">
+              <Typography.Text>来源</Typography.Text>
+              {downloadSources.length > 1 ? (
+                <Select
+                  value={selectedSource}
+                  onChange={(value) => setDownloadSourceId(value)}
+                  options={downloadSources.map((source) => ({ value: source.id, label: source.label }))}
+                />
+              ) : (
+                <Typography.Text>{downloadSources[0]?.label ?? '尚无可用下载来源'}</Typography.Text>
+              )}
+            </div>
+            <DownloadSearchPanel
+              bookId={id}
+              bookTitle={title ?? ''}
+              sourceId={selectedSource}
+              searchable={selectedSourceInfo?.searchable === true}
+              hasLocalCorpus={meta !== null}
+              disabled={busy !== null}
+              downloadLabel={downloadLabel}
+              onDownload={handleDownload}
+            />
+            <Alert
+              type="info"
+              showIcon
+              title="说明"
+              description="起点官方页只读元数据，不抓取章节正文；整本 TXT 只保存在本机（不入库、不进静态产物），不提供绕过登录或付费墙的抓取；样本只取开头连续前缀。"
+            />
+            {busy === 'download' ? (
+              <div className="download-progress" role="status" aria-live="polite">
+                <Space wrap size={8}>
+                  <span>{progress.message}</span>
+                </Space>
+                <Progress percent={progress.percent} status={progress.status} showInfo={false} />
+                <Typography.Text type="secondary">
+                  单次只处理这一本书，经真实无头浏览器下载并清洗完成后才写入本地文件。
+                </Typography.Text>
+              </div>
+            ) : null}
+          </div>
+        </Card>
+
         <Card title="上传原始 txt">
           <Typography.Paragraph type="secondary">
             上传本地 txt 后会保存原件并自动清洗，标记为待切章；接受任意文件名，大小不超过 50 MB，不写入事实源。
@@ -677,66 +722,7 @@ export const NovelPage = ({ id }: { id: string }) => {
             </div>
           </div>
         </Card>
-        </Col>
-
-        <Col xs={24} lg={12}>
-        <Card title={downloadLabel}>
-          <Typography.Paragraph type="secondary">
-            生成书目草稿后可从非官方来源下载整本 TXT；当前来源由来源注册表提供，下载后自动清洗。
-          </Typography.Paragraph>
-          <div className="stack">
-            <div className="stack">
-              <Typography.Text>来源</Typography.Text>
-              {downloadSources.length > 1 ? (
-                <Select
-                  value={selectedSource}
-                  onChange={(value) => setDownloadSourceId(value)}
-                  options={downloadSources.map((source) => ({ value: source.id, label: source.label }))}
-                />
-              ) : (
-                <Typography.Text>{downloadSources[0]?.label ?? '尚无可用下载来源'}</Typography.Text>
-              )}
-            </div>
-            <div className="stack">
-              <Typography.Text>书籍页 URL（必填）</Typography.Text>
-              <Input
-                value={downloadUrl}
-                onChange={(event) => setDownloadUrl(event.target.value)}
-                placeholder="https://www.qishuxia.com/book/..."
-              />
-              <Typography.Text type="secondary">例如 https://www.qishuxia.com/book/181483/</Typography.Text>
-            </div>
-            <Alert
-              type="info"
-              showIcon
-              title="说明"
-              description="起点官方页只读元数据，不抓取章节正文；整本 TXT 只保存在本机（不入库、不进静态产物），不提供绕过登录或付费墙的抓取；样本只取开头连续前缀。"
-            />
-            <div>
-              <Button
-                type="primary"
-                onClick={() => void handleDownload()}
-                loading={busy === 'download'}
-                disabled={busy !== null || selectedSource === '' || downloadUrl.trim() === ''}
-              >
-                {downloadLabel}
-              </Button>
-            </div>
-            {busy === 'download' ? (
-              <div className="download-progress" role="status" aria-live="polite">
-                <Space wrap size={8}>
-                  <span>{progress.message}</span>
-                </Space>
-                <Progress percent={progress.percent} status={progress.status} showInfo={false} />
-                <Typography.Text type="secondary">
-                  单次只处理这一本书，经真实无头浏览器下载并清洗完成后才写入本地文件。
-                </Typography.Text>
-              </div>
-            ) : null}
-          </div>
-        </Card>
-        </Col>
-      </Row>
+      </div>
 
       <div id="split-section" tabIndex={-1}>
         <Card

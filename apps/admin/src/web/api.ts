@@ -61,7 +61,26 @@ export type AcquisitionMeta = {
   attempts: Attempt[];
 };
 
-export type DownloadSourceInfo = { id: string; label: string };
+export type DownloadSourceInfo = { id: string; label: string; searchable: boolean };
+
+export type DownloadSearchCandidate = {
+  bookId: string;
+  bookUrl: string;
+  title: string;
+  author: string;
+  category: string;
+  latestChapter: string;
+  updatedAt: string;
+  titleMatch: boolean;
+  authorMatch: boolean;
+};
+
+export type DownloadSearchResult = {
+  source: string;
+  query: string;
+  target: { title: string; authors: string[] };
+  candidates: DownloadSearchCandidate[];
+};
 
 export type SplitCandidate = {
   lineNo: number;
@@ -370,6 +389,12 @@ export const uploadRaw = (id: string, file: File, overwrite: boolean): Promise<u
 
 export const downloadNovel = (id: string, payload: { source: string; url?: string }): Promise<AcquisitionMeta> =>
   apiFetch(`/novels/${encodeURIComponent(id)}/download`, jsonInit('POST', payload));
+
+export const searchDownloadVersions = (
+  id: string,
+  payload: { source: string; query: string },
+): Promise<DownloadSearchResult> =>
+  apiFetch<DownloadSearchResult>(`/novels/${encodeURIComponent(id)}/download/search`, jsonInit('POST', payload));
 
 export const getDownloadProgress = (id: string): Promise<DownloadProgress> =>
   apiFetch<DownloadProgress>(`/novels/${encodeURIComponent(id)}/download/progress`);
