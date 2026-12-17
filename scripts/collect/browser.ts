@@ -264,6 +264,120 @@ const waitForDownloadedFile = async (downloadDir: string, timeoutMs: number): Pr
   throw new Error('浏览器下载超时或没有产生文件');
 };
 
+export type SearchFormViaBrowserInput = {
+  pageUrl: string;
+  fieldName: string;
+  query: string;
+  browserPath: string;
+  timeoutMs?: number;
+  cleanup?: (dir: string) => void | Promise<void>;
+};
+
+export const buildSearchFormScript = (fieldName: string, query: string): string => `(() => {
+  const field = ${JSON.stringify(fieldName)};
+  const value = ${JSON.stringify(query)};
+  const input = [...document.querySelectorAll('input')].find((item) => item.name === field);
+  if (!input) return { ok: false, reason: '未找到搜索输入框' };
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+  if (setter) setter.call(input, value);
+  else input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  const form = input.form ?? input.closest('form');
+  if (!form) return { ok: false, reason: '未找到搜索表单' };
+  const button = form.querySelector('button, input[type="submit"], input[type="button"]');
+  if (button) {
+    setTimeout(() => { button.click(); }, 0);
+    return { ok: true, mode: 'button' };
+  }
+  setTimeout(() => {
+    if (typeof form.requestSubmit === 'function') form.requestSubmit();
+    else form.submit();
+  }, 0);
+  return { ok: true, mode: 'form' };
+})()`;
+
+type EvaluateResult = {
+  result?: { value?: unknown };
+  exceptionDetails?: { text?: string; exception?: { description?: string } };
+};
+
+export const searchFormViaBrowser = async (input: SearchFormViaBrowserInput): Promise<string> => {
+  if (!/^https?:\/\//u.test(input.pageUrl)) {
+    throw new Error(`只接受 http(s) 地址，收到：${input.pageUrl}`);
+  }
+  if (!isAbsolute(input.browserPath) || !existsSync(input.browserPath)) {
+    throw new Error(`浏览器路径不可用：${input.browserPath}`);
+  }
+  if (input.fieldName.trim() === '') throw new Error('搜索表单字段名不能为空');
+  const timeoutMs = input.timeoutMs ?? 60_000;
+  const profileDir = mkdtempSync(join(tmpdir(), 'search-form-profile-'));
+  const child = spawn(
+    input.browserPath,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-sandbox',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profileDir}`,
+      'about:blank',
+    ],
+    { stdio: 'ignore', shell: false },
+  );
+  let wsClient: Awaited<ReturnType<typeof connectCdp>> | null = null;
+  try {
+    const port = await waitForCdpPort(profileDir, Math.min(timeoutMs, 15_000));
+    const targets = (await fetch(`http://127.0.0.1:${port}/json/list`).then((response) => response.json())) as Array<{
+      type?: string;
+      webSocketDebuggerUrl?: string;
+    }>;
+    const page = targets.find((target) => target.type === 'page' && typeof target.webSocketDebuggerUrl === 'string');
+    if (!page?.webSocketDebuggerUrl) throw new Error('浏览器没有可用的页面调试目标');
+    wsClient = await connectCdp(page.webSocketDebuggerUrl);
+    await wsClient.send('Page.enable');
+    await wsClient.send('Runtime.enable');
+    const openStart = wsClient.events.length;
+    await wsClient.send('Page.navigate', { url: input.pageUrl });
+    await waitForLoad(wsClient.events, openStart, timeoutMs);
+    const submitStart = wsClient.events.length;
+    const filled = (await wsClient.send('Runtime.evaluate', {
+      expression: buildSearchFormScript(input.fieldName, input.query),
+      returnByValue: true,
+    })) as EvaluateResult;
+    if (filled.exceptionDetails) {
+      const detail = filled.exceptionDetails.exception?.description ?? filled.exceptionDetails.text ?? '未知错误';
+      throw new Error(`搜索表单填写失败：${detail}`);
+    }
+    const fillValue = filled.result?.value as { ok?: boolean; reason?: string } | undefined;
+    if (!fillValue?.ok) throw new Error(`搜索表单提交失败：${fillValue?.reason ?? '未知原因'}`);
+    await waitForLoad(wsClient.events, submitStart, timeoutMs);
+    const deadline = Date.now() + Math.min(timeoutMs, 5_000);
+    for (;;) {
+      const rendered = (await wsClient.send('Runtime.evaluate', {
+        expression: 'document.documentElement.outerHTML',
+        returnByValue: true,
+      })) as EvaluateResult;
+      const html = typeof rendered.result?.value === 'string' ? rendered.result.value : '';
+      if (html.includes('txt-list-row5') || html.includes('间隔时间不得少于') || Date.now() >= deadline) return html;
+      await sleep(100);
+    }
+  } finally {
+    try {
+      wsClient?.close();
+    } catch {
+      noop();
+    }
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      noop();
+    }
+    await safeRemoveTempDir(profileDir, input.cleanup);
+  }
+};
+
 export const fetchBytesViaBrowser = async (input: FetchBytesInput): Promise<FetchBytesResult> => {
   if (!/^https?:\/\//u.test(input.url)) {
     throw new Error(`只接受 http(s) 地址，收到：${input.url}`);

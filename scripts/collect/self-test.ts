@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { resolveBrowser, fetchDom, spawnOnce, type SpawnFn } from './browser.ts';
+import { runInNewContext } from 'node:vm';
+import { buildSearchFormScript, resolveBrowser, fetchDom, spawnOnce, type SpawnFn } from './browser.ts';
 import { buildRankUrl, expandPeriods, PageStructureError, parseRankPage } from './qidian-rank.ts';
 import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
 import { collectBoard, type CollectDeps } from './collect.ts';
@@ -960,6 +961,45 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     log: () => {},
   });
   check('runEnrich：二次运行不写盘', !secondOutcome.changed && writes === 1, `${writes} ${JSON.stringify(secondOutcome)}`);
+}
+
+{
+  const events: string[] = [];
+  let clicked = false;
+  let submitted = false;
+  const form = {
+    querySelector: () => ({ click: () => { clicked = true; } }),
+    requestSubmit: () => { submitted = true; },
+    submit: () => { submitted = true; },
+  };
+  const input = {
+    name: 'searchkey',
+    value: '',
+    form,
+    dispatchEvent: (event: { type: string }) => {
+      events.push(event.type);
+      return true;
+    },
+  };
+  const sandbox = {
+    document: { querySelectorAll: () => [input] },
+    window: { HTMLInputElement: { prototype: {} } },
+    Event: class {
+      type: string;
+      constructor(type: string) {
+        this.type = type;
+      }
+    },
+    setTimeout: (callback: () => void) => { callback(); },
+  };
+  const result = runInNewContext(buildSearchFormScript('searchkey', '捞尸人'), sandbox) as { ok?: boolean; mode?: string };
+  check(
+    'searchForm：脚本填写输入并点击搜索按钮',
+    result.ok === true && result.mode === 'button' && input.value === '捞尸人' && clicked && !submitted && events.join('|') === 'input|change',
+    JSON.stringify({ result, input, events, clicked, submitted }),
+  );
+  const missing = runInNewContext(buildSearchFormScript('searchkey', '不存在'), { ...sandbox, document: { querySelectorAll: () => [] } }) as { ok?: boolean; reason?: string };
+  check('searchForm：找不到输入框返回可读原因', missing.ok === false && missing.reason === '未找到搜索输入框', JSON.stringify(missing));
 }
 
 const failed = results.filter((item) => !item.ok);
