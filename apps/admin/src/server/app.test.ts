@@ -1231,6 +1231,83 @@ test('GET /books 汇总 assessedDimensionCount', async () => {
   }
 });
 
+test('GET /books 派生 sampleStage 六态', async () => {
+  const root = makeRoot();
+  try {
+    const rawDir = join(root, 'data', 'raw-novel');
+    mkdirSync(rawDir, { recursive: true });
+    const writeBook = (id: string): void => {
+      writeFileSync(join(root, 'data/library/books', `${id}.json`), `${JSON.stringify(baseBook(id), null, 2)}\n`, 'utf8');
+    };
+    const writeMeta = (id: string, status: 'qualified' | 'unqualified', reason: string, attempts: unknown[] = []): void => {
+      writeFileSync(
+        join(rawDir, `${id}.meta.json`),
+        JSON.stringify({
+          bookId: id,
+          source: 'manual',
+          sourceUrl: null,
+          fetchedAt: '2026-12-15T00:00:00Z',
+          sourceFileName: null,
+          sourceSha256: null,
+          rawFileName: null,
+          rawSha256: null,
+          clean: null,
+          status,
+          reason,
+          attempts,
+        }),
+        'utf8',
+      );
+    };
+    writeBook('stage-missing');
+    writeBook('stage-invalid');
+    writeFileSync(join(rawDir, 'stage-invalid.meta.json'), '{', 'utf8');
+    writeBook('stage-qualified');
+    writeMeta('stage-qualified', 'qualified', '样本合格（30 章 / 60000 字），切章判据全部通过');
+    const pendingReasons = ['已下载并清洗，待切章', '已上传，待切章', '已导入，待切章', '已重新清洗，待切章'];
+    pendingReasons.forEach((reason, index) => {
+      const id = `stage-pending-${index + 1}`;
+      writeBook(id);
+      writeMeta(
+        id,
+        'unqualified',
+        reason,
+        index === 0
+          ? [{ at: '2026-12-15T00:00:00Z', action: 'download', source: 'qishuxia', outcome: 'failed', status: 'unqualified', reason: '下载失败：重试失败' }]
+          : [],
+      );
+    });
+    writeBook('stage-split-1');
+    writeMeta('stage-split-1', 'unqualified', '切章判据未通过：median: 100 (1500–10000)');
+    writeBook('stage-split-2');
+    writeMeta('stage-split-2', 'unqualified', '写回事实源校验失败：不合法');
+    writeBook('stage-failed');
+    writeMeta('stage-failed', 'unqualified', '下载失败：EPERM, Permission denied');
+
+    const app = createApp({ root, now: () => '2026-12-15T00:00:00Z' });
+    const call = await jsonCall(app, '/api/books');
+    const books = dataOf<Array<{ id: string; sampleStatus: string; sampleReason: string; sampleStage: string }>>(call);
+    const byId = new Map(books.map((book) => [book.id, book]));
+    assert.equal(byId.get('stage-missing')?.sampleStage, 'missing');
+    assert.equal(byId.get('stage-missing')?.sampleStatus, 'missing');
+    assert.equal(byId.get('stage-invalid')?.sampleStage, 'invalid');
+    assert.equal(byId.get('stage-invalid')?.sampleStatus, 'unqualified');
+    assert.equal(byId.get('stage-invalid')?.sampleReason.startsWith('本地获取状态解析失败：'), true);
+    assert.equal(byId.get('stage-qualified')?.sampleStage, 'qualified');
+    assert.equal(byId.get('stage-qualified')?.sampleStatus, 'qualified');
+    for (let index = 1; index <= pendingReasons.length; index += 1) {
+      assert.equal(byId.get(`stage-pending-${index}`)?.sampleStage, 'pending_split');
+      assert.equal(byId.get(`stage-pending-${index}`)?.sampleStatus, 'unqualified');
+    }
+    assert.equal(byId.get('stage-split-1')?.sampleStage, 'split_failed');
+    assert.equal(byId.get('stage-split-2')?.sampleStage, 'split_failed');
+    assert.equal(byId.get('stage-failed')?.sampleStage, 'failed');
+    assert.equal(byId.get('stage-failed')?.sampleReason, '下载失败：EPERM, Permission denied');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('后台空态与提示文案不含命令行指令', () => {
   const cliToken = ['p', 'n', 'p', 'm'].join('');
   const booksPage = readFileSync(join(repoRoot, 'apps/admin/src/web/pages/BooksPage.tsx'), 'utf8');

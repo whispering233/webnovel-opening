@@ -108,16 +108,42 @@ const loadAuthorNames = (root: string): Map<string, string> => {
   }
 };
 
-const sampleStatusOf = (root: string, bookId: string): { sampleStatus: 'qualified' | 'unqualified' | 'missing'; sampleReason: string } => {
+type SampleStage = 'qualified' | 'pending_split' | 'split_failed' | 'failed' | 'missing' | 'invalid';
+
+const PENDING_SPLIT_REASONS = new Set([
+  '已下载并清洗，待切章',
+  '已上传，待切章',
+  '已导入，待切章',
+  '已重新清洗，待切章',
+]);
+
+const SPLIT_FAILED_PREFIXES = ['切章判据未通过：', '写回事实源校验失败：'];
+
+const sampleStageFromMeta = (status: 'qualified' | 'unqualified', reason: string): SampleStage => {
+  if (status === 'qualified') return 'qualified';
+  const trimmed = reason.trim();
+  if (PENDING_SPLIT_REASONS.has(trimmed)) return 'pending_split';
+  if (SPLIT_FAILED_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return 'split_failed';
+  return 'failed';
+};
+
+const sampleStatusOf = (
+  root: string,
+  bookId: string,
+): { sampleStatus: 'qualified' | 'unqualified' | 'missing'; sampleReason: string; sampleStage: SampleStage } => {
   const metaPath = join(root, 'data', 'raw-novel', `${bookId}.meta.json`);
   if (!existsSync(metaPath)) {
-    return { sampleStatus: 'missing', sampleReason: '本地无获取状态（data/raw-novel/{id}.meta.json 缺失）' };
+    return { sampleStatus: 'missing', sampleReason: '本地无获取状态（data/raw-novel/{id}.meta.json 缺失）', sampleStage: 'missing' };
   }
   try {
     const meta = parseAcquisitionMeta(readFileSync(metaPath, 'utf8'));
-    return { sampleStatus: meta.status, sampleReason: meta.reason };
+    return { sampleStatus: meta.status, sampleReason: meta.reason, sampleStage: sampleStageFromMeta(meta.status, meta.reason) };
   } catch (error) {
-    return { sampleStatus: 'unqualified', sampleReason: `本地获取状态解析失败：${(error as Error).message}` };
+    return {
+      sampleStatus: 'unqualified',
+      sampleReason: `本地获取状态解析失败：${(error as Error).message}`,
+      sampleStage: 'invalid',
+    };
   }
 };
 
@@ -212,6 +238,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         sourceUrl: data.book.sourceUrl,
         sampleStatus: local.sampleStatus,
         sampleReason: local.sampleReason,
+        sampleStage: local.sampleStage,
       });
     }
     return c.json(ok(books));
