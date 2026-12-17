@@ -2,27 +2,40 @@
   "book": {
     "id": "qidian-1035420986",
     "title": "玄鉴仙族",
-    "altTitles": [],
+    "altTitles": [
+      "The Immortal Xuan Clan",
+      "TML",
+      "Xuanjian Immortal Clan"
+    ],
     "platformId": "qidian",
     "platformBookId": "1035420986",
     "platformCategory": [
       "仙侠",
       "修真文明"
     ],
-    "platformTags": [],
+    "platformTags": [
+      "经营",
+      "家族",
+      "家族修仙",
+      "群像",
+      "无系统",
+      "杀伐果断",
+      "谋略",
+      "穿越"
+    ],
     "status": "serializing",
-    "genderChannel": "unknown",
-    "wordCount": null,
-    "publishStartYear": null,
-    "synopsis": null,
+    "genderChannel": "male",
+    "wordCount": 6609452,
+    "publishStartYear": 2022,
+    "synopsis": "陆江仙熬夜猝死，残魂却附在了一面满是裂痕的青灰色铜镜上，飘落到了浩瀚无垠的修仙世界。\n\n凶险难测的大黎山，眉尺河旁小小的村落，一个小家族拾到了这枚镜子，于是传仙道授仙法，开启波澜壮阔的新时代。",
     "importanceTier": "untiered",
     "includedReason": [
       "由榜单快照生成，待确认"
     ],
-    "sourceKind": "crawl",
-    "sourceUrl": null,
+    "sourceKind": "api",
+    "sourceUrl": "https://daosearch.io/qidian/book/1035420986/the-mirror-legacy",
     "createdAt": "2026-12-15",
-    "updatedAt": "2026-12-15",
+    "updatedAt": "2026-12-17",
     "notes": "由榜单快照生成，待人工确认"
   },
   "authors": [
@@ -32,9 +45,567 @@
       "order": 1
     }
   ],
-  "novelSource": null,
-  "chapters": [],
+  "novelSource": {
+    "acquiredFrom": "qishuxia",
+    "acquiredAt": "2026-12-17",
+    "rawFileName": "qidian-1035420986.txt",
+    "rawSha256": "c07fccc46fe7c43de313722a18a024e43b141c2aa2f8328cc7bf49b4b5ba8392",
+    "encoding": "gb18030",
+    "chapterCount": 30,
+    "totalCharCount": 63318,
+    "sampledChapterCount": 30,
+    "sampledCharCount": 63312,
+    "droppedLineCount": 435,
+    "rawCleanRuleVersion": "raw-clean-v1",
+    "splitRuleVersion": "split-v3",
+    "splitPolicy": {
+      "dropLeadingLines": 0,
+      "excludedLines": [],
+      "manualBoundaries": []
+    },
+    "notes": null
+  },
+  "chapters": [
+    {
+      "index": 1,
+      "title": "初入",
+      "charCount": 1631,
+      "charLength": 1678,
+      "cumulativeCharCount": 1631,
+      "sha256": "f3c6014b93317ef5b0973a4073191d3f2ffe8322d6cf7abb97cc89b57d66d0d0",
+      "fileName": "01.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.163,
+        "paragraphCount": 45,
+        "avgSentenceLength": 33.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 2,
+      "title": "李家",
+      "charCount": 2061,
+      "charLength": 2118,
+      "cumulativeCharCount": 3692,
+      "sha256": "3d94e4b20243b1c55e871d665b30d649236e4ff44f5df0d6fd4ff50f7edc48ce",
+      "fileName": "02.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.154,
+        "paragraphCount": 55,
+        "avgSentenceLength": 33.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 3,
+      "title": "鉴子",
+      "charCount": 2149,
+      "charLength": 2217,
+      "cumulativeCharCount": 5841,
+      "sha256": "81b882fc1496cb7fcb3588fc7b1ca7efe2ca97195d7c1324756fab91ea1125ce",
+      "fileName": "03.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.168,
+        "paragraphCount": 66,
+        "avgSentenceLength": 27.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 4,
+      "title": "李叶盛",
+      "charCount": 2071,
+      "charLength": 2144,
+      "cumulativeCharCount": 7912,
+      "sha256": "0e12538a888d129389dbaec97155116945b276fe2f61656eb81094a9d360c78e",
+      "fileName": "04.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.332,
+        "paragraphCount": 71,
+        "avgSentenceLength": 25.5,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 5,
+      "title": "仙缘难得",
+      "charCount": 2011,
+      "charLength": 2077,
+      "cumulativeCharCount": 9923,
+      "sha256": "d835ba67de721fd52427d9610b79e6d0b8d738cf987fb34b0ac2d5767c198df7",
+      "fileName": "05.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.322,
+        "paragraphCount": 64,
+        "avgSentenceLength": 26.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 6,
+      "title": "玉石",
+      "charCount": 2017,
+      "charLength": 2076,
+      "cumulativeCharCount": 11940,
+      "sha256": "b564c3022f49b862d6e02f1e72c8add025b0ba3f4e247e538dd9db5e1eeb40e2",
+      "fileName": "06.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.218,
+        "paragraphCount": 57,
+        "avgSentenceLength": 30.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 7,
+      "title": "法诀",
+      "charCount": 2043,
+      "charLength": 2095,
+      "cumulativeCharCount": 13983,
+      "sha256": "14e629b585467b9f1ea73c977374a95fe7aaa403d1aa56502fc5eb471484d64c",
+      "fileName": "07.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.095,
+        "paragraphCount": 50,
+        "avgSentenceLength": 33,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 8,
+      "title": "接引法",
+      "charCount": 2024,
+      "charLength": 2081,
+      "cumulativeCharCount": 16007,
+      "sha256": "c06356729eff012e3978ab0c40f3439c78f3d88a6d3973cf6ef7f8d2a14caed9",
+      "fileName": "08.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.174,
+        "paragraphCount": 55,
+        "avgSentenceLength": 31.5,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 9,
+      "title": "白丸",
+      "charCount": 2037,
+      "charLength": 2102,
+      "cumulativeCharCount": 18044,
+      "sha256": "3bb43b6eb3d78be0476d039960c0cb711262e2f4c858a917107733f7d0ec84c0",
+      "fileName": "09.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.22,
+        "paragraphCount": 63,
+        "avgSentenceLength": 27.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 10,
+      "title": "结亲",
+      "charCount": 2017,
+      "charLength": 2093,
+      "cumulativeCharCount": 20061,
+      "sha256": "f483c8c943fd87eb30479fd2f95df458bf23732fd14b8acb6664db46c9850a5e",
+      "fileName": "10.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.299,
+        "paragraphCount": 74,
+        "avgSentenceLength": 24.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 11,
+      "title": "夏至",
+      "charCount": 2295,
+      "charLength": 2378,
+      "cumulativeCharCount": 22356,
+      "sha256": "3c5c55dfa1e5319028ba18c776dda45f7d9b1b8bdbc02c5044cb9676cb9b4a1c",
+      "fileName": "11.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.319,
+        "paragraphCount": 81,
+        "avgSentenceLength": 29.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 12,
+      "title": "金光术",
+      "charCount": 2064,
+      "charLength": 2142,
+      "cumulativeCharCount": 24420,
+      "sha256": "8fdeec86c2e6cb959c3c6bb75b4d59b44cc2fbf117d2ed25de7db56a731a0d59",
+      "fileName": "12.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.228,
+        "paragraphCount": 76,
+        "avgSentenceLength": 25.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 13,
+      "title": "杀人",
+      "charCount": 2027,
+      "charLength": 2091,
+      "cumulativeCharCount": 26447,
+      "sha256": "7cbba10f44189be1eae312af590d40ce7d5a3efc554871559a19b61c28a63457",
+      "fileName": "13.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.206,
+        "paragraphCount": 62,
+        "avgSentenceLength": 31.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 14,
+      "title": "长湖与项平",
+      "charCount": 2152,
+      "charLength": 2227,
+      "cumulativeCharCount": 28599,
+      "sha256": "cd0f5159b1c810836a64ec5096a3f48fe1965fbbe3634870bc5ab9ed0ebaf307",
+      "fileName": "14.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.296,
+        "paragraphCount": 73,
+        "avgSentenceLength": 27.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 15,
+      "title": "难民",
+      "charCount": 2181,
+      "charLength": 2242,
+      "cumulativeCharCount": 30780,
+      "sha256": "e1ee6301a2d2322f3b3b9956451ba2922343e1880d32222115e6d333b20f54c1",
+      "fileName": "15.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.202,
+        "paragraphCount": 59,
+        "avgSentenceLength": 36.5,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 16,
+      "title": "孽缘 上",
+      "charCount": 2038,
+      "charLength": 2110,
+      "cumulativeCharCount": 32818,
+      "sha256": "718ada391e4dbb7324400bb60f45b00a150b633e4236bbe77eebdb6cbd67b69a",
+      "fileName": "16.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.114,
+        "paragraphCount": 69,
+        "avgSentenceLength": 27.5,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 17,
+      "title": "孽缘 下",
+      "charCount": 2033,
+      "charLength": 2099,
+      "cumulativeCharCount": 34851,
+      "sha256": "851022a71826c2e6dcf4f0b90ac52b59d363a1e6b920f8a37d3c6e0a708e567e",
+      "fileName": "17.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.177,
+        "paragraphCount": 63,
+        "avgSentenceLength": 37.2,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 18,
+      "title": "三年",
+      "charCount": 2018,
+      "charLength": 2087,
+      "cumulativeCharCount": 36869,
+      "sha256": "9a61c64df463adeb3281a0a50e92b8a5293afb1f70cb75e1defa70e7087d8ffc",
+      "fileName": "18.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.28,
+        "paragraphCount": 67,
+        "avgSentenceLength": 30.8,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 19,
+      "title": "修士",
+      "charCount": 2024,
+      "charLength": 2076,
+      "cumulativeCharCount": 38893,
+      "sha256": "0ea3c37d619b11bed34a084f671c637f1de6ce6d62ffee30da51fe9be31686ac",
+      "fileName": "19.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.23,
+        "paragraphCount": 50,
+        "avgSentenceLength": 41.1,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 20,
+      "title": "拜师",
+      "charCount": 2014,
+      "charLength": 2078,
+      "cumulativeCharCount": 40907,
+      "sha256": "9b0b4c25566951c738411e60e940c3b3e4405de1b0a5b28c9428e1d9411e7bc7",
+      "fileName": "20.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.449,
+        "paragraphCount": 62,
+        "avgSentenceLength": 47.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 21,
+      "title": "整合势力",
+      "charCount": 2039,
+      "charLength": 2110,
+      "cumulativeCharCount": 42946,
+      "sha256": "ac11827192956afdbb49243e6ebf386b6083c1b96ac528fe1c88bce17554c704",
+      "fileName": "21.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.318,
+        "paragraphCount": 69,
+        "avgSentenceLength": 32.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 22,
+      "title": "仙宗",
+      "charCount": 2023,
+      "charLength": 2092,
+      "cumulativeCharCount": 44969,
+      "sha256": "1b159ebcd2f64a6531c7b142ba38e6c82c0f0a35f73aed67c04789d04d4b066a",
+      "fileName": "22.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.502,
+        "paragraphCount": 67,
+        "avgSentenceLength": 32.5,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 23,
+      "title": "灵窍",
+      "charCount": 4084,
+      "charLength": 4222,
+      "cumulativeCharCount": 49053,
+      "sha256": "c2034cbe68e2f73aa0c648447551172d5b201b4d1617ced5ff94f5f969aa7858",
+      "fileName": "23.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.248,
+        "paragraphCount": 135,
+        "avgSentenceLength": 32.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 24,
+      "title": "果子",
+      "charCount": 2013,
+      "charLength": 2082,
+      "cumulativeCharCount": 51066,
+      "sha256": "bab1955936c1da6d8ff9f65859f4fb4b1dd3e505037eaf90c5dead2166bd0e75",
+      "fileName": "24.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.443,
+        "paragraphCount": 67,
+        "avgSentenceLength": 31.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 25,
+      "title": "长虫",
+      "charCount": 2092,
+      "charLength": 2160,
+      "cumulativeCharCount": 53158,
+      "sha256": "38bfd6be986918c96d5b15e2f5194e872c3b724cf27bb7b0f019dd990e7c7f9d",
+      "fileName": "25.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.195,
+        "paragraphCount": 66,
+        "avgSentenceLength": 36.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 26,
+      "title": "承福",
+      "charCount": 2014,
+      "charLength": 2069,
+      "cumulativeCharCount": 55172,
+      "sha256": "03ad123a9e69f169a16fcec0bda8accc01770160216aea2b822b32b75b495921",
+      "fileName": "26.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.327,
+        "paragraphCount": 53,
+        "avgSentenceLength": 42.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 27,
+      "title": "万家",
+      "charCount": 2018,
+      "charLength": 2090,
+      "cumulativeCharCount": 57190,
+      "sha256": "4aaa11ad308eba8d68a1519de71b53f12a84091c0005a569a3585a1fe9b5e715",
+      "fileName": "27.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.416,
+        "paragraphCount": 70,
+        "avgSentenceLength": 33.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 28,
+      "title": "求援",
+      "charCount": 2053,
+      "charLength": 2128,
+      "cumulativeCharCount": 59243,
+      "sha256": "9917a672673fa19fccfcad69d51bec72b60eef6e8dd764e8f24818dfaf10d3cb",
+      "fileName": "28.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.534,
+        "paragraphCount": 73,
+        "avgSentenceLength": 30.9,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 29,
+      "title": "商讨",
+      "charCount": 2031,
+      "charLength": 2087,
+      "cumulativeCharCount": 61274,
+      "sha256": "503d12004f2662eb1833b9b0eb68ab958145d5bac287753fe3e99c31f1bf01c0",
+      "fileName": "29.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.467,
+        "paragraphCount": 54,
+        "avgSentenceLength": 42.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 30,
+      "title": "万天仓",
+      "charCount": 2038,
+      "charLength": 2121,
+      "cumulativeCharCount": 63312,
+      "sha256": "6cab2c3e3c44d8daafe6cb888103b258d831d8a67ea34c20d84b7866d04aa480",
+      "fileName": "30.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.455,
+        "paragraphCount": 81,
+        "avgSentenceLength": 33.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    }
+  ],
   "observations": [],
   "evidences": [],
-  "metrics": []
+  "metrics": [
+    {
+      "metricKey": "monthly_votes",
+      "value": 50884,
+      "unit": null,
+      "period": "month",
+      "observedAt": "2026-12-16T21:15:04Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1035420986/the-mirror-legacy"
+    },
+    {
+      "metricKey": "recommendation_votes",
+      "value": 7482913,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-16T21:15:04Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1035420986/the-mirror-legacy"
+    },
+    {
+      "metricKey": "fans",
+      "value": 22237848,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-16T21:15:04Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1035420986/the-mirror-legacy"
+    }
+  ]
 }
