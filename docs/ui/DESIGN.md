@@ -41,6 +41,27 @@
 
 刻意不引入第二套蓝（如 `#3b82f6`）与第二套深灰（如 `#1e293b`）：token 文件里出现两组近似色，任何一次配色调整都会漏掉一边。
 
+### 暗色主题（仅后台）
+
+仅后台支持双态手动暗色模式（浅色 / 暗色，默认浅色，`localStorage` 键 `wn-admin-theme`）；静态站保持浅色，不设置 `data-theme`。暗色 token 在 `packages/ui/tokens.css` 的 `html[data-theme='dark']` 作用域覆盖，语义变量名不变，按明度反转暖中性关系：
+
+| token | 暗色值 | 用途 |
+| :--- | :--- | :--- |
+| `--color-ink` | `#f0f0eb` | 正文、标题、强调文字与反转主按钮底 |
+| `--color-paper` | `#1b1b18` | 卡片、导航、输入等纸面 |
+| `--color-theorem-ground` | `#111110` | 页面底、引文/选区/进度浅底 |
+| `--color-muted` | `#a6a69e` | 次要文字与元数据 |
+| `--color-rule` | `#3a3a35` | 分隔线与边框 |
+| `--color-hyperref-blue` | `#7fb2e5` | 链接与交叉引用 |
+| `--color-ink-hover` | `rgba(240, 240, 235, 0.08)` | 交互 hover 底色 |
+| `--color-success` / `alert` / `warn` | 保持 `#10b981` / `#ef4444` / `#f59e0b` | 小面积状态色 |
+| `--color-success-ink` / `surface` | `#6ee7b7` / `#10261f` | 成功状态文字与浅底 |
+| `--color-alert-ink` / `surface` | `#fca5a5` / `#2b1516` | 错误状态文字与浅底 |
+| `--color-warn-ink` / `surface` | `#fcd34d` / `#2a2110` | 警告状态文字与浅底 |
+| `--color-scale-1..4` | `#7fb2e5` / `#5c8fb8` / `#40687f` / `#2a3b45` | 数据表色阶的暗色版本 |
+
+按 WCAG 2.x 相对亮度计算，暗色下正文对 `paper`/`ground` 对比度约 15:1，`muted` 约 7:1，链接蓝约 7.7:1，语义文字对各自 surface 9–11:1；暗色 `--color-scale-*` 尚未用真实数据校验对比度（同浅色声明）。AntD 组件暗色映射通过 `createAdminTheme('dark')` 的 `darkAlgorithm` 与暗色语义 token 完成，主色反转 ink 并显式设置主按钮文字色；浅色映射保持不变。
+
 ## 字体
 
 | token | 取值 | 用途 |
@@ -87,13 +108,13 @@ Latin 正文可保持 1.55，中文 1.8 —— 同一个风格的两种文字各
 | 数据表 | 1600px 流式 | 横向比较 |
 | 工具 | 顶部单行居中导航 + 内容区 1280px | 扫描与编辑 |
 
-工具变体的顶部导航：单行居中，与内容区同宽（默认 1280px）；左侧品牌，中间导航项。标注路由在视口 ≥1440px 时进入宽屏模式，顶部导航与内容区同步为流式最大 1600px（视口 ≥1664px 时达到完整 1600px）；视口 <1440px 时回退 1280px 单栏。标注页正文阅读区占满内容区宽度，批注区为右侧非模态浮动 `Drawer`（Ant Design `Drawer` + 5 层 Tab，可收起与调宽），不再使用固定分栏。矩阵视图按数据表变体使用 1600px。
+工具变体的顶部导航：单行居中，与内容区同宽（默认 1280px）；左侧品牌，中间导航项，右侧 40×40 主题切换图标按钮。标注路由在视口 ≥1440px 时进入宽屏模式，顶部导航与内容区同步为流式最大 1600px（视口 ≥1664px 时达到完整 1600px）；视口 <1440px 时回退 1280px 单栏。标注页正文阅读区占满内容区宽度，批注区为右侧非模态浮动 `Drawer`（Ant Design `Drawer` + 5 层 Tab，可收起与调宽），不再使用固定分栏。矩阵视图按数据表变体使用 1600px。
 
 后台不做移动端适配：它是本地桌面工具，断点与移动端导航抽屉是纯浪费。
 
 ### 后台组件库
 
-后台使用 Ant Design v6 组件；主题由 `ConfigProvider` 映射本文件的语义 token（8px 圆角、无阴影、语义色、中文语言包）。Ant Design v6 默认注入纯 CSS Variables（`--ant-*` 命名空间）；项目 token 仍在 `packages/ui/tokens.css`（`--color-*` / `--font-*` 等），不手写或覆盖 `--ant-*`。全局样式声明 `@layer theme, base, antd, components, utilities;` 后再导入 Tailwind 4，并用 `StyleProvider layer` 包裹 `ConfigProvider` 使 antd 样式降权到 `antd` 层；不引入 `antd/dist/reset.css`。
+后台使用 Ant Design v6 组件；主题由 `ConfigProvider` 映射本文件的语义 token（8px 圆角、无阴影、语义色、中文语言包）；后台浅/暗双主题通过 `createAdminTheme(mode)` 的 `defaultAlgorithm` / `darkAlgorithm` 切换，暗色主色反转 ink 并显式设置主按钮文字色，浅色映射保持不变。Ant Design v6 默认注入纯 CSS Variables（`--ant-*` 命名空间）；项目 token 仍在 `packages/ui/tokens.css`（`--color-*` / `--font-*` 等），不手写或覆盖 `--ant-*`。全局样式声明 `@layer theme, base, antd, components, utilities;` 后再导入 Tailwind 4，并用 `StyleProvider layer` 包裹 `ConfigProvider` 使 antd 样式降权到 `antd` 层；不引入 `antd/dist/reset.css`。
 
 后台页面只展示业务语言；程序侧技术字段不进入页面（需要排查时看文件、日志或数据体检页）。
 
@@ -109,7 +130,7 @@ Latin 正文可保持 1.55，中文 1.8 —— 同一个风格的两种文字各
 
 ### 引文块
 
-替代源规范的「定理环境」：浅底 `--color-theorem-ground` 或白底配 2px ink 左线，零圆角，内边距 12px 16px。标签 12px / 700 正体（如「引文 3」），正文 14px 斜体衬线。
+替代源规范的「定理环境」：浅底 `--color-theorem-ground` 或 `--color-paper` 底配 2px ink 左线，零圆角，内边距 12px 16px。标签 12px / 700 正体（如「引文 3」），正文 14px 斜体衬线。
 
 ### 三线表（论文）
 
@@ -125,11 +146,11 @@ Latin 正文可保持 1.55，中文 1.8 —— 同一个风格的两种文字各
 
 ### 内容卡（工具）
 
-白底、8px 圆角、1px `--color-rule` 描边、内边距 24px、**无阴影**。分组靠描边与留白，不靠投影：密集表单里多层阴影会让"这张卡是否叠在另一张上"变得不可判断。
+`--color-paper` 底、8px 圆角、1px `--color-rule` 描边、内边距 24px、**无阴影**。分组靠描边与留白，不靠投影：密集表单里多层阴影会让"这张卡是否叠在另一张上"变得不可判断。
 
 ### 顶部导航（工具）
 
-单行居中导航，与内容区同宽（默认 1280px，标注页宽屏模式流式最大 1600px），白底、底部 1px `--color-rule`。左侧品牌；中间导航项字号 14px、最小点击高度 40px、左右内边距 14px、项间距 4px。当前项字重 700 且底部 2px ink 线；hover 使用 ink 6% 底色，过渡 150ms。
+单行居中导航，与内容区同宽（默认 1280px，标注页宽屏模式流式最大 1600px），`--color-paper` 底、底部 1px `--color-rule`。左侧品牌；中间导航项字号 14px、最小点击高度 40px、左右内边距 14px、项间距 4px；右侧 40×40 主题切换图标按钮。当前项字重 700 且底部 2px ink 线；hover 使用 `--color-ink-hover` 底色，过渡 150ms。
 
 ## 允许与禁止
 

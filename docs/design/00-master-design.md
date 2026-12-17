@@ -115,7 +115,7 @@ apps/web 静态产物（展示页 + 综述页）
 | 样本判据 | `30 章 OR ≥100000 非空白字`；硬上限 112000；不合格标记 `unqualified` 留在本地 meta，合格才入事实源 | 10-pipeline、config |
 | DaoSearch | 核心接入 `/sources` + `/books`（元数据/metrics/归因链接）；`rank-history`/`history`/`details` 延后 | 10-pipeline |
 | 标注方式 | 人工标注工作台（全宽正文 + 浮动批注面板 + 单书评述）+ 外部 agent CLI 草稿导入；项目不内置 LLM；人工确认后才写事实源 | 10-pipeline、30-admin |
-| 后台界面 | Ant Design v6 + 项目 tokens；标注页全宽正文（视口 ≥1440px 时内容区流式最大 1600px）+ 非模态浮动批注面板（5 层 Tab），单书评述写入 `books/{id}.md`；界面不展示程序侧技术字段 | architecture、30-admin |
+| 后台界面 | Ant Design v6 + 项目 tokens；标注页全宽正文（视口 ≥1440px 时内容区流式最大 1600px）+ 非模态浮动批注面板（5 层 Tab），单书评述写入 `books/{id}.md`；后台支持双态手动暗色模式（默认浅色），静态站保持浅色；界面不展示程序侧技术字段 | architecture、30-admin |
 | 许可 | MPL-2.0（根 LICENSE + 各 package.json + README；无逐文件头） | build |
 | 泄露防护 | 源码路径扫描 + schema 白名单 + 引文上限 + `dist` 引用完整性 | build |
 
@@ -124,7 +124,6 @@ apps/web 静态产物（展示页 + 综述页）
 - 不提供原文阅读，不做阅读器
 - 不做多用户、权限、远程部署的后台
 - 不做跨平台标签归一（v1 只保留平台原样分类）
-- 不做暗色模式
 - 不做定时采集
 - 不引入 SQLite
 - 不做性别维度结论：只采男频样本，性别差异写入「局限」而不进假设

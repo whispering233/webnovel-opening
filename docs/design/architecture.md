@@ -17,10 +17,11 @@
 ### 后台样式与 Ant Design CSS Variables
 
 - Ant Design v6 的 `@ant-design/cssinjs` 默认采用纯 CSS Variables 架构：运行时注入组件样式与 `--ant-*` 变量；本后台显式设置 `cssVar.key: 'wn-admin'`，AntD 组件根类带 `wn-admin`（CSS 变量与样式随组件样式注入到 `@layer antd`）。项目 token 位于 `packages/ui/tokens.css`（Tailwind v4 `@theme` 生成的 `--color-*` / `--font-*` 等命名空间），两者命名空间分离，**不手写或覆盖 `--ant-*` 变量**。
-- 主题配置集中在后台根节点：`<ConfigProvider theme={{ cssVar: { key: 'wn-admin' }, token: {...}, components: {...} }} locale={zhCN}>`，把 `borderRadius: 8`、`colorPrimary: ink`、语义色、`fontFamily: var(--font-ui)`、`boxShadow*: none`、`motion` 等映射到项目 token；具体消费通过 `token`/`useToken`，不在组件内覆写 antd 内部类名。
+- 主题配置集中在后台根节点：`createAdminTheme(mode)` 按 `theme.defaultAlgorithm` / `theme.darkAlgorithm` 生成浅色/暗色两套 ThemeConfig，经 `<ConfigProvider theme={...} locale={zhCN}>` 注入；浅色映射保持不变，暗色把背景/文字/边框/链接/语义色映射到 `html[data-theme='dark']` 的暗色 token，并将 `colorPrimary` 设为反转 ink、主按钮文字显式设为深色以保持对比度；保留 `cssVar.key: 'wn-admin'` 与 `components` 映射（Button 三态阴影 none）。`theme.ts` 取值以字面色值书写，并与 `tokens.css` 的 `html[data-theme='dark']` 块保持同名同值；`borderRadius: 8`、`fontFamily: var(--font-ui)`、`boxShadow*: none` 等继续映射到项目 token；具体消费通过 `token`/`useToken`，不在组件内覆写 antd 内部类名。
+- 主题模式仅作用于后台：双态手动切换（浅色/暗色，默认浅色），偏好存 `localStorage` 键 `wn-admin-theme`（非法值或读取异常回退浅色）；`apps/admin/index.html` `<head>` 内联首屏脚本在渲染前设置 `document.documentElement.dataset.theme`，React 初值同步读取（state 初始化，非 effect）防闪白；暗色 token 写在 `packages/ui/tokens.css` 的 `@theme` 之外、以 `html[data-theme='dark']` 作用域覆盖（不用 `@theme inline`），`color-scheme` 随主题切换；静态站不设置 `data-theme`，保持浅色；不读取 `prefers-color-scheme`，不提供跟随系统第三态。
 - 与 Tailwind v4 共存：全局样式文件顶层先声明 `@layer theme, base, antd, components, utilities;` 再 `@import 'tailwindcss';`；根节点必须用 `<StyleProvider layer>`（来自 `@ant-design/cssinjs`，作为直接依赖与 antd 版本对齐）包裹 `<ConfigProvider>`，使 antd 样式降权到 `antd` 层，Tailwind 的 base/utilities 与项目自定义样式可按层覆盖。
 - 不引入 `antd/dist/reset.css`（与 Tailwind preflight 重复）；`message`、`modal`、`notification` 等通过 Ant Design `<App>` 上下文使用，避免静态方法拿不到 `ConfigProvider` 主题。
-- 不启用 `zeroRuntime`（本地单主题 SPA）；若未来启用，必须同时引入 `antd/dist/antd.css` 并放进 `layer(antd)`，否则其权重会高于 `StyleProvider layer` 注入的样式。
+- 不启用 `zeroRuntime`（本地工具 SPA，浅/暗双主题）；若未来启用，必须同时引入 `antd/dist/antd.css` 并放进 `layer(antd)`，否则其权重会高于 `StyleProvider layer` 注入的样式。
 - 已实测验证：`@layer` 顺序、CSS Variables 注入与 Tailwind preflight/utilities 的计算样式无冲突；`antd lint` 检查废弃 API 与可访问性；API 查询使用本地 `@ant-design/cli` 与项目 `.agents/skills/antd`；中文 `locale` 与 `dayjs/locale/zh-cn` 同步设置。
 
 ## 包结构
@@ -87,7 +88,7 @@ apps/admin/server ──→  scripts/*（相对路径复用下载、切章、草
 | Tiptap 作正文载体 | ProseMirror JSON 不可 diff，与"事实源可 review"冲突 |
 | MDX | 本质是可执行代码；自定义引用语法 `{{obs:N}}` 已能满足嵌入需求 |
 | Recharts / ECharts | 一张折线图不值得带进 d3 全家桶 |
-| 图表库、暗色模式、定时采集 | 需求不存在（见 [00-master-design.md](00-master-design.md) 第 7 节） |
+| 图表库、定时采集 | 需求不存在（见 [00-master-design.md](00-master-design.md) 第 7 节） |
 | 内置 LLM / 外部下载器 | 项目内不调用 LLM、不集成 so-novel 等外部下载器；标注草稿由外部工具生成后经校验导入 |
 
 ## Node 与工具链
