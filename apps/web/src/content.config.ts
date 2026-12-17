@@ -26,6 +26,10 @@ export const collections = {
     loader: glob({ pattern: '*.json', base: '../../data/library/ranks' }),
     schema: rankFileSchema,
   }),
+  commentaries: defineCollection({
+    loader: glob({ pattern: '*.md', base: '../../data/library/books' }),
+    schema: z.object({}),
+  }),
   reviews: defineCollection({
     loader: glob({ pattern: '*.md', base: '../../data/library/review' }),
     schema: z.object({

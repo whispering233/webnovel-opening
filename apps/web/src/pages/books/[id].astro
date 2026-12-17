@@ -1,5 +1,5 @@
 ---
-import { getCollection, getEntry } from 'astro:content';
+import { getCollection, getEntry, render } from 'astro:content';
 import type { BookFile } from '@webnovel/schema';
 import RankChart from '../../components/chart/RankChart.astro';
 import DataLayout from '../../layouts/DataLayout.astro';
@@ -18,12 +18,17 @@ export async function getStaticPaths() {
 
 const { book } = Astro.props;
 
-const [dimensionEntry, paradigmEntry, motifEntry, rankFiles] = await Promise.all([
+const [dimensionEntry, paradigmEntry, motifEntry, rankFiles, commentaries] = await Promise.all([
   getEntry('dimensions', 'dimensions'),
   getEntry('paradigms', 'paradigms'),
   getEntry('motifs', 'motifs'),
   getCollection('ranks'),
+  getCollection('commentaries'),
 ]);
+
+const commentaryEntry = commentaries.find((entry) => entry.id === book.book.id);
+const CommentaryContent =
+  commentaryEntry && (commentaryEntry.body ?? '').trim() !== '' ? (await render(commentaryEntry)).Content : null;
 
 const dimensionList = dimensionEntry?.data ?? [];
 const dimensionById = new Map(dimensionList.map((dimension) => [dimension.id, dimension]));
@@ -204,6 +209,15 @@ const sourceRows: Array<[string, string]> = source
     </table>
     {source ? null : <p class="empty-state">尚无切章结果。</p>}
   </section>
+
+  {CommentaryContent ? (
+    <section class="block">
+      <h2 class="block-title">5 书评述</h2>
+      <div class="commentary-body">
+        <CommentaryContent />
+      </div>
+    </section>
+  ) : null}
 </DataLayout>
 
 <style>
@@ -350,5 +364,23 @@ const sourceRows: Array<[string, string]> = source
     padding-block: var(--layout-element-gap);
     font-size: var(--text-small);
     color: var(--color-muted);
+  }
+
+  .commentary-body {
+    max-width: 700px;
+    font-family: var(--font-prose);
+    font-size: var(--text-body-lg);
+    line-height: 1.8;
+  }
+
+  .commentary-body :global(p) {
+    margin: 0 0 1em;
+  }
+
+  .commentary-body :global(blockquote) {
+    margin: 1em 0;
+    padding: 8px 12px;
+    border-inline-start: 2px solid var(--color-ink);
+    background-color: var(--color-theorem-ground);
   }
 </style>

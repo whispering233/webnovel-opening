@@ -2,16 +2,6 @@
 
 任务卡片只由主会话修改；规则见根目录 [`AGENTS.md`](../../AGENTS.md)。修改 `packages/schema` 的 commit 必须同时包含 `docs/db/` 对应改动。
 
-### T02 静态站书评述集合与详情页展示
-- **目标**：静态站新增 `commentaries` 集合读取 `data/library/books/*.md`；单书详情页在 `4 出处与可复现性` 后新增 `5 书评述`，无文件或正文为空白时不渲染小节；`remark-references` 的 40 字引号规则与门禁 9 同口径（四类引号、原始正文扫描）。
-- **改动范围**：`apps/web/src/**`（`content.config.ts`、`pages/books/[id].astro`、`lib/remark-references/**` 及其测试）、`apps/web/package.json`（测试脚本如新增测试文件）；不改后台与事实源 JSON
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/web test` 全绿，新增测试覆盖引用解析与四类引号 40 字边界
-  2. `pnpm --filter ./apps/web build` 通过；临时创建 `data/library/books/{id}.md` 后构建产物单书详情页渲染 `5 书评述` 且解析 `{{obs:...}}`，缺失或空白时不渲染该小节，验证后删除临时文件
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：[20-rendering.md](20-rendering.md#详情页)、[test.md](test.md#构建门禁)
-
 ### T03 标注工作台全宽正文与浮动批注面板
 - **目标**：取消 Splitter 双栏与 Anchor；正文阅读区全宽、固定高度内部滚动，选区信息栏固定高度；右侧 AntD 非模态 Drawer 浮动批注面板默认展开、可收起/调宽并用 `localStorage` 记忆；面板内 5 层 Tab（位置/形态/情节/节奏/范式）显示完成度、默认位置、切换保留表单状态；引用按钮按位置型/非位置型调整文案与显示条件。
 - **改动范围**：`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/components/annotate/**`、`apps/admin/src/web/styles/global.css`
@@ -45,7 +35,7 @@
 ### T06 全量验证与收尾
 - **目标**：确认全部测试、构建、门禁与手工验收通过，API 索引状态与实现一致，设计文档与实际行为无残留冲突。
 - **改动范围**：无代码改动；仅在验证发现不一致时修正 `docs/api/00-api-index.md` 状态列
-- **依赖**：T02、T03、T04、T05
+- **依赖**：T03、T04、T05
 - **验收**：
   1. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/web build`、`pnpm --filter ./apps/admin build`、`pnpm data:check --ci`、`pnpm gate:source`、`pnpm gate:md`、`pnpm gate:dist` 全绿
   2. 按 [`test.md`](test.md#手工验收清单) 完成后台标注台、正文获取与元数据相关检查并记录结果；确认 `docs/api/00-api-index.md` 评述接口状态与实现一致
