@@ -6,7 +6,7 @@
 
 `data/library/**` 是**唯一事实源**（JSON + Markdown，入库、可 diff、可 review）。数据库结构以 Zod schema（`packages/schema`）为准，`docs/db/` 是它的镜像：改 schema 的同一个 commit 必须同步改 `docs/db/`。
 
-`data/raw-novel/**`（含 `.meta.json`）、`data/preprocess-novel/**`、`.data/**`（标注草稿、切分规则暂存、派生缓存）不入 git。章节正文**永不入库**，库里只留章号、标题、字数与 SHA-256 指纹；引文自包含在 `evidence` 里。
+`data/raw-novel/**`（含 `.meta.json`）、`data/preprocess-novel/**`、`.data/**`（标注草稿、切分规则暂存、派生缓存）不入 git。章节正文**永不入库**，库里只留章号、标题、字数与 SHA-256 指纹；引文自包含在 `evidence` 里。`data/library/books/{id}.md` 是单书评述（纯 Markdown，独立于 `book.notes`；缺失或空白时不渲染）。
 
 ## 命令
 
@@ -38,6 +38,7 @@ pnpm --filter ./apps/admin dev                # 后台 Vite，仅 127.0.0.1:5173
 - raw 清洗管线是纯函数：解码 → 归一化 → 通用规则与来源 profile 的行级清洗 → 标题规范化 → 报告；规则版本化、可复现、幂等；禁止跨行宽匹配，不做章节自动重排/合并/去重。
 - 切章与判据只作用于从第 1 章起连续覆盖样本所需的前缀（30 章 OR ≥100000 非空白字，跨线章完整）；样本之后的尾部保留在工作底稿中但不参与判据。
 - 采集只经真实无头浏览器（整本 TXT 也经浏览器下载取得），不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright。默认限速 20 次/分，手动单次运行。
+- 后台正文获取可经来源适配器搜索候选（当前 qishuxia 站内搜索，真实无头浏览器填表提交；两次搜索至少间隔 30 秒，服务端全局冷却与单飞），候选须人工选择并确认后才复用下载/清洗；保留手动 URL 与上传 TXT 兜底。
 - 浏览器 stdout/stderr 按完整 UTF-8 字节流解码，禁止逐 chunk 解码；多字节字符被切断会写入 `U+FFFD` 污染事实源。
 - 榜单历史回填按批离线执行（每批 ≤12 期，只采已结束月份）；后台只支持已结束月份的单期 top100 采集，收缩/换人/缺号默认拒绝写盘，页内二次确认仅对本次有效。
 - 后台页面不展示 CLI 操作指引，也不展示程序侧技术字段（路径、SHA、mtime、内部字段名、规则版本、接口路径等）；只保留业务语言、错误码与具体失败原因；数据体检页例外，可展示相对可读文件与字段定位并隐藏原始系统错误文本。维护者排查时查看文件、日志或数据体检页。页面承接的单次交互在页内闭环，历史回填与批量 enrich 仅由维护者离线执行。
@@ -54,6 +55,7 @@ pnpm --filter ./apps/admin dev                # 后台 Vite，仅 127.0.0.1:5173
 - 除用户注释（`<human>` 开头）与必要的工具注释外，不写注释。
 - 全局样式 token 只在 `packages/ui/tokens.css`；组件只消费 `--layout-*` 等语义变量。
 - 后台前端使用 Ant Design v6；主题通过 `ConfigProvider` 映射现有 tokens，不在组件里覆写 antd 内部样式或手写第二套色板。Ant Design v6 默认注入纯 CSS Variables（`--ant-*` 命名空间）；全局样式需先声明 `@layer theme, base, antd, components, utilities;` 再导入 Tailwind 4，根节点用 `@ant-design/cssinjs` 的 `StyleProvider layer` 包裹 `ConfigProvider`，并禁用 `antd/dist/reset.css`；不启用 `zeroRuntime`（若启用则 `antd/dist/antd.css` 必须放进 `layer(antd)`）。中文 `locale` 与 `dayjs/locale/zh-cn` 同步设置，按钮禁用 `autoInsertSpace`。
+- 后台暗色模式仅作用于后台：双态手动切换（默认浅色，偏好存 `localStorage` 键 `wn-admin-theme`，非法值/读取异常回退浅色），静态站保持浅色；暗色 token 在 `packages/ui/tokens.css` 的 `html[data-theme='dark']` 作用域覆盖，AntD 主题由 `createAdminTheme(mode)` 在 `defaultAlgorithm` / `darkAlgorithm` 间切换，主色反转 ink 并显式设置主按钮文字色。
 
 ## 任务卡片
 

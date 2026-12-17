@@ -26,7 +26,7 @@
 ## 数据流
 
 ```text
-外部来源：起点榜单/官方页（仅元数据）· DaoSearch API · qishuxia 整本 TXT · 人工导入
+外部来源：起点榜单/官方页（仅元数据）· DaoSearch API · qishuxia 搜索候选/整本 TXT · 人工导入
         │ data:sources / data:ranks / data:books / data:enrich
         ▼
 data/library/{platforms,authors,ranks,books}.json   事实源（入库）
@@ -37,7 +37,7 @@ data/raw-novel/{slug}.source · {slug}.txt · {slug}.meta.json   原件 / 清洗
         │ data:split：只取开头连续前缀 → 切章 → 判据 → 样本（30 章 OR ≥100000 字）→ 派生指标
         ▼
 data/preprocess-novel/{slug}/{01..30}.txt + _report.json   切章产物（不入库）
-        │ 人工双栏工作台 / data:annotate:import 草稿导入（人工确认）
+        │ 人工标注工作台（全宽正文 + 浮动批注面板 + 单书评述）/ data:annotate:import 草稿导入（人工确认）
         ▼
 data/library/books/{slug}.json：novelSource · chapters · observations · evidences · metrics
         │ data:check（--ci 无原文 / --strict 本机语料复核）+ 构建期 Zod 校验
@@ -75,7 +75,7 @@ pnpm --filter ./apps/admin build             # 本地构建（不部署）
 
 自测（全部离线）：`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm data:raw:test`、`pnpm data:download:test`、`pnpm data:annotate:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/admin test`、`pnpm gate:test`。
 
-采集只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认限速 20 次/分，手动单次运行。起点官方页只读元数据，不抓取章节正文；非官方渠道整本 TXT 只落本机 `data/raw-novel/`（不入库、不进静态产物），经 raw 清洗管线后只对开头连续前缀切章与判据。
+采集只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认限速 20 次/分，手动单次运行。起点官方页只读元数据，不抓取章节正文；非官方渠道整本 TXT 只落本机 `data/raw-novel/`（不入库、不进静态产物），经 raw 清洗管线后只对开头连续前缀切章与判据。后台正文获取支持经来源适配器搜索候选（奇书网搜索间隔至少 30 秒，人工选择确认后才下载），并保留手动 URL 与上传 TXT 兜底。
 
 配置：`.env.local`（不入库）保存 `DAO_SEARCH_API_KEY`；`DAO_SEARCH_USER_AGENT` 需写明工具名（建议 `webnovel-opening-research/0.1`），`DAO_SEARCH_BASE_URL` 默认 `https://daosearch.io/api/v1`；浏览器路径可用 `COLLECT_BROWSER_PATH` 覆盖。`.env.example` 只放占位名。
 
@@ -115,8 +115,8 @@ docs/                     设计文档，入口见 docs/docs-map.md
 | :--- | :--- |
 | CI / 站点 | `ci.yml` 三 job 绿；站点已发布，产物不含原文 |
 | 数据管线 | DaoSearch 来源/元数据、起点榜单采集、非官方整本 TXT 获取与 raw 清洗、切章前缀判据/派生指标、草稿校验导入均可用 |
-| 本机后台 | 顶部五阶段导航与单书工作区二级 Tabs；书目/正文获取/标注工作台入口列表；榜单双栏与整期抓取书目数据；单书 enrich 与数据体检；仅绑定 127.0.0.1，单次操作全部页内闭环；Ant Design v6 控件、1600px 宽屏标注台、raw 清洗与页面文案清理已落地 |
+| 本机后台 | 顶部五阶段导航与单书工作区二级 Tabs；书目/正文获取/标注工作台入口列表；榜单双栏与整期抓取书目数据；正文搜索候选下载与手动 URL/上传兜底；单书 enrich、单书评述与数据体检；紧凑书目编辑与只读标识 ID；双态手动暗色模式；仅绑定 127.0.0.1，单次操作全部页内闭环；Ant Design v6 控件、全宽正文 + 浮动批注面板、raw 清洗与页面文案清理已落地 |
 | 榜单快照 | 2025-01..2026-11 共 23 期 × top100（起点月票榜，2300 条） |
-| 书目 / 章节 / 观测 / 引文 | 仓库事实源 6 本书目、2 本已写入切章事实（42 章）、0 条观测 / 0 条引文；待标注 |
+| 书目 / 章节 / 观测 / 引文 | 仓库事实源 6 本书目、3 本已写入切章事实（72 章）、0 条观测 / 0 条引文；待标注 |
 
 设计文档见 [docs/docs-map.md](docs/docs-map.md)。

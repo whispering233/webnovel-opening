@@ -1,6 +1,6 @@
 import { theme as antdTheme, type ThemeConfig } from 'antd';
 
-export const ADMIN_CSS_VAR_KEY = 'wn-admin';
+const ADMIN_CSS_VAR_KEY = 'wn-admin';
 
 export type AdminThemeMode = 'light' | 'dark';
 

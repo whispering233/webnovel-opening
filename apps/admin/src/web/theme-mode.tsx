@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AdminThemeMode } from './theme.ts';
 
-export const THEME_STORAGE_KEY = 'wn-admin-theme';
+const THEME_STORAGE_KEY = 'wn-admin-theme';
 
 type ThemeModeContextValue = {
   mode: AdminThemeMode;
