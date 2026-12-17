@@ -1,7 +1,6 @@
+import { useState } from 'react';
 import {
-  Anchor,
   Button,
-  Card,
   Checkbox,
   Descriptions,
   Dropdown,
@@ -11,6 +10,7 @@ import {
   Segmented,
   Select,
   Space,
+  Tabs,
   Tag,
   Typography,
 } from 'antd';
@@ -88,6 +88,9 @@ const DimensionCard = ({
   };
 
   const isMarked = item.state === 'absent' || item.state === 'na';
+  const hasPosition = item.fromChapter !== null;
+  const showEvidenceAction = dimension.valueType === 'position' ? hasPosition : true;
+  const evidenceActionLabel = dimension.valueType === 'position' ? '追加引文' : '引用为证据';
   const notes = noteText(dimension);
   const enumOptions = (dimension.options ?? []).map((option) => ({ value: option, label: optionLabel(dimension, option) }));
   const refOptions = refOptionsFor(dimension);
@@ -167,12 +170,12 @@ const DimensionCard = ({
                 </Button>
               </Space>
               {!selection ? (
-                <Typography.Text type="secondary">先在左侧正文中选中文本，再点击定位按钮。</Typography.Text>
+                <Typography.Text type="secondary">先在正文中选中文本，再点击定位按钮。</Typography.Text>
               ) : null}
               {positionItems.length > 0 ? (
                 <Descriptions size="small" column={1} items={positionItems} />
               ) : item.state === 'assessed' ? (
-                <Typography.Text type="secondary">尚未定位：请在左侧选中文本，再点击「取选区起点」或「取选区区间」。</Typography.Text>
+                <Typography.Text type="secondary">尚未定位：请在正文中选中文本，再点击「取选区起点」或「取选区区间」。</Typography.Text>
               ) : null}
             </div>
           ) : null}
@@ -276,14 +279,17 @@ const DimensionCard = ({
             </div>
           ) : null}
 
-          <Space size={8} wrap>
-            <Button size="small" disabled={disabled || !selection} onClick={() => onAddEvidence(dimension.id)}>
-              引用当前选区
-            </Button>
-          </Space>
-
-          {!selection ? (
-            <Typography.Text type="secondary">先在左侧正文中选中文本，再点击上方按钮引用。</Typography.Text>
+          {showEvidenceAction ? (
+            <>
+              <Space size={8} wrap>
+                <Button size="small" disabled={disabled || !selection} onClick={() => onAddEvidence(dimension.id)}>
+                  {evidenceActionLabel}
+                </Button>
+              </Space>
+              {!selection ? (
+                <Typography.Text type="secondary">先在正文中选中文本，再点击上方按钮引用。</Typography.Text>
+              ) : null}
+            </>
           ) : null}
 
           {item.evidences.length > 0 ? (
@@ -354,49 +360,44 @@ export const DimensionPane = ({
   onRemoveEvidence,
   disabled,
 }: DimensionPaneProps) => {
+  const [activeLayer, setActiveLayer] = useState('position');
   const sections = LAYER_ORDER.map((layer) => {
     const dimensions = DIMENSIONS.filter((dimension) => dimension.layer === layer);
     const completed = dimensions.filter((dimension) => (items[dimension.id]?.state ?? 'unset') !== 'unset').length;
     return { layer, dimensions, completed };
   }).filter((section) => section.dimensions.length > 0);
 
-  return (
-    <div className="annotate-right">
-      <div className="annotate-anchor">
-        <Anchor
-          direction="horizontal"
-          affix={false}
-          offsetTop={16}
-          items={sections.map((section) => ({
-            key: section.layer,
-            href: `#annotate-layer-${section.layer}`,
-            title: `${LAYER_LABELS[section.layer] ?? section.layer} ${section.completed}/${section.dimensions.length}`,
-          }))}
-        />
-      </div>
-      <div className="stack">
-        {sections.map((section) => (
-          <section key={section.layer} id={`annotate-layer-${section.layer}`} className="annotate-layer-section">
-            <Card size="small" title={`${LAYER_LABELS[section.layer] ?? section.layer}层（${section.dimensions.length}）`}>
-              <div className="stack">
-                {section.dimensions.map((dimension) => (
-                  <DimensionCard
-                    key={dimension.id}
-                    dimension={dimension}
-                    item={items[dimension.id] ?? emptyItem(dimension.id)}
-                    selection={selection}
-                    onItemChange={onItemChange}
-                    onLocate={onLocate}
-                    onAddEvidence={onAddEvidence}
-                    onRemoveEvidence={onRemoveEvidence}
-                    disabled={disabled}
-                  />
-                ))}
-              </div>
-            </Card>
-          </section>
+  const tabItems = sections.map((section) => ({
+    key: section.layer,
+    label: `${LAYER_LABELS[section.layer] ?? section.layer} ${section.completed}/${section.dimensions.length}`,
+    children: (
+      <div className="stack annotate-tab-pane">
+        {section.dimensions.map((dimension) => (
+          <DimensionCard
+            key={dimension.id}
+            dimension={dimension}
+            item={items[dimension.id] ?? emptyItem(dimension.id)}
+            selection={selection}
+            onItemChange={onItemChange}
+            onLocate={onLocate}
+            onAddEvidence={onAddEvidence}
+            onRemoveEvidence={onRemoveEvidence}
+            disabled={disabled}
+          />
         ))}
       </div>
+    ),
+  }));
+
+  return (
+    <div className="annotate-panel">
+      <Tabs
+        className="annotate-tabs"
+        activeKey={activeLayer}
+        onChange={setActiveLayer}
+        items={tabItems}
+        size="small"
+      />
     </div>
   );
 };

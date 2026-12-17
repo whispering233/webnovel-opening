@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Space, Splitter, Typography } from 'antd';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Button, Card, Drawer, Space, Typography } from 'antd';
 import type { BookFile } from '@webnovel/schema';
 import type { DraftSummary } from '../api.ts';
 import { getBook, getChapter, getDrafts, saveBook } from '../api.ts';
@@ -19,6 +19,49 @@ import { DraftQueuePane } from '../components/annotate/DraftQueuePane.tsx';
 import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
 import { navigate } from '../router.ts';
+
+const PANEL_OPEN_KEY = 'wn-annotate-panel-open-v1';
+const PANEL_WIDTH_KEY = 'wn-annotate-panel-width-v1';
+const PANEL_DEFAULT_WIDTH = 420;
+const PANEL_MIN_WIDTH = 320;
+const PANEL_MAX_WIDTH = 720;
+
+const clampPanelWidth = (value: number): number => Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, Math.round(value)));
+
+const readPanelOpen = (): boolean => {
+  try {
+    return window.localStorage.getItem(PANEL_OPEN_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+};
+
+const readPanelWidth = (): number => {
+  try {
+    const raw = window.localStorage.getItem(PANEL_WIDTH_KEY);
+    if (raw === null) return PANEL_DEFAULT_WIDTH;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampPanelWidth(parsed) : PANEL_DEFAULT_WIDTH;
+  } catch {
+    return PANEL_DEFAULT_WIDTH;
+  }
+};
+
+const writePanelOpen = (open: boolean): void => {
+  try {
+    window.localStorage.setItem(PANEL_OPEN_KEY, open ? 'true' : 'false');
+  } catch {
+    return;
+  }
+};
+
+const writePanelWidth = (width: number): void => {
+  try {
+    window.localStorage.setItem(PANEL_WIDTH_KEY, String(width));
+  } catch {
+    return;
+  }
+};
 
 export const AnnotatePage = ({ id }: { id: string }) => {
   const [book, setBook] = useState<BookFile | null>(null);
@@ -41,7 +84,9 @@ export const AnnotatePage = ({ id }: { id: string }) => {
   const [saveError, setSaveError] = useState<unknown>(null);
   const [saveSucceeded, setSaveSucceeded] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [isWide, setIsWide] = useState(() => window.matchMedia('(min-width: 1440px)').matches);
+  const [panelOpen, setPanelOpen] = useState(readPanelOpen);
+  const [panelWidth, setPanelWidth] = useState(readPanelWidth);
+  const panelWidthRef = useRef(panelWidth);
 
   const loadDrafts = useCallback(async () => {
     setDraftsError(null);
@@ -51,14 +96,6 @@ export const AnnotatePage = ({ id }: { id: string }) => {
       setDraftsError(requestError);
     }
   }, [id]);
-
-  useEffect(() => {
-    const query = window.matchMedia('(min-width: 1440px)');
-    const handleChange = (): void => setIsWide(query.matches);
-    handleChange();
-    query.addEventListener('change', handleChange);
-    return () => query.removeEventListener('change', handleChange);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -200,7 +237,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
 
   const handleAddEvidence = (dimensionId: string): void => {
     if (!selection || !book || chapterSha === '') {
-      setSaveError(new Error('请先在左侧正文中选中文本'));
+      setSaveError(new Error('请先在正文中选中文本'));
       return;
     }
     if (selection.quoteText.length > 100) {
@@ -296,6 +333,21 @@ export const AnnotatePage = ({ id }: { id: string }) => {
     }
   };
 
+  const setPanelOpenPreference = (next: boolean): void => {
+    setPanelOpen(next);
+    writePanelOpen(next);
+  };
+
+  const handlePanelResize = (size: number): void => {
+    const next = clampPanelWidth(size);
+    panelWidthRef.current = next;
+    setPanelWidth(next);
+  };
+
+  const handlePanelResizeEnd = (): void => {
+    writePanelWidth(panelWidthRef.current);
+  };
+
   const chapterNode = book ? (
     <ChapterPane
       book={book}
@@ -337,7 +389,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
         id={id}
         title={book ? book.book.title : id}
         current="annotate"
-        lede="左侧为章节正文，右侧为维度表单；在正文中选中文字即可记录位置与引文。"
+        lede="正文全宽阅读，批注面板按层分 Tab 浮动显示；在正文中选中文字即可记录位置与引文。"
       />
 
       {bookError ? <ErrorNotice title="读取书目失败" error={bookError} /> : null}
@@ -375,6 +427,12 @@ export const AnnotatePage = ({ id }: { id: string }) => {
               >
                 保存标注
               </Button>
+              <Button
+                onClick={() => setPanelOpenPreference(!panelOpen)}
+                aria-expanded={panelOpen}
+              >
+                {panelOpen ? '收起批注' : '展开批注'}
+              </Button>
             </Space>
             {blockedReason ? <Alert type="error" showIcon title="当前无法保存" description={blockedReason} /> : null}
           </div>
@@ -383,20 +441,38 @@ export const AnnotatePage = ({ id }: { id: string }) => {
 
       {!book && !bookError ? <Alert type="info" showIcon title="正在读取书目与本机语料…" /> : null}
 
-      {book && isWide ? (
-        <Splitter className="annotate-splitter">
-          <Splitter.Panel defaultSize="45%" min="30%" max="70%">
-            <div className="annotate-pane-left">{chapterNode}</div>
-          </Splitter.Panel>
-          <Splitter.Panel>
-            <div className="annotate-pane-right">{dimensionNode}</div>
-          </Splitter.Panel>
-        </Splitter>
-      ) : null}
-      {book && !isWide ? (
-        <div className="stack">
-          {chapterNode}
-          {dimensionNode}
+      {book ? (
+        <div className="annotate-page">
+          <div className="annotate-main">{chapterNode}</div>
+          <Drawer
+            open={panelOpen}
+            onClose={() => setPanelOpenPreference(false)}
+            placement="right"
+            mask={false}
+            getContainer={false}
+            rootStyle={{ position: 'fixed' }}
+            rootClassName="annotate-panel-drawer"
+            classNames={{ body: 'annotate-panel-body' }}
+            styles={{ body: { padding: 0, overflow: 'hidden' } }}
+            title="批注"
+            size={panelWidth}
+            maxSize={PANEL_MAX_WIDTH}
+            resizable={{ onResize: handlePanelResize, onResizeEnd: handlePanelResizeEnd }}
+            focusable={{ trap: false, focusTriggerAfterClose: false }}
+            destroyOnHidden={false}
+          >
+            {dimensionNode}
+          </Drawer>
+          {!panelOpen ? (
+            <Button
+              className="annotate-panel-trigger"
+              type="primary"
+              onClick={() => setPanelOpenPreference(true)}
+              aria-label="展开批注"
+            >
+              批注
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

@@ -2,20 +2,10 @@
 
 任务卡片只由主会话修改；规则见根目录 [`AGENTS.md`](../../AGENTS.md)。修改 `packages/schema` 的 commit 必须同时包含 `docs/db/` 对应改动。
 
-### T03 标注工作台全宽正文与浮动批注面板
-- **目标**：取消 Splitter 双栏与 Anchor；正文阅读区全宽、固定高度内部滚动，选区信息栏固定高度；右侧 AntD 非模态 Drawer 浮动批注面板默认展开、可收起/调宽并用 `localStorage` 记忆；面板内 5 层 Tab（位置/形态/情节/节奏/范式）显示完成度、默认位置、切换保留表单状态；引用按钮按位置型/非位置型调整文案与显示条件。
-- **改动范围**：`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/components/annotate/**`、`apps/admin/src/web/styles/global.css`
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/admin typecheck`、`pnpm lint` 通过
-  2. 浏览器检查 `/novels/qidian-1041637443/annotate`：正文全宽且固定高度不随第 1/2 章切换跳动；Drawer 可收起/展开/调宽且刷新后保留；5 层 Tab 计数与表单状态正确；非位置维度显示「引用为证据」，位置维度未定位不显示引用按钮、定位后显示「追加引文」；无 `NN.txt`/`observation`/`dimensionId` 等程序侧文案
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：[30-admin.md](30-admin.md#标注工作台)、[test.md](test.md#手工验收清单)
-
 ### T04 标注工作台单书评述编辑器
 - **目标**：在正文阅读区下方接入常显固定高度的 Markdown 文本域与独立「保存评述」按钮；读取/保存 `GET/PUT /books/{id}/commentary`，内容为空时清除文件；独立 mtime/ETag 冲突检测与 1006 业务提示；未保存修改时离开页面/刷新前确认提示；切换章节不丢评述内容，不与 `book.notes` 混用。
 - **改动范围**：`apps/admin/src/web/api.ts`、`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/components/annotate/**`、`apps/admin/src/web/styles/global.css`
-- **依赖**：T03
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck`、`pnpm lint` 通过
   2. 浏览器检查 `/novels/qidian-1041637443/annotate`：评述区常显固定高度、加载/编辑/保存后刷新可见、清空保存后文件删除且刷新为空、模拟外部改动后保存出现 1006 提示且编辑内容保留、有未保存内容时离开提示生效；界面不显示文件路径/mtime/字段名
@@ -35,7 +25,7 @@
 ### T06 全量验证与收尾
 - **目标**：确认全部测试、构建、门禁与手工验收通过，API 索引状态与实现一致，设计文档与实际行为无残留冲突。
 - **改动范围**：无代码改动；仅在验证发现不一致时修正 `docs/api/00-api-index.md` 状态列
-- **依赖**：T03、T04、T05
+- **依赖**：T04、T05
 - **验收**：
   1. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/web build`、`pnpm --filter ./apps/admin build`、`pnpm data:check --ci`、`pnpm gate:source`、`pnpm gate:md`、`pnpm gate:dist` 全绿
   2. 按 [`test.md`](test.md#手工验收清单) 完成后台标注台、正文获取与元数据相关检查并记录结果；确认 `docs/api/00-api-index.md` 评述接口状态与实现一致
