@@ -38,8 +38,538 @@
       "order": 1
     }
   ],
-  "novelSource": null,
-  "chapters": [],
+  "novelSource": {
+    "acquiredFrom": "qishuxia",
+    "acquiredAt": "2026-12-17",
+    "rawFileName": "qidian-1050460263.txt",
+    "rawSha256": "247eba4e5ca2810f86340758f15600fc20f4a57136b0a6eb243bf558526c55eb",
+    "encoding": "gb18030",
+    "chapterCount": 30,
+    "totalCharCount": 77492,
+    "sampledChapterCount": 30,
+    "sampledCharCount": 77485,
+    "droppedLineCount": 2,
+    "rawCleanRuleVersion": "raw-clean-v1",
+    "splitRuleVersion": "split-v3",
+    "splitPolicy": {
+      "dropLeadingLines": 0,
+      "excludedLines": [],
+      "manualBoundaries": []
+    },
+    "notes": null
+  },
+  "chapters": [
+    {
+      "index": 1,
+      "title": "：海洋时代",
+      "charCount": 5036,
+      "charLength": 5213,
+      "cumulativeCharCount": 5036,
+      "sha256": "c1a8c1924deaddd328199e1dc7ea76c11b3886f967e59b616afc5002d9852d7f",
+      "fileName": "01.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.202,
+        "paragraphCount": 176,
+        "avgSentenceLength": 22.5,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 2,
+      "title": "：占卜",
+      "charCount": 4108,
+      "charLength": 4254,
+      "cumulativeCharCount": 9144,
+      "sha256": "6636ea2c1a49deebde23eb3143528936958fc6754f7c2acaeef06004957af525",
+      "fileName": "02.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.248,
+        "paragraphCount": 145,
+        "avgSentenceLength": 19.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 3,
+      "title": "：宠兽店",
+      "charCount": 3308,
+      "charLength": 3444,
+      "cumulativeCharCount": 12452,
+      "sha256": "a61db806739c4ee2913633b71eda7e37fd7e846e5fd9e237d2c31e848b1ea1c1",
+      "fileName": "03.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.154,
+        "paragraphCount": 135,
+        "avgSentenceLength": 20.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 4,
+      "title": "：行走的火山",
+      "charCount": 3048,
+      "charLength": 3154,
+      "cumulativeCharCount": 15500,
+      "sha256": "d7345a0626e6822ff690d187ba17484afdd35dc4aaa9dbe4507a5b764b0f0707",
+      "fileName": "04.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.155,
+        "paragraphCount": 105,
+        "avgSentenceLength": 22.1,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 5,
+      "title": "：天赋",
+      "charCount": 3156,
+      "charLength": 3272,
+      "cumulativeCharCount": 18656,
+      "sha256": "9f55e3fe9d8b657c41981660f39c6efc833ffccbec57a84ca09ef7b6e6f935d1",
+      "fileName": "05.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.118,
+        "paragraphCount": 115,
+        "avgSentenceLength": 22.3,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 6,
+      "title": "：开局一艘幽灵船",
+      "charCount": 3415,
+      "charLength": 3542,
+      "cumulativeCharCount": 22071,
+      "sha256": "18f80b850fceb0d59eb132801f4a90d3ffc17d1d746722234f4f14cd94581f87",
+      "fileName": "06.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.163,
+        "paragraphCount": 126,
+        "avgSentenceLength": 23.2,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 7,
+      "title": "：繁育计划！",
+      "charCount": 3272,
+      "charLength": 3370,
+      "cumulativeCharCount": 25343,
+      "sha256": "cf3b8d1c8d2b8a2ae3689807baad0afb537213f3eb01b0d7a4ec6aed608f103e",
+      "fileName": "07.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.207,
+        "paragraphCount": 97,
+        "avgSentenceLength": 26.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 8,
+      "title": "：御海者联盟",
+      "charCount": 3095,
+      "charLength": 3202,
+      "cumulativeCharCount": 28438,
+      "sha256": "c66996f5f182be4759ada8b33dfd82a410380ceeef0f7b044f7f076e990295f1",
+      "fileName": "08.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.377,
+        "paragraphCount": 106,
+        "avgSentenceLength": 22.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 9,
+      "title": "：那是一天暴雨",
+      "charCount": 2347,
+      "charLength": 2435,
+      "cumulativeCharCount": 30785,
+      "sha256": "27d257c78ed63b6a85636bf2ca0fccd8027a19b3b1be98982002b5dcc3999993",
+      "fileName": "09.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.308,
+        "paragraphCount": 87,
+        "avgSentenceLength": 21.1,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 10,
+      "title": "：再次伟大！",
+      "charCount": 3399,
+      "charLength": 3518,
+      "cumulativeCharCount": 34184,
+      "sha256": "649cfa6694324fc7deb58f2c5370623ead16a8a511b5bfc372c1a1661ab36970",
+      "fileName": "10.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.458,
+        "paragraphCount": 118,
+        "avgSentenceLength": 20.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 11,
+      "title": "：首次交配",
+      "charCount": 2881,
+      "charLength": 2976,
+      "cumulativeCharCount": 37065,
+      "sha256": "6ece69963b0153c8573f504674dddd6a4d04d5aade4e15e3789bb3f47c516388",
+      "fileName": "11.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.249,
+        "paragraphCount": 94,
+        "avgSentenceLength": 24.6,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 12,
+      "title": "：洛羽研究所",
+      "charCount": 3079,
+      "charLength": 3184,
+      "cumulativeCharCount": 40144,
+      "sha256": "45197a3381c1f88175f9936114b75b9b4ed14dc61b29d03ec5ffb5def4051ee1",
+      "fileName": "12.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.384,
+        "paragraphCount": 104,
+        "avgSentenceLength": 24.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 13,
+      "title": "：远古的呼唤",
+      "charCount": 3051,
+      "charLength": 3141,
+      "cumulativeCharCount": 43195,
+      "sha256": "ee8f93ccc766867e3185d4b09288e18fcf6cb7441fd49d398ffd4e4bc7ed9488",
+      "fileName": "13.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.43,
+        "paragraphCount": 89,
+        "avgSentenceLength": 25.7,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 14,
+      "title": "：大帝之资，独钓万古",
+      "charCount": 3049,
+      "charLength": 3164,
+      "cumulativeCharCount": 46244,
+      "sha256": "ec9a5abf3dc5d90ef0e0a1e076e9981849065ca72d9d14ada5dbc8c2b318a881",
+      "fileName": "14.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.157,
+        "paragraphCount": 114,
+        "avgSentenceLength": 22.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 15,
+      "title": "：咕咕嘎嘎",
+      "charCount": 3021,
+      "charLength": 3124,
+      "cumulativeCharCount": 49265,
+      "sha256": "12d6ed22a55fb419fc580cd09c338123b2028a4488ed483eb3818371a6cb76fd",
+      "fileName": "15.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.196,
+        "paragraphCount": 102,
+        "avgSentenceLength": 22.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 16,
+      "title": "：早产",
+      "charCount": 3178,
+      "charLength": 3264,
+      "cumulativeCharCount": 52443,
+      "sha256": "9e98b257b2d03551b376e3bbddef4a95cbfdc89add0b03e46b0b755bdd2b1021",
+      "fileName": "16.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.107,
+        "paragraphCount": 85,
+        "avgSentenceLength": 31.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 17,
+      "title": "：生物学家的战斗方式",
+      "charCount": 1744,
+      "charLength": 1774,
+      "cumulativeCharCount": 54187,
+      "sha256": "e64a2c16951bb9aa7aec1fa2db7f6f9a5c9483eccac618224b0fa7776a741bd2",
+      "fileName": "17.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.113,
+        "paragraphCount": 29,
+        "avgSentenceLength": 29.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 18,
+      "title": "：新兽上岗",
+      "charCount": 1713,
+      "charLength": 1752,
+      "cumulativeCharCount": 55900,
+      "sha256": "c73fee904f65778aa1dbcba12dc6ce6ed3448218159fc61388dd833f18929be1",
+      "fileName": "18.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.099,
+        "paragraphCount": 38,
+        "avgSentenceLength": 29.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 19,
+      "title": "：繁育成果！你管这叫入门？",
+      "charCount": 2037,
+      "charLength": 2076,
+      "cumulativeCharCount": 57937,
+      "sha256": "bee33121f6a64057dc5d19ad0fbb66dd956023da0a28f1a7829601ec66131b8f",
+      "fileName": "19.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.077,
+        "paragraphCount": 38,
+        "avgSentenceLength": 33.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 20,
+      "title": "：别人家的孩子",
+      "charCount": 1713,
+      "charLength": 1746,
+      "cumulativeCharCount": 59650,
+      "sha256": "f1840f2ed92a3953b693605e72c116c5947b627a6437de14b96ff554d5abff26",
+      "fileName": "20.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.128,
+        "paragraphCount": 32,
+        "avgSentenceLength": 31.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 21,
+      "title": "：群贤毕至",
+      "charCount": 1957,
+      "charLength": 1993,
+      "cumulativeCharCount": 61607,
+      "sha256": "04661c030f2cb0ecf58f5329201cd03f6c68f2985a4baf0342f471d87a883690",
+      "fileName": "21.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.083,
+        "paragraphCount": 35,
+        "avgSentenceLength": 27.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 22,
+      "title": "：墨水鱼进化，水魔兽！",
+      "charCount": 1677,
+      "charLength": 1712,
+      "cumulativeCharCount": 63284,
+      "sha256": "8c4b3473465136b17d12e49436deb2731da3d0cae9a003b1307c8b005622eee1",
+      "fileName": "22.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.107,
+        "paragraphCount": 34,
+        "avgSentenceLength": 32.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 23,
+      "title": "：DIY君王",
+      "charCount": 1770,
+      "charLength": 1803,
+      "cumulativeCharCount": 65054,
+      "sha256": "5d88e105cec7ce7e844a0bc983be6e5e0acd984605f83a43ceabf25a6e017948",
+      "fileName": "23.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.052,
+        "paragraphCount": 32,
+        "avgSentenceLength": 38.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 24,
+      "title": "：增加契约位的方法",
+      "charCount": 1867,
+      "charLength": 1904,
+      "cumulativeCharCount": 66921,
+      "sha256": "09252c5ed18b9cb11a0e93a6d9705c4edab8174fee8be74cdd8cbc28a777e246",
+      "fileName": "24.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.077,
+        "paragraphCount": 36,
+        "avgSentenceLength": 34.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 25,
+      "title": "：全新研究，眷属进化法！",
+      "charCount": 1717,
+      "charLength": 1753,
+      "cumulativeCharCount": 68638,
+      "sha256": "2f3f457e895883cbbf58067de6c6503eeb6d7e2708fd9c01f63ef1dedbc271bf",
+      "fileName": "25.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.065,
+        "paragraphCount": 35,
+        "avgSentenceLength": 36,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 26,
+      "title": "：斗兽！",
+      "charCount": 1895,
+      "charLength": 1931,
+      "cumulativeCharCount": 70533,
+      "sha256": "238846d43df832a2d196fc12f93189785f8956c55c98db44526983184fa895da",
+      "fileName": "26.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.107,
+        "paragraphCount": 35,
+        "avgSentenceLength": 34.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 27,
+      "title": "：你这宠兽不合法吧？",
+      "charCount": 1687,
+      "charLength": 1723,
+      "cumulativeCharCount": 72220,
+      "sha256": "b06421e9064de1883a6c612811026d35cb9d7b1ff425d9395c2bd95ef5e0dd49",
+      "fileName": "27.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.122,
+        "paragraphCount": 35,
+        "avgSentenceLength": 37,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 28,
+      "title": "：镜月岛的守护神",
+      "charCount": 1910,
+      "charLength": 1951,
+      "cumulativeCharCount": 74130,
+      "sha256": "7cd51a9fab69aa1c5bee288a0fa5a654f1936c45e258a30eb47d6bdb6eaacd64",
+      "fileName": "28.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.093,
+        "paragraphCount": 40,
+        "avgSentenceLength": 34.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 29,
+      "title": "：繁育标兵配繁育标兵",
+      "charCount": 1708,
+      "charLength": 1741,
+      "cumulativeCharCount": 75838,
+      "sha256": "0312d7698fa662d960eea67ab8cbec866ade272161a280ca96b17b40f2014c6c",
+      "fileName": "29.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.118,
+        "paragraphCount": 32,
+        "avgSentenceLength": 42.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 30,
+      "title": "：美女保镖",
+      "charCount": 1647,
+      "charLength": 1679,
+      "cumulativeCharCount": 77485,
+      "sha256": "7e7e8b528d488b54564253691bd80a1b7328de55c40340d47afaa1bff25711f1",
+      "fileName": "30.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.056,
+        "paragraphCount": 31,
+        "avgSentenceLength": 37.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    }
+  ],
   "observations": [],
   "evidences": [],
   "metrics": [
