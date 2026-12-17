@@ -1,9 +1,15 @@
-import { useRef } from 'react';
-import { Alert, Button, Card, Select, Typography } from 'antd';
+import { useRef, useState } from 'react';
+import { Alert, Button, Card } from 'antd';
 import type { BookFile } from '@webnovel/schema';
 import { computeCumulative } from '../../annotate/coords.ts';
 import type { Selection } from '../../annotate/model.ts';
 import { ErrorNotice } from '../ErrorNotice.tsx';
+
+const FONT_SIZE_KEY = 'wn-annotate-font-size';
+const FONT_SIZE_DEFAULT = 18;
+const FONT_SIZE_MIN = 14;
+const FONT_SIZE_MAX = 28;
+const FONT_SIZE_STEP = 2;
 
 type ChapterPaneProps = {
   book: BookFile | null;
@@ -16,6 +22,31 @@ type ChapterPaneProps = {
   selection: Selection | null;
   onChapterChange: (chapterNo: number) => void;
   onSelectionChange: (selection: Selection | null) => void;
+};
+
+const isValidFontSize = (value: number): boolean =>
+  Number.isInteger(value) &&
+  value >= FONT_SIZE_MIN &&
+  value <= FONT_SIZE_MAX &&
+  (value - FONT_SIZE_MIN) % FONT_SIZE_STEP === 0;
+
+const readFontSize = (): number => {
+  try {
+    const raw = window.localStorage.getItem(FONT_SIZE_KEY);
+    if (raw === null) return FONT_SIZE_DEFAULT;
+    const parsed = Number(raw);
+    return isValidFontSize(parsed) ? parsed : FONT_SIZE_DEFAULT;
+  } catch {
+    return FONT_SIZE_DEFAULT;
+  }
+};
+
+const writeFontSize = (value: number): void => {
+  try {
+    window.localStorage.setItem(FONT_SIZE_KEY, String(value));
+  } catch {
+    return;
+  }
 };
 
 export const ChapterPane = ({
@@ -31,6 +62,9 @@ export const ChapterPane = ({
   onSelectionChange,
 }: ChapterPaneProps) => {
   const preRef = useRef<HTMLPreElement>(null);
+  const [fontSize, setFontSize] = useState<number>(readFontSize);
+  const currentChapter = book?.chapters.find((chapter) => chapter.index === chapterNo) ?? null;
+  const cardTitle = currentChapter?.title ?? '章节正文';
 
   const captureSelection = (): void => {
     if (!book || chapterText === '' || !preRef.current) return;
@@ -54,41 +88,72 @@ export const ChapterPane = ({
     onSelectionChange({ chapterIndex: chapterNo, startChar, endChar, quoteText, cumStart, cumEnd });
   };
 
+  const changeFontSize = (delta: number): void => {
+    const next = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, fontSize + delta));
+    if (next === fontSize) return;
+    setFontSize(next);
+    writeFontSize(next);
+  };
+
   return (
-    <Card
-      className="annotate-reader-card"
-      title="章节正文（只读）"
-      extra={
-        <Select
-          className="annotate-chapter-select"
-          size="small"
-          value={chapterNo}
-          aria-label="章节"
-          onChange={(value) => onChapterChange(Number(value))}
-          disabled={!book || book.chapters.length === 0}
-          options={(book?.chapters ?? []).map((chapter) => ({
-            value: chapter.index,
-            label: `第 ${chapter.index} 章 · ${chapter.title}`,
-          }))}
-        />
-      }
-    >
-      <Typography.Paragraph type="secondary">
-        在正文中拖动或双击选中文字，再在右侧批注面板中完成定位或引用。
-      </Typography.Paragraph>
+    <Card className="annotate-reader-card" title={cardTitle}>
+      {book && book.chapters.length > 0 ? (
+        <div className="chapter-controls">
+          <div className="chapter-selector" role="group" aria-label="章节选择">
+            {book.chapters.map((chapter) => (
+              <Button
+                key={chapter.index}
+                size="small"
+                type={chapter.index === chapterNo ? 'primary' : 'default'}
+                aria-label={`第 ${chapter.index} 章${chapter.title ? ` ${chapter.title}` : ''}`}
+                aria-pressed={chapter.index === chapterNo}
+                onClick={() => onChapterChange(chapter.index)}
+              >
+                {chapter.index}
+              </Button>
+            ))}
+          </div>
+          <div className="chapter-toolbar" role="toolbar" aria-label="阅读设置">
+            <span className="label-text">字号</span>
+            <Button
+              size="small"
+              aria-label="减小字号"
+              disabled={fontSize <= FONT_SIZE_MIN}
+              onClick={() => changeFontSize(-FONT_SIZE_STEP)}
+            >
+              A-
+            </Button>
+            <span className="chapter-font-value">{fontSize}px</span>
+            <Button
+              size="small"
+              aria-label="增大字号"
+              disabled={fontSize >= FONT_SIZE_MAX}
+              onClick={() => changeFontSize(FONT_SIZE_STEP)}
+            >
+              A+
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <div className="chapter-reader">
         {missingMessage ? <Alert type="error" showIcon title={missingMessage} /> : null}
         {chapterError ? <ErrorNotice title="读取本机章节失败" error={chapterError} /> : null}
         {staleMessage ? <Alert type="error" showIcon title="章节内容与记录不一致" description={staleMessage} /> : null}
         {loading ? <Alert type="info" showIcon title="正在读取章节正文…" /> : null}
         {!loading && !chapterError && !missingMessage ? (
-          <pre ref={preRef} className="chapter-pre" onMouseUp={captureSelection} onKeyUp={captureSelection}>
+          <pre
+            ref={preRef}
+            className={`chapter-pre chapter-pre-size-${fontSize}`}
+            data-font-size={fontSize}
+            onMouseUp={captureSelection}
+            onKeyUp={captureSelection}
+          >
             {chapterText}
           </pre>
         ) : null}
       </div>
-      <div className="selection-bar">
-        {selection ? (
+      {selection ? (
+        <div className="selection-bar">
           <div className="selection-box">
             <div className="row-between">
               <strong className="small">
@@ -110,16 +175,8 @@ export const ChapterPane = ({
               />
             ) : null}
           </div>
-        ) : (
-          <Alert
-            className="selection-empty"
-            type="info"
-            showIcon
-            title="尚未选择文本"
-            description="请在上方正文中拖动或双击选中一段文字。"
-          />
-        )}
-      </div>
+        </div>
+      ) : null}
     </Card>
   );
 };
