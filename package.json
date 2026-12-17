@@ -1,6 +1,6 @@
 {
   "name": "webnovel-opening",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "private": true,
   "license": "MPL-2.0",
   "type": "module",
@@ -26,6 +26,7 @@
     "data:enrich": "node scripts/collect/enrich.ts",
     "data:download": "node scripts/download/index.ts",
     "data:clean": "node scripts/download/clean.ts",
+    "data:raw:test": "node scripts/raw/self-test.ts",
     "data:download:test": "node scripts/download/self-test.ts",
     "data:annotate:import": "node scripts/annotate/import.ts",
     "data:annotate:test": "node scripts/annotate/self-test.ts"

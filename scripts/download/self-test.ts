@@ -358,7 +358,11 @@ const bookBytes = encode(utf8Book);
       attempts: [],
     }),
   );
-  check('meta：兼容旧本地 meta（无 clean/range 字段）', legacy.source === 'qidian' && legacy.clean === null && legacy.sourceSha256 === null, JSON.stringify(legacy));
+  check(
+    'meta：兼容旧本地 meta（缺 clean/sourceSha256，忽略旧抓取范围字段）',
+    legacy.source === 'qidian' && legacy.clean === null && legacy.sourceSha256 === null,
+    JSON.stringify(legacy),
+  );
   check('meta：非法结构被拒绝', throwsWith(() => parseAcquisitionMeta('{"bookId":1}'), /bookId/) === 'ok', '');
 }
 

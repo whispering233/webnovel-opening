@@ -124,6 +124,9 @@ export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRe
               setImportMessage(null);
               return false;
             }}
+            onChange={({ fileList: nextList }) => {
+              if (nextList.length > 0) setFileList(nextList);
+            }}
             onRemove={() => {
               setDraftFile(null);
               setFileList([]);
@@ -151,7 +154,7 @@ export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRe
           {drafts.map((draft) => (
             <div key={draft.draftId} className="draft-card">
               <div className="row-between">
-                <Space direction="vertical" size={0}>
+                <Space orientation="vertical" size={0}>
                   <Typography.Text strong>外部草稿 · {draft.itemCount} 条建议</Typography.Text>
                   <Typography.Text type="secondary" className="small">
                     {formatTime(draft.createdAt)}
@@ -189,7 +192,9 @@ export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRe
                 <Table<DraftObservationItem>
                   columns={draftColumns}
                   dataSource={draft.observations}
-                  rowKey={(observation, index) => `${observation.dimensionId}-${index ?? 0}`}
+                  rowKey={(observation) =>
+                    `${observation.dimensionId}-${observation.state}-${String(observation.value)}-${observation.fromChapter ?? ''}-${observation.fromChar ?? ''}-${observation.evidences.length}`
+                  }
                   pagination={false}
                   size="small"
                   scroll={{ x: 640 }}

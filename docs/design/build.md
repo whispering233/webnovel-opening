@@ -13,6 +13,7 @@
 | `pnpm data:split:test` | 切章自测 |
 | `pnpm data:check:test` | 数据校验自测 |
 | `pnpm data:collect:test` | 采集 / DaoSearch / 作者与标题归属自测（全离线） |
+| `pnpm data:raw:test` | raw 清洗纯函数、规则、编码探测与幂等性自测（全离线） |
 | `pnpm data:download:test` | 非官方来源整本 TXT 获取、raw 清洗规则与本地状态文件自测（全离线） |
 | `pnpm data:annotate:import --book <id> --file <draft.json>` | 校验并导入外部标注草稿到 `.data/annotation-drafts/`（不写事实源） |
 | `pnpm data:annotate:test` | 标注草稿校验、坐标换算与导入 CLI 自测（全离线） |
@@ -42,7 +43,7 @@
 
 | job | 权限 | 内容 |
 | :--- | :--- | :--- |
-| `check` | `contents: read` | install → typecheck → lint → 离线自测（`data:split:test`、`data:check:test`、`data:collect:test`、`data:download:test`、`data:annotate:test`、`web test`、`admin test`）→ `data:check --ci` → `gate:test` → 门禁 1、2 |
+| `check` | `contents: read` | install → typecheck → lint → 离线自测（`data:split:test`、`data:check:test`、`data:collect:test`、`data:raw:test`、`data:download:test`、`data:annotate:test`、`web test`、`admin test`）→ `data:check --ci` → `gate:test` → 门禁 1、2 |
 | `build` | `contents: read` | 构建 `apps/web` → 门禁 8、9 → 上传 Pages artifact |
 | `deploy` | `pages: write`、`id-token: write` | 仅 `main` 且非 PR；`environment: github-pages` |
 

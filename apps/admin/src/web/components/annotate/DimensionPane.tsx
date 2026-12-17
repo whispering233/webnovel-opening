@@ -226,8 +226,7 @@ const DimensionCard = ({
               {dimension.cardinality === 'multi' ? (
                 <Select
                   mode="multiple"
-                  showSearch
-                  optionFilterProp="label"
+                  showSearch={{ optionFilterProp: 'label' }}
                   allowClear
                   disabled={disabled}
                   value={item.multiValues}
@@ -237,8 +236,7 @@ const DimensionCard = ({
                 />
               ) : (
                 <Select
-                  showSearch
-                  optionFilterProp="label"
+                  showSearch={{ optionFilterProp: 'label' }}
                   allowClear
                   disabled={disabled}
                   value={item.valueText || undefined}

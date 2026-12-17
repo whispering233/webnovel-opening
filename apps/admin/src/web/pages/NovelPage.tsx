@@ -657,6 +657,9 @@ export const NovelPage = ({ id }: { id: string }) => {
                 setUploadFileList([{ uid: file.uid, name: file.name }]);
                 return false;
               }}
+              onChange={({ fileList }) => {
+                if (fileList.length > 0) setUploadFileList(fileList);
+              }}
               onRemove={() => {
                 setUploadFile(null);
                 setUploadFileList([]);

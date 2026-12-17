@@ -36,6 +36,8 @@ jobs:
 
       - run: pnpm data:collect:test
 
+      - run: pnpm data:raw:test
+
       - run: pnpm data:download:test
 
       - run: pnpm data:annotate:test

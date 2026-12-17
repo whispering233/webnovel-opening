@@ -73,7 +73,7 @@ pnpm --filter ./apps/admin dev               # Vite 前端，仅 127.0.0.1:5173�
 pnpm --filter ./apps/admin build             # 本地构建（不部署）
 ```
 
-自测（全部离线）：`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm data:download:test`、`pnpm data:annotate:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/admin test`、`pnpm gate:test`。
+自测（全部离线）：`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm data:raw:test`、`pnpm data:download:test`、`pnpm data:annotate:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/admin test`、`pnpm gate:test`。
 
 采集只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认限速 20 次/分，手动单次运行。起点官方页只读元数据，不抓取章节正文；非官方渠道整本 TXT 只落本机 `data/raw-novel/`（不入库、不进静态产物），经 raw 清洗管线后只对开头连续前缀切章与判据。
 
@@ -111,14 +111,12 @@ docs/                     设计文档，入口见 docs/docs-map.md
 
 ## 状态
 
-`v0.0.5`：后台数据管理体验闭环与榜单页重构落地；抓取进度、错误诊断、奇书网目录解析、长章网文判据、非官方整本 TXT + raw 清洗、Ant Design v6 与宽屏标注台改造均已落地；仓库事实源仍无真实书目与观测。以下为当前仓库基线。
-
 | 项 | 现状 |
 | :--- | :--- |
 | CI / 站点 | `ci.yml` 三 job 绿；站点已发布，产物不含原文 |
 | 数据管线 | DaoSearch 来源/元数据、起点榜单采集、非官方整本 TXT 获取与 raw 清洗、切章前缀判据/派生指标、草稿校验导入均可用 |
 | 本机后台 | 顶部五阶段导航与单书工作区二级 Tabs；书目/正文获取/标注工作台入口列表；榜单双栏与整期抓取书目数据；单书 enrich 与数据体检；仅绑定 127.0.0.1，单次操作全部页内闭环；Ant Design v6 控件、1600px 宽屏标注台、raw 清洗与页面文案清理已落地 |
 | 榜单快照 | 2025-01..2026-11 共 23 期 × top100（起点月票榜，2300 条） |
-| 书目 / 观测 / 引文 | 仓库事实源 0 / 0 / 0；待真实样本入库与标注 |
+| 书目 / 章节 / 观测 / 引文 | 仓库事实源 6 本书目、2 本已写入切章事实（42 章）、0 条观测 / 0 条引文；待标注 |
 
 设计文档见 [docs/docs-map.md](docs/docs-map.md)。
