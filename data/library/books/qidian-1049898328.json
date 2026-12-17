@@ -1,0 +1,608 @@
+{
+  "book": {
+    "id": "qidian-1049898328",
+    "title": "请勿高考时渡劫",
+    "altTitles": [
+      "Please Do Not Undergo Tribulation During the Gaokao"
+    ],
+    "platformId": "qidian",
+    "platformBookId": "1049898328",
+    "platformCategory": [
+      "都市",
+      "都市异能"
+    ],
+    "platformTags": [
+      "搞笑",
+      "修仙",
+      "多女主",
+      "轻松",
+      "学生",
+      "思路清奇",
+      "都市修仙"
+    ],
+    "status": "serializing",
+    "genderChannel": "male",
+    "wordCount": 760945,
+    "publishStartYear": 2026,
+    "synopsis": "妖魔鬼怪与修士藏在现代社会，享受科技带来的便利。\n\n一千岁树妖冒充名贵古树，月月领取政府补贴；\n\n八百岁的狐妖开直播搔首弄姿，吸人精气；\n\n五百岁的文道修士闭关百年苦学八股文，出关后发现科举取消；\n\n三百岁的虎妖在野生动物园好吃好喝，观察在车里的人类；\n\n一百岁的僵尸因同类大幅度减少，反对火化支持土葬；\n\n六十岁的宗主带领宗门下山开公司入世，因贪污受贿被抓；\n\n三十岁的修士御剑飞行被人拍下来，请水",
+    "importanceTier": "untiered",
+    "includedReason": [
+      "由榜单快照生成，待确认"
+    ],
+    "sourceKind": "api",
+    "sourceUrl": "https://daosearch.io/qidian/book/1049898328/no-heavenly-tribulations-during-the-college-entrance-exam",
+    "createdAt": "2026-12-16",
+    "updatedAt": "2026-12-16",
+    "notes": "由榜单快照生成，待人工确认"
+  },
+  "authors": [
+    {
+      "authorId": "qidian-a401584768",
+      "role": "author",
+      "order": 1
+    }
+  ],
+  "novelSource": {
+    "acquiredFrom": "qishuxia",
+    "acquiredAt": "2026-12-16",
+    "rawFileName": "qidian-1049898328.txt",
+    "rawSha256": "8b8ac0e3edf91c8466f5e0ac1339251887dbd057d52f9b2d3addfcc6cc4da097",
+    "encoding": "gb18030",
+    "chapterCount": 30,
+    "totalCharCount": 82779,
+    "sampledChapterCount": 30,
+    "sampledCharCount": 82770,
+    "droppedLineCount": 0,
+    "rawCleanRuleVersion": "raw-clean-v1",
+    "splitRuleVersion": "split-v3",
+    "splitPolicy": {
+      "dropLeadingLines": 0,
+      "excludedLines": [],
+      "manualBoundaries": []
+    },
+    "notes": null
+  },
+  "chapters": [
+    {
+      "index": 1,
+      "title": "同桌说她穿越了",
+      "charCount": 3642,
+      "charLength": 3748,
+      "cumulativeCharCount": 3642,
+      "sha256": "a49cca704048a6ed5d2b735ba10213857a51379f21846e1e8ca9ccf62a773249",
+      "fileName": "01.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.403,
+        "paragraphCount": 104,
+        "avgSentenceLength": 29.7,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 2,
+      "title": "开辟新境界",
+      "charCount": 4050,
+      "charLength": 4178,
+      "cumulativeCharCount": 7692,
+      "sha256": "bb0f08243f7e17a4aab3839a50f89ad5fe84fbfa169d59b4145cb54a19b8b02f",
+      "fileName": "02.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.226,
+        "paragraphCount": 126,
+        "avgSentenceLength": 25.5,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 3,
+      "title": "闹鬼",
+      "charCount": 3285,
+      "charLength": 3395,
+      "cumulativeCharCount": 10977,
+      "sha256": "e908488de1b8013aa3e3c6d16be58470db8cd43e4cdd375878e56a847b29875b",
+      "fileName": "03.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.11,
+        "paragraphCount": 108,
+        "avgSentenceLength": 27,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 4,
+      "title": "触犯帝威，当诛！",
+      "charCount": 3611,
+      "charLength": 3739,
+      "cumulativeCharCount": 14588,
+      "sha256": "f103300e3e4bbcaab55a8fdd4fb6e7c06480ec9e61cfa1de491d2367783cdcfd",
+      "fileName": "04.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.137,
+        "paragraphCount": 126,
+        "avgSentenceLength": 25.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 5,
+      "title": "凉快的教室",
+      "charCount": 2110,
+      "charLength": 2183,
+      "cumulativeCharCount": 16698,
+      "sha256": "33a65fb3a269824a0580f8b1adde40c354d3c90297865ed981b77890328cdb29",
+      "fileName": "05.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.302,
+        "paragraphCount": 71,
+        "avgSentenceLength": 23.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 6,
+      "title": "天师上门",
+      "charCount": 3653,
+      "charLength": 3769,
+      "cumulativeCharCount": 20351,
+      "sha256": "fb205adc029ffacc7a7f2e37d2c6839d258bb09462c1c3eda9aa861f86a69c12",
+      "fileName": "06.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.149,
+        "paragraphCount": 114,
+        "avgSentenceLength": 26.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 7,
+      "title": "厉鬼战天师！",
+      "charCount": 2673,
+      "charLength": 2764,
+      "cumulativeCharCount": 23024,
+      "sha256": "fff7af819eb42c2b176be993337f0c3b7e3773007b7f9763aa0c47444791efe5",
+      "fileName": "07.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.171,
+        "paragraphCount": 89,
+        "avgSentenceLength": 24.8,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 8,
+      "title": "逍遥门成立",
+      "charCount": 2867,
+      "charLength": 2974,
+      "cumulativeCharCount": 25891,
+      "sha256": "8ee75ce85706deb1b7038b5d4775b61c47e2b6eea9c0c3441aabb39923bf1bce",
+      "fileName": "08.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.295,
+        "paragraphCount": 105,
+        "avgSentenceLength": 21.8,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 9,
+      "title": "苏听雪相邀",
+      "charCount": 2656,
+      "charLength": 2736,
+      "cumulativeCharCount": 28547,
+      "sha256": "7dbefc89794915bc26717055eb42180d50c2ae826245c6152e645b217f64e082",
+      "fileName": "09.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.4,
+        "paragraphCount": 78,
+        "avgSentenceLength": 27.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 10,
+      "title": "遮眼鬼（感谢书友33021209539281的盟主）",
+      "charCount": 2700,
+      "charLength": 2785,
+      "cumulativeCharCount": 31247,
+      "sha256": "cc0ca32581cc2235b988a407a64ddf7750315e1863c8a109d0c46bf2ed6563ba",
+      "fileName": "10.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.304,
+        "paragraphCount": 83,
+        "avgSentenceLength": 26.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 11,
+      "title": "吃鬼（求月票）",
+      "charCount": 2621,
+      "charLength": 2709,
+      "cumulativeCharCount": 33868,
+      "sha256": "7b444b8866e0b8a442922aa58f4f127e1968fd357718a6cf5aa80ef6458d46aa",
+      "fileName": "11.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.1,
+        "paragraphCount": 86,
+        "avgSentenceLength": 25.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 12,
+      "title": "修仙界现状（感谢孤月悬天的盟主）",
+      "charCount": 2623,
+      "charLength": 2688,
+      "cumulativeCharCount": 36491,
+      "sha256": "960c31d98e534606e1f2556a5cea243e72d54a32826ea254076b0c902052e751",
+      "fileName": "12.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.627,
+        "paragraphCount": 63,
+        "avgSentenceLength": 33.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 13,
+      "title": "你这就是练气期（感谢清茶烟烟挽的盟主）",
+      "charCount": 2725,
+      "charLength": 2814,
+      "cumulativeCharCount": 39216,
+      "sha256": "a9556e07d81c6fa31cc11d4eba3cf990fd9bc438ef76234275f3375f00f3dc4b",
+      "fileName": "13.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.237,
+        "paragraphCount": 87,
+        "avgSentenceLength": 26.8,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 14,
+      "title": "宗门成立，宣告全校（感谢裴不了的盟主）",
+      "charCount": 2376,
+      "charLength": 2464,
+      "cumulativeCharCount": 41592,
+      "sha256": "b4c18b7041f7d2606f62b7cf636cb2f01b646a070d3c17161e4097b265ceee72",
+      "fileName": "14.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.375,
+        "paragraphCount": 86,
+        "avgSentenceLength": 22,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 15,
+      "title": "兴奋的文昌真君（感谢AuroraLin的盟主）",
+      "charCount": 2592,
+      "charLength": 2686,
+      "cumulativeCharCount": 44184,
+      "sha256": "bcc21bb4e27b5e7ae06c4b9fd14848dab15f79f7e3e540acba1d241f796dfce9",
+      "fileName": "15.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.375,
+        "paragraphCount": 92,
+        "avgSentenceLength": 21.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 16,
+      "title": "传说中的人道至宝（感谢北河三qwq的盟主）",
+      "charCount": 2320,
+      "charLength": 2392,
+      "cumulativeCharCount": 46504,
+      "sha256": "394d0bb1de1eca2654ba7dd7086d002c201e44697a7be198dc118816f49ad68f",
+      "fileName": "16.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.281,
+        "paragraphCount": 70,
+        "avgSentenceLength": 28.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 17,
+      "title": "恐怖的鬼王（感谢刑法学人李达康的盟主）",
+      "charCount": 2431,
+      "charLength": 2525,
+      "cumulativeCharCount": 48935,
+      "sha256": "8c0d6cb51cdb781e532ffa4d10d1b5d37dcb839af888e5b60fff16f7693c9c18",
+      "fileName": "17.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.223,
+        "paragraphCount": 92,
+        "avgSentenceLength": 21.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 18,
+      "title": "你们是什么人！（感谢孙鹤棠的盟主）",
+      "charCount": 2472,
+      "charLength": 2564,
+      "cumulativeCharCount": 51407,
+      "sha256": "99663288873802650cea727a3a848226807411c3992cde23baadf69c168b080f",
+      "fileName": "18.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.11,
+        "paragraphCount": 90,
+        "avgSentenceLength": 22.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 19,
+      "title": "笔仙（感谢极光会O先生的白银盟）",
+      "charCount": 2589,
+      "charLength": 2677,
+      "cumulativeCharCount": 53996,
+      "sha256": "aa3d0f32742be9d63b046af1eeedc8a83db2a07061bb691dca9658fe18931d01",
+      "fileName": "19.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.264,
+        "paragraphCount": 86,
+        "avgSentenceLength": 23.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 20,
+      "title": "苏听雪的愧疚（感谢不祈十弦的盟主）",
+      "charCount": 2808,
+      "charLength": 2902,
+      "cumulativeCharCount": 56804,
+      "sha256": "17ea5384d05f7e429d7ca9517feebe7a41d4584fa56ac69adcdfdb30567acc52",
+      "fileName": "20.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.283,
+        "paragraphCount": 92,
+        "avgSentenceLength": 24.6,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 21,
+      "title": "文昌真君的礼物（感谢曼曼曼子的盟主）",
+      "charCount": 3212,
+      "charLength": 3324,
+      "cumulativeCharCount": 60016,
+      "sha256": "ad11b4a2443ef27187e0657d5565aba3497d09c3bc0c344a7ab75bee2c751fca",
+      "fileName": "21.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.235,
+        "paragraphCount": 110,
+        "avgSentenceLength": 23.7,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 22,
+      "title": "糯米的小金库（感谢威严满满蕾咪莉雅的盟主）",
+      "charCount": 2297,
+      "charLength": 2364,
+      "cumulativeCharCount": 62313,
+      "sha256": "6f4e2f7d436bf277541b4a07b17929fd3bdde98ef8a7731e454412f5fb771cd4",
+      "fileName": "22.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.385,
+        "paragraphCount": 65,
+        "avgSentenceLength": 27.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 23,
+      "title": "修炼要打开思路（感谢小小女妖的盟主）",
+      "charCount": 2466,
+      "charLength": 2553,
+      "cumulativeCharCount": 64779,
+      "sha256": "4a85b5c39bfb56186de542ce4cec8bb3ffd87840dc9deb091d97904ca1cf7aad",
+      "fileName": "23.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.131,
+        "paragraphCount": 85,
+        "avgSentenceLength": 24.1,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 24,
+      "title": "超能力组织的紧急会议（感谢顷月的盟主）",
+      "charCount": 2379,
+      "charLength": 2456,
+      "cumulativeCharCount": 67158,
+      "sha256": "2302aa3837b806f3742c0a285f04a6b911a0ce9a2cd073625c58abb83da6bf11",
+      "fileName": "24.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.341,
+        "paragraphCount": 75,
+        "avgSentenceLength": 28.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 25,
+      "title": "骂我？（感谢可怜的夕夕的盟主）",
+      "charCount": 2674,
+      "charLength": 2775,
+      "cumulativeCharCount": 69832,
+      "sha256": "e85d4e3e029743b5b64a963db176a2b0f3bba5993557dcc38974376602292402",
+      "fileName": "25.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.209,
+        "paragraphCount": 99,
+        "avgSentenceLength": 23.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 26,
+      "title": "穷鬼（感谢栀子八拍的盟主）",
+      "charCount": 2645,
+      "charLength": 2734,
+      "cumulativeCharCount": 72477,
+      "sha256": "ef9880b3ca9726c52ce2f3385f339b045d7a8194d8cae7df484343de4adc0f3d",
+      "fileName": "26.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.398,
+        "paragraphCount": 87,
+        "avgSentenceLength": 25,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 27,
+      "title": "穷鬼战穷鬼（感谢Seyren的盟主）",
+      "charCount": 2302,
+      "charLength": 2407,
+      "cumulativeCharCount": 74779,
+      "sha256": "3a39620d7005dd0441f1e32259dde2ceec28cd11f6fd8f5705d39ca9c493dfca",
+      "fileName": "27.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.111,
+        "paragraphCount": 103,
+        "avgSentenceLength": 19.5,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 28,
+      "title": "借我六块钱（感谢金色茉莉花的盟主）",
+      "charCount": 2908,
+      "charLength": 3026,
+      "cumulativeCharCount": 77687,
+      "sha256": "9e15f550af8960356ffb39c170e4f3cb434ace02eb16e29d5e5ed406b4de10e1",
+      "fileName": "28.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.179,
+        "paragraphCount": 116,
+        "avgSentenceLength": 20.3,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 29,
+      "title": "修仙论坛（感谢微末9424的盟主）",
+      "charCount": 2512,
+      "charLength": 2616,
+      "cumulativeCharCount": 80199,
+      "sha256": "96591b43eb320f252bb8cd46731ce3b29bc213c016254dfb8a49e3559002130b",
+      "fileName": "29.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.41,
+        "paragraphCount": 102,
+        "avgSentenceLength": 24.8,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 30,
+      "title": "赤王到来（感谢快乐的小马驹3号的盟主）",
+      "charCount": 2571,
+      "charLength": 2663,
+      "cumulativeCharCount": 82770,
+      "sha256": "446e2ccf9523d39dc62c0c614f9cd0a3a085caa6867162ab8cc30e9017508808",
+      "fileName": "30.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.305,
+        "paragraphCount": 90,
+        "avgSentenceLength": 23.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    }
+  ],
+  "observations": [],
+  "evidences": [],
+  "metrics": [
+    {
+      "metricKey": "monthly_votes",
+      "value": 57283,
+      "unit": null,
+      "period": "month",
+      "observedAt": "2026-12-16T19:31:31Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1049898328/no-heavenly-tribulations-during-the-college-entrance-exam"
+    },
+    {
+      "metricKey": "recommendation_votes",
+      "value": 649100,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-16T19:31:31Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1049898328/no-heavenly-tribulations-during-the-college-entrance-exam"
+    },
+    {
+      "metricKey": "fans",
+      "value": 1861157,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-16T19:31:31Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1049898328/no-heavenly-tribulations-during-the-college-entrance-exam"
+    }
+  ]
+}

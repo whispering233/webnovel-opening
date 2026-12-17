@@ -2,27 +2,37 @@
   "book": {
     "id": "qidian-1010868264",
     "title": "诡秘之主",
-    "altTitles": [],
+    "altTitles": [
+      "LOM",
+      "Lord of the Mysteries",
+      "LOTM"
+    ],
     "platformId": "qidian",
     "platformBookId": "1010868264",
     "platformCategory": [
       "玄幻",
       "异世大陆"
     ],
-    "platformTags": [],
+    "platformTags": [
+      "谨慎",
+      "克苏鲁",
+      "群像",
+      "蒸汽朋克",
+      "穿越"
+    ],
     "status": "completed",
-    "genderChannel": "unknown",
-    "wordCount": null,
-    "publishStartYear": null,
-    "synopsis": null,
+    "genderChannel": "male",
+    "wordCount": 4467719,
+    "publishStartYear": 2018,
+    "synopsis": "蒸汽与机械的浪潮中，谁能触及非凡？历史和黑暗的迷雾里，又是谁在耳语？我从诡秘中醒来，睁眼看见这个世界：\n\n枪械，大炮，巨舰，飞空艇，差分机；魔药，占卜，诅咒，倒吊人，封印物…光明依旧照耀，神秘从未远离，这是一段“愚者”的传说。",
     "importanceTier": "untiered",
     "includedReason": [
       "由榜单快照生成，待确认"
     ],
-    "sourceKind": "crawl",
-    "sourceUrl": null,
+    "sourceKind": "api",
+    "sourceUrl": "https://daosearch.io/qidian/book/1010868264/lord-of-mysteries",
     "createdAt": "2026-12-15",
-    "updatedAt": "2026-12-15",
+    "updatedAt": "2026-12-16",
     "notes": "由榜单快照生成，待人工确认"
   },
   "authors": [
@@ -36,5 +46,33 @@
   "chapters": [],
   "observations": [],
   "evidences": [],
-  "metrics": []
+  "metrics": [
+    {
+      "metricKey": "monthly_votes",
+      "value": 20518,
+      "unit": null,
+      "period": "month",
+      "observedAt": "2026-12-15T15:28:10Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1010868264/lord-of-mysteries"
+    },
+    {
+      "metricKey": "recommendation_votes",
+      "value": 37643755,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-15T15:28:10Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1010868264/lord-of-mysteries"
+    },
+    {
+      "metricKey": "fans",
+      "value": 38612280,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-15T15:28:10Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1010868264/lord-of-mysteries"
+    }
+  ]
 }
