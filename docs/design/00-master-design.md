@@ -111,7 +111,7 @@ apps/web 静态产物（展示页 + 综述页）
 | 静态站 | Astro 独立应用，后台不参与 | architecture |
 | 矩阵为主视图 | 书 × 维度，可排序筛选 | 20-rendering |
 | 采集触发 | 手动单次 | 10-pipeline |
-| 正文获取 | 起点官方页只读元数据；非官方渠道经适配器整本下载 TXT（当前 qishuxia）+ 人工上传兜底；raw 清洗管线统一清洗并保留原件；样本只取开头连续前缀 | 10-pipeline |
+| 正文获取 | 起点官方页只读元数据；非官方渠道经适配器搜索候选并由人工确认后整本下载 TXT（当前 qishuxia），保留手动 URL 与人工上传兜底；raw 清洗管线统一清洗并保留原件；样本只取开头连续前缀 | 10-pipeline |
 | 样本判据 | `30 章 OR ≥100000 非空白字`；硬上限 112000；不合格标记 `unqualified` 留在本地 meta，合格才入事实源 | 10-pipeline、config |
 | DaoSearch | 核心接入 `/sources` + `/books`（元数据/metrics/归因链接）；`rank-history`/`history`/`details` 延后 | 10-pipeline |
 | 标注方式 | 人工标注工作台（全宽正文 + 浮动批注面板 + 单书评述）+ 外部 agent CLI 草稿导入；项目不内置 LLM；人工确认后才写事实源 | 10-pipeline、30-admin |

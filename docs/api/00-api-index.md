@@ -64,6 +64,7 @@
 | GET | `/novels/{id}/acquisition` | 读取本机获取/清洗/样本状态 | 10-api-admin | 已实现 |
 | GET | `/download-sources` | 列出来源适配器（id / 展示名） | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/download` | 通过来源适配器下载整本 TXT 并清洗，或导入本地 txt | 10-api-admin | 已实现 |
+| POST | `/novels/{id}/download/search` | 通过来源适配器搜索候选下载版本 | 10-api-admin | 未实现 |
 | GET | `/novels/{id}/download/progress` | 读取当前进程内下载/清洗进度（内存态） | 10-api-admin | 已实现 |
 | GET | `/novels/{id}/chapter/{no}` | 读本机章节正文 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/raw` | 上传原始 txt 并运行 raw 清洗管线 | 10-api-admin | 已实现 |

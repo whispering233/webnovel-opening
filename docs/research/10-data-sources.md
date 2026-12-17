@@ -173,7 +173,9 @@
 #### 获取方式（实测）
 
 - 首页 `https://www.qishuxia.com/` 直接 curl 返回 `403`（110 字节）；真实无头浏览器可访问；页面编码 **GBK**；`robots.txt` 浏览器可读为 `User-agent: * Allow: /`。
-- 搜索表单：`POST /modules/article/search.php`，字段 `searchkey`；页面编码 GBK，需经浏览器表单提交；**两次搜索间隔少于 30 秒会报错**（实测提示「两次搜索的间隔时间不得少于 30 秒」）。
+- 搜索表单（已实测）：首页搜索表单 `POST /modules/article/search.php`，字段 `searchkey`（输入框 `id=keyWord`，占位「可搜书名和作者，请您少字也别输错字。」），搜索按钮为 `type=button`（由页面脚本提交），需经真实无头浏览器填写并点击提交（结果页 URL 仍为 `/modules/article/search.php`，无查询参数）；页面与搜索页均为 GBK。
+- 搜索结果结构（已实测）：`ul.txt-list.txt-list-row5 > li`，每行 `span.s1` 分类（如 `[科幻灵异]`）、`span.s2 a` 书名与书页链接 `https://www.qishuxia.com/book/{id}/`、`span.s3 a` 最新章节、`span.s4` 作者、`span.s5` 更新时间（`MM-DD`）；不含连载状态/字数；搜索「捞尸人」返回 11 条，其中 3 条同名不同书号/作者（`49375` 纯洁滴小龙、`344011` 歌舞未央、`53192` 陈十三），候选必须按书名+作者核对并由人工确认。未验证项：分页是否存在、无结果时是否仍渲染列表容器（或直接无容器）、30 秒间隔报错文案与所在阶段（本地计时外需保留 1008 兜底）。
+- 搜索限流：**两次搜索间隔少于 30 秒会报错**（实测提示「两次搜索的间隔时间不得少于 30 秒」）。
 - 书籍页 `/book/{id}/`：封面、书名、作者、最后更新、简介、最新章节、完整目录链接，并含整本 TXT 下载链接（实测 `诡秘之主` 书页：`<a href="/modules/article/txtarticle.php?id=181483">TXT下载</a>`）。
 - TXT 下载 `/modules/article/txtarticle.php?id={id}`：`Content-Disposition: attachment`；响应头写 `text/plain;charset=UTF-8`，**实际字节是 GBK**（`TextDecoder('gb18030')` 可正常解码）。
 - 实测整本 TXT 样本（`诡秘之主` `/book/181483/`）：经浏览器下载行为（CDP）取得 `诡秘之主.txt`，10,041,452 字节、GB18030 解码后约 556 万字；行尾为 `\r\r\n`；前 278 章标题带序号前缀（` 1 第1章 绯红`），后续标题为 `第X章`；全文识别 1364 个标题但存在 43 处序号断开、5 个标题重复超过 2 次，并夹有 `最快更新阅读，请访问 请收藏本站阅读最新小说!` 等广告行。前 30 章（约 9.8 万非空白字符）连续完整。

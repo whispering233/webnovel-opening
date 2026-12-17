@@ -141,7 +141,7 @@
 
 ## GET /download-sources
 
-列出来源适配器注册表中的网页下载来源（不含人工上传）：`data`：`{ sources: [{ id, label }] }`。当前仅 `qishuxia`；后台页面只读展示或下拉均以此为准。
+列出来源适配器注册表中的网页下载来源（不含人工上传）：`data`：`{ sources: [{ id, label, searchable }] }`。`searchable` 表示该适配器实现了可选 `search` 能力；当前仅 `qishuxia`（`searchable: true`）；后台页面只读展示或下拉、以及是否展示搜索区均以此为准。
 
 ## GET /novels/{id}/acquisition
 
@@ -166,6 +166,23 @@
 - 红线：非官方整本 TXT 只落本机 `data/raw-novel/`（不入库、不进静态产物）；不提供绕过登录/付费墙的抓取能力；样本只取从第 1 章起连续覆盖样本的前缀。
 - 成功返回 `data`：与 `GET /novels/{id}/acquisition` 相同结构（此时 `status` 可能仍为 `unqualified`，需再切章判定样本）。
 - 外部站点不可用/结构变化返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间；`data.reason` 给出具体失败原因。
+
+## POST /novels/{id}/download/search
+
+通过来源适配器的可选 `search` 能力按关键词搜索候选下载版本（当前 qishuxia 经真实无头浏览器填写表单、点击搜索按钮并等待结果列表渲染后读取 DOM）。不写事实源，不下载文件、不写语料目录。
+
+| 字段 | 必选 | 说明 |
+| :--- | :--- | :--- |
+| source | 是 | 来源适配器 id；来源未声明或不支持搜索返回 1001 |
+| query | 是 | 非空搜索词（书名或作者），去空白后 1–100 字 |
+
+`data`：`{ source, query, target: { title, authors }, candidates: [{ bookId, bookUrl, title, author, category, latestChapter, updatedAt, titleMatch, authorMatch }] }`。
+
+- `target` 为当前书目书名与作者名列表；`titleMatch` / `authorMatch` 为候选与当前书目去掉首尾空白、不区分大小写后的精确比较；`candidates` 按 `bookId` 去重并保持站点结果顺序；`category` 去掉站点方括号；`bookUrl` 归一为绝对 `https://www.qishuxia.com/book/{id}/`；`updatedAt` 原样保留站点 `MM-DD` 文本不做日期解析；`latestChapter` 缺失为空串。
+- 结果列表容器存在但 0 行 → 成功返回 `candidates: []`；容器缺失或提取不到预期节点 → 1007。
+- 书目不存在返回 1002；参数非法或来源不支持搜索返回 1001；浏览器/外部站点不可用或结果页结构异常返回 1007（`data.reason` 给出具体失败原因）。
+- 服务端进程内全局单飞 + 30 秒冷却：从实际发起浏览器搜索起算，失败也计入冷却；冷却中或已有搜索进行中返回 1008，`data.retryAfterSeconds` 为建议等待秒数（≥1）。站点自身返回「两次搜索的间隔时间不得少于 30 秒」提示时也映射为 1008，`data.retryAfterSeconds` 取剩余等待秒数（上限 30）。
+- 候选确认后仍由 `POST /novels/{id}/download` 传入候选 `bookUrl` 执行下载与清洗。
 
 ## GET /novels/{id}/download/progress
 
