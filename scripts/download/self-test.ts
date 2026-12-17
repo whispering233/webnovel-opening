@@ -4,7 +4,7 @@ import { fetchDom } from '../collect/browser.ts';
 import { runCleanFromSource, runManualBytesImport, runManualImport, runWebDownload, type DownloadFileDeps } from './book.ts';
 import { sha256Bytes, sha256Text } from './common.ts';
 import { DOWNLOAD } from './config.ts';
-import { extractQishuxiaTxtUrl, normalizeQishuxiaBookUrl } from './qishuxia.ts';
+import { extractQishuxiaTxtUrl, normalizeQishuxiaBookUrl, parseQishuxiaSearchHtml, qishuxiaAdapter } from './qishuxia.ts';
 import { DOWNLOAD_SOURCE_ADAPTERS, listDownloadSources, resolveDownloadSource } from './sources.ts';
 import type { DownloadNetwork } from './types.ts';
 
@@ -104,10 +104,94 @@ const bookBytes = encode(utf8Book);
     '来源适配器注册表',
     DOWNLOAD_SOURCE_ADAPTERS.length === 1 &&
       listDownloadSources()[0]?.id === 'qishuxia' &&
+      listDownloadSources()[0]?.searchable === true &&
       resolveDownloadSource('qishuxia').cleanProfileId === 'qishuxia' &&
       throwsWith(() => resolveDownloadSource('qidian'), /未知下载来源/) === 'ok',
     JSON.stringify(listDownloadSources()),
   );
+}
+
+{
+  const searchHtml = `<html><body><ul class="txt-list txt-list-row5">
+<li><span class="s1">[科幻灵异]</span><span class="s2"><a href="https://www.qishuxia.com/book/49375/">捞尸人</a></span><span class="s3"><a href="/book/49375/1.html">完本感言</a></span><span class="s4">纯洁滴小龙</span><span class="s5">03-26</span></li>
+<li><span class="s1">[其他小说]</span><span class="s2"><a href="/book/344011/">捞尸人 &amp; 别名</a></span><span class="s3"><a href="/book/344011/2.html">第195章 大结局</a></span><span class="s4">歌舞未央</span><span class="s5">01-18</span></li>
+<li><span class="s1">[都市言情]</span><span class="s2"><a href="/book/49375/">重复项</a></span><span class="s3"></span><span class="s4">重复作者</span><span class="s5">03-21</span></li>
+<li><span class="s1">[玄幻奇幻]</span><span class="s2"><a href="/book/53192/">缺字段</a></span><span class="s3"></span><span class="s4"></span><span class="s5"></span></li>
+</ul></body></html>`;
+  const candidates = parseQishuxiaSearchHtml(searchHtml);
+  check(
+    'qishuxia：解析搜索结果列表',
+    candidates.length === 3 &&
+      candidates[0]?.bookId === '49375' &&
+      candidates[0]?.bookUrl === 'https://www.qishuxia.com/book/49375/' &&
+      candidates[0]?.title === '捞尸人' &&
+      candidates[0]?.author === '纯洁滴小龙' &&
+      candidates[0]?.category === '科幻灵异' &&
+      candidates[0]?.latestChapter === '完本感言' &&
+      candidates[0]?.updatedAt === '03-26' &&
+      candidates[1]?.bookUrl === 'https://www.qishuxia.com/book/344011/' &&
+      candidates[1]?.title === '捞尸人 & 别名' &&
+      candidates[2]?.bookId === '53192' &&
+      candidates[2]?.latestChapter === '' &&
+      candidates[2]?.author === '' &&
+      candidates[2]?.updatedAt === '',
+    JSON.stringify(candidates),
+  );
+  check('qishuxia：空结果容器返回空列表', parseQishuxiaSearchHtml('<ul class="txt-list txt-list-row5"></ul>').length === 0, '');
+  check(
+    'qishuxia：缺少结果列表报错',
+    throwsWith(() => parseQishuxiaSearchHtml('<html><body>无结果</body></html>'), /缺少结果列表/) === 'ok',
+    '',
+  );
+  check(
+    'qishuxia：结果行缺少书页链接报错',
+    throwsWith(() => parseQishuxiaSearchHtml('<ul class="txt-list txt-list-row5"><li><span class="s2">无链接</span></li></ul>'), /缺少书页链接/) === 'ok',
+    '',
+  );
+  const searchInputs: Array<{ pageUrl: string; fieldName: string; query: string }> = [];
+  const searchNetwork: DownloadNetwork = {
+    fetchPage: async () => '',
+    fetchBytes: async () => ({ bytes: new Uint8Array(), fileName: null }),
+    searchForm: async (input) => {
+      searchInputs.push(input);
+      return searchHtml;
+    },
+  };
+  const found = await qishuxiaAdapter.search?.({ query: ' 捞尸人 ', network: searchNetwork });
+  check(
+    'qishuxia：搜索适配器提交表单并解析候选',
+    found?.length === 3 &&
+      searchInputs.length === 1 &&
+      searchInputs[0]?.pageUrl === 'https://www.qishuxia.com/' &&
+      searchInputs[0]?.fieldName === 'searchkey' &&
+      searchInputs[0]?.query === '捞尸人',
+    JSON.stringify({ found, searchInputs }),
+  );
+  const networkWithoutSearch: DownloadNetwork = { fetchPage: async () => '', fetchBytes: async () => ({ bytes: new Uint8Array(), fileName: null }) };
+  let missingSearchError = '';
+  try {
+    await qishuxiaAdapter.search?.({ query: '捞尸人', network: networkWithoutSearch });
+  } catch (error) {
+    missingSearchError = error instanceof Error ? error.message : String(error);
+  }
+  check('qishuxia：缺少浏览器搜索能力明确报错', /需要浏览器表单搜索能力/.test(missingSearchError), missingSearchError);
+  let emptyQueryError = '';
+  try {
+    await qishuxiaAdapter.search?.({ query: '  ', network: searchNetwork });
+  } catch (error) {
+    emptyQueryError = error instanceof Error ? error.message : String(error);
+  }
+  check('qishuxia：空搜索词报错', /搜索词不能为空/.test(emptyQueryError), emptyQueryError);
+  let rateLimitError = '';
+  try {
+    await qishuxiaAdapter.search?.({
+      query: '捞尸人',
+      network: { ...searchNetwork, searchForm: async () => '<html><body>两次搜索的间隔时间不得少于 30 秒</body></html>' },
+    });
+  } catch (error) {
+    rateLimitError = error instanceof Error ? error.message : String(error);
+  }
+  check('qishuxia：站点搜索限流提示识别', /限流.*30 秒/.test(rateLimitError), rateLimitError);
 }
 
 {
