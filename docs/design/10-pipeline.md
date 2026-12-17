@@ -11,7 +11,7 @@
   DaoSearch /books/{source}/{id} + 起点官方书籍页 → 书目元数据、metrics、归因链接
         │
         ▼
-data/library/books/{slug}.json · authors.json · platforms.json · ranks/*.json   ← 唯一事实源（入库）
+data/library/books/{slug}.json · books/{slug}.md · authors.json · platforms.json · ranks/*.json   ← 唯一事实源（入库）
         │
 [正文获取（不入库）]
   非官方来源适配器（当前 qishuxia 整本 TXT；真实无头浏览器下载）；人工 --from/上传兜底
@@ -28,7 +28,7 @@ data/library/books/{slug}.json · authors.json · platforms.json · ranks/*.json
         → book.novelSource + chapters(+metrics) 写回事实源（仅合格样本）
         │
 [标注]
-  人工双栏工作台 + 外部 agent CLI 草稿导入（项目不内置 LLM）
+  人工标注工作台（全宽正文 + 浮动批注面板 + 单书评述）+ 外部 agent CLI 草稿导入（项目不内置 LLM）
   → observation（含累计字数坐标）+ evidence（引文 + 文件偏移 + 章节 sha256）
         │
 [分析与发布]
@@ -401,17 +401,20 @@ pnpm data:annotate:import --book <slug> --file <draft.json>
   - `fromChar` / `toChar`：相对落盘 `NN.txt` 的字符偏移，用于引文定位与校验（保持原定义不变）；
   - `fromCumulativeChar` / `toCumulativeChar`（新增）：样本内非空白累计字符坐标，用于跨书比较与 H1/H2；由标注保存或草稿导入时结合本机章节正文计算；`state=absent|na` 时为空；单点观测只填 `from*`，区间才填 `to*`；
 - `state` 四态不可混淆：没有观测行 = 未评估；`assessed` 有值；`absent` 评估过但未出现；`na` 不适用；
-- 引文硬约束：单条 ≤100 字；单本累计 ≤3000 字且 ≤正文 3%；`sourceRef` 不可为空；引文只存在于 `evidence`，Markdown 只能通过 `{{obs:...}}` 引用。
+- 引文硬约束：单条 ≤100 字；单本累计 ≤3000 字且 ≤正文 3%；`sourceRef` 不可为空；引文只存在于 `evidence`，Markdown 引文只能通过 `{{obs:...}}` 引用。
+- 单书评述写入 `data/library/books/{slug}.md`（无 frontmatter 的 Markdown，独立于 `book.notes`）；空白内容等同无评述；Markdown 引用只能通过 `{{obs:...}}` / `{{book:...}}` / `{{dim:...}}`，保存与构建期均拒绝 ≥40 字连续引号内正文。
 
 ### 11.2 人工工作台与 agent CLI 草稿
 
 - **项目不内置 LLM 调用**、不配置模型 API key；不引入 Label Studio/Argilla/doccano 等外部服务作为事实源；
-- 人工双栏工作台（`apps/admin`）：
-  - 视口 ≥1440px 时标注页进入宽屏模式（内容区流式最大 1600px，视口 ≥1664px 时完整 1600px；顶部导航与内容区同宽），视口 <1440px 回退 1280px 单栏；左右双栏用可拖拽分隔，左侧章节正文 sticky 独立滚动，右侧表单顶部固定 5 层锚点导航，不引入第三栏；
-  - 左侧只读本机 `data/preprocess-novel/{slug}/NN.txt`，支持选中文本；选区只展示选中的文字与累计字数；
-  - 右侧按 18 个维度分组表单，字段常显：留空=未评估，填入取值/设置位置后自动成为已评估；「无结果」是唯一显式标记入口（内含「未出现/未闭合」与「不适用」）；
-  - 位置型维度提供「取选区起点」「取选区区间」「清除位置」；所有维度提供「引用当前选区」，位置定位时自动附带引文，也可追加引文；引文卡片显示章节、累计位置、引文与删除；
+- 人工标注工作台（`apps/admin`）：
+  - 标注页取消左右分栏，正文阅读区全宽；视口 ≥1440px 时内容区流式最大 1600px（视口 ≥1664px 完整 1600px；顶部导航与内容区同宽），<1440px 回退 1280px；阅读区固定高度并内部滚动，选区信息栏固定高度；下方单书评述区常显、固定高度；
+  - 批注表单位于右侧 Ant Design `Drawer` 非模态浮动面板（无遮罩、可调宽、默认展开、可收起为贴边按钮；开合状态与宽度存 `localStorage`）；面板内按 5 层分 Tab（位置/形态/情节/节奏/范式），显示各层完成度，默认「位置」，不引入 Anchor 锚点导航；
+  - 正文区只读本机 `data/preprocess-novel/{slug}/NN.txt`，支持选中文本；选区信息栏展示选中的文字与累计字数；
+  - 18 个维度按层分组在对应 Tab 内字段常显：留空=未评估，填入取值/设置位置后自动成为已评估；「无结果」是唯一显式标记入口（内含「未出现/未闭合」与「不适用」）；
+  - 位置型维度提供「取选区起点」「取选区区间」「清除位置」；非位置型维度提供「引用为证据」；位置型未定位时不显示引用按钮、定位后显示「追加引文」；位置定位时自动附带引文，也可追加多条；引文卡片显示章节、累计位置、引文与删除；
   - 枚举单选用可见单选控件（显示 `optionLabels` 中文名），多选用可见多选控件，ref 型从词表中文 `label` 选择；置信度用中文「高/中/低」；
+  - 单书评述：正文下方固定高度 Markdown 文本域 + 独立「保存评述」按钮，无实时预览；写入 `data/library/books/{slug}.md`，空内容视为清除；保存校验引用存在与 40 字引号保护，带独立 mtime/ETag 冲突检测与未保存离开提示；与 `book.notes` 不混用；
   - `annotator`、`sourceRef`、文件偏移等默认自动生成，不在界面展示；保存走原子写入 + schema/引文/偏移校验，写后由 `data:check --strict` 本地复核。
 - **外部草稿导入（agent CLI 等，已实现）**：
   - `pnpm data:annotate:import --book <slug> --file <draft.json>` 供 agent CLI 等外部工具把本项目当工程直接阅读本机语料、生成候选标注 JSON；
@@ -425,7 +428,7 @@ pnpm data:annotate:import --book <slug> --file <draft.json>
 1. 前提：该书样本 `qualified`，`novelSource` 与 `chapters` 已写入事实源，本机存在 `preprocess` 样本；
 2. 按 18 个维度完成或标记 `absent`/`na`；单值维度只能一条；
 3. 每条位置/引用型观测检查证据引文与坐标；
-4. 完成度 = 已完成（有值或「无结果」标记）维度 / 18；后台列表可筛选未完成书；
+4. 完成度 = 已完成（有值或「无结果」标记）维度 / 18；后台列表可筛选未完成书；单书评述独立保存，不参与完成度统计；
 5. 修改已确认观测需重新过校验并更新 `annotatedAt`；不做手工合并/拆分章节（通过切章策略+重跑处理）。
 
 ## 12 分析

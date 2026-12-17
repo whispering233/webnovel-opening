@@ -37,6 +37,30 @@
 
 冲突检测：`PUT` 请求可带 `If-Match: "<mtimeMs>"`、`X-Expected-Mtime: <mtimeMs>` 或查询参数 `expectedMtime`；与当前 mtime 不一致时返回 1006，`data` 含 `expectedMtime` 与 `currentMtime`。写入成功后返回 `data`：`{ path, updatedAt, mtimeMs }`；服务端不执行 `git add`。人工确认的标注草稿内容也通过本接口落盘；`annotation-drafts` 本身不自动写入事实源。`state∈{absent,na}` 时六个位置字段必须全空；保存/导入时累计坐标由服务端结合本机正文复核（缺语料时返回 1003 或拒绝无法校验的坐标）。
 
+## GET /books/{id}/commentary
+
+读取单书评述 Markdown，来源 `data/library/books/{id}.md`。
+
+- 书目不存在返回 1002；评述文件不存在不是错误：`data` 返回 `{ bookId, markdown: "" }`，不返回 mtime 响应头。
+- 文件存在时响应头 `X-File-Mtime` 与 `ETag` 给出当前文件 mtime，供 `PUT` 做冲突检测。
+- `data`：`{ bookId, markdown }`；文件内容原样返回，不做 Markdown 渲染。
+
+## PUT /books/{id}/commentary
+
+覆盖写单书评述 Markdown（`data/library/books/{id}.md`，无 frontmatter）。请求体 JSON：`{ markdown: string }`；成功 `data`：`{ path, updatedAt, mtimeMs }`（清除时 `mtimeMs` 为 `null`，`path` 仍返回目标路径）；服务端不执行 `git add`。
+
+| 校验 | 失败码 |
+| :--- | :--- |
+| 书目不存在 | 1002 |
+| 请求体不是对象或 `markdown` 非字符串 | 1001 |
+| `{{...}}` 语法不合法、id 超长、位于代码块内，或 `{{obs:...}}` / `{{book:...}}` / `{{dim:...}}` 引用目标不存在 | 1004 |
+| 出现 ≥40 字的连续引号内正文文本（按门禁 9 的规则：`""` / `“”` / `「」` / `『』`，原始正文口径） | 1004 |
+| 文件在读取后被改动（mtime 变化），或期望不存在但文件已存在 | 1006 |
+
+- 冲突检测与 `PUT /books/{id}` 一致：可带 `If-Match`、`X-Expected-Mtime` 或查询参数 `expectedMtime`；不带冲突头时不做检查；`If-None-Match: *` 表示期望文件不存在，若此时文件已存在返回 1006，`data` 含 `expectedMtime: null` 与当前 `currentMtime`；不一致返回 1006，`data` 含 `expectedMtime` 与 `currentMtime`。
+- 空白（仅空白字符）内容视为清除评述：删除已存在的 `data/library/books/{id}.md`，不写空文件；对不存在文件提交空白内容幂等成功；清除后 `GET` 不再返回 mtime/ETag 响应头。
+- 非空内容原子写入；引号保护与门禁 9 同口径（四类引号、≥40 字、原始正文扫描）；保存接口拒绝无法解析的 `{{...}}` 与代码块内的引用语法，构建期仍会再校验一次。
+
 ## POST /books/from-rank
 
 从榜单记录生成书目草稿（单本或批量）。

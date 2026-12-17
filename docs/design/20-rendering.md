@@ -18,10 +18,11 @@
 | `books` | `data/library/books/*.json` | 书目 + 观测 + 证据 + 指标 + 章节 |
 | `ranks` | `data/library/ranks/*.json` | 榜单快照，供详情页名次曲线 |
 | `reviews` | `data/library/review/*.md` | 综述页正文 |
-| `commentaries` | `data/library/books/*.md` | 单书评述 |
+| `commentaries` | `data/library/books/*.md` | 单书评述（无 frontmatter 的 Markdown；缺失或空白时不渲染） |
 | `dictionaries` | `data/library/*.json` | 维度 / 范式 / 情节 / 平台 |
 
 Zod schema 一份三用：后台表单校验、构建期数据校验、原文泄露白名单（拒绝 `content` / `body` / `text` / `raw` 等字段，且拒绝未知键）。任何一项不通过，构建失败。
+评述 Markdown（`books/*.md`）不走 Zod schema；其引用与 40 字引号保护由后台保存接口、构建期 `remark-references` 与门禁 9 共同承担，统一采用门禁 9 规则（四类引号、≥40 字、原始正文口径）。
 
 ## 岛清单
 
@@ -64,7 +65,8 @@ Zod schema 一份三用：后台表单校验、构建期数据校验、原文泄
 - 该书全部观测，按层分组，每条可展开看引文
 - 引文（`evidence`），带定位坐标与出处
 - 名次曲线（手写 SVG，不引入图表库）
-- 该书评述
+- 出处与可复现性
+- 该书评述（`data/library/books/{id}.md`）：放在单书详情页 `5 书评述`，位于 `4 出处与可复现性` 之后；复用 `remark-references` 渲染 `{{obs:}}` / `{{book:}}` / `{{dim:}}` 引用并执行与门禁 9 同口径的 40 字引号保护（四类引号）；评述正文不得用代码块承载引用语法，无法解析的 `{{...}}` 在保存接口被拒（1004）；文件缺失或正文为空白时不渲染该小节
 
 ## 综述页
 

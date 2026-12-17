@@ -79,7 +79,7 @@ data/preprocess-novel/{slug}/{01..30}.txt
       │ 派生（自动）
       ▼
 book_chapter（指纹/标题/字数）· book_chapter_metrics（对话占比/段长/章末钩子句）
-      │ 人工标注（双栏工作台）
+      │ 人工标注（全宽正文 + 浮动批注面板 + 单书评述）
       ▼
 observation（维度 × 区间 × 判定）+ evidence（引文 + 坐标）
       │
@@ -114,8 +114,8 @@ apps/web 静态产物（展示页 + 综述页）
 | 正文获取 | 起点官方页只读元数据；非官方渠道经适配器整本下载 TXT（当前 qishuxia）+ 人工上传兜底；raw 清洗管线统一清洗并保留原件；样本只取开头连续前缀 | 10-pipeline |
 | 样本判据 | `30 章 OR ≥100000 非空白字`；硬上限 112000；不合格标记 `unqualified` 留在本地 meta，合格才入事实源 | 10-pipeline、config |
 | DaoSearch | 核心接入 `/sources` + `/books`（元数据/metrics/归因链接）；`rank-history`/`history`/`details` 延后 | 10-pipeline |
-| 标注方式 | 人工双栏工作台 + 外部 agent CLI 草稿导入；项目不内置 LLM；人工确认后才写事实源 | 10-pipeline、30-admin |
-| 后台界面 | Ant Design v6 + 项目 tokens；标注页视口 ≥1440px 进入宽屏模式（流式最大 1600px）；界面不展示程序侧技术字段 | architecture、30-admin |
+| 标注方式 | 人工标注工作台（全宽正文 + 浮动批注面板 + 单书评述）+ 外部 agent CLI 草稿导入；项目不内置 LLM；人工确认后才写事实源 | 10-pipeline、30-admin |
+| 后台界面 | Ant Design v6 + 项目 tokens；标注页全宽正文（视口 ≥1440px 时内容区流式最大 1600px）+ 非模态浮动批注面板（5 层 Tab），单书评述写入 `books/{id}.md`；界面不展示程序侧技术字段 | architecture、30-admin |
 | 许可 | MPL-2.0（根 LICENSE + 各 package.json + README；无逐文件头） | build |
 | 泄露防护 | 源码路径扫描 + schema 白名单 + 引文上限 + `dist` 引用完整性 | build |
 
