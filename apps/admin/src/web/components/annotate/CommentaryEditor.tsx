@@ -69,9 +69,6 @@ export const CommentaryEditor = ({ bookId }: { bookId: string }) => {
   return (
     <Card className="commentary-card" title="单书评述">
       <div className="stack">
-        <Typography.Paragraph type="secondary" className="small">
-          Markdown 评述，独立保存；可使用 {'{{obs:...}}'} 引用观测，或 {'{{book:...}}'} / {'{{dim:...}}'} 引用书目与维度；不要直接粘贴正文原文。
-        </Typography.Paragraph>
         {loadError ? <ErrorNotice title="读取评述失败" error={loadError} /> : null}
         {saveError ? <ErrorNotice title="无法保存评述" error={saveError} /> : null}
         {message ? <Alert type="success" showIcon title={message} /> : null}

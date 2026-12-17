@@ -19,7 +19,6 @@ type ChapterPaneProps = {
   staleMessage: string | null;
   missingMessage: string | null;
   loading: boolean;
-  selection: Selection | null;
   onChapterChange: (chapterNo: number) => void;
   onSelectionChange: (selection: Selection | null) => void;
 };
@@ -57,7 +56,6 @@ export const ChapterPane = ({
   staleMessage,
   missingMessage,
   loading,
-  selection,
   onChapterChange,
   onSelectionChange,
 }: ChapterPaneProps) => {
@@ -152,31 +150,6 @@ export const ChapterPane = ({
           </pre>
         ) : null}
       </div>
-      {selection ? (
-        <div className="selection-bar">
-          <div className="selection-box">
-            <div className="row-between">
-              <strong className="small">
-                已选：第 {selection.chapterIndex} 章
-                {selection.cumStart !== null
-                  ? ` · 累计第 ${selection.cumStart}${selection.cumEnd !== null && selection.cumEnd !== selection.cumStart ? `–${selection.cumEnd}` : ''} 字`
-                  : ''}
-              </strong>
-              <Button size="small" onClick={() => onSelectionChange(null)}>
-                清除选区
-              </Button>
-            </div>
-            <blockquote className="quote-preview">{selection.quoteText}</blockquote>
-            {selection.quoteText.length > 100 ? (
-              <Alert
-                type="error"
-                showIcon
-                title={`选区 ${selection.quoteText.length} 字，引文超过单条 100 字上限；保存将被拒绝，请缩小选区。`}
-              />
-            ) : null}
-          </div>
-        </div>
-      ) : null}
     </Card>
   );
 };

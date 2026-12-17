@@ -456,13 +456,14 @@ pre,
 }
 
 .annotate-page {
-  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(360px, 30%, 480px);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
 }
 
 .annotate-main {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
   min-width: 0;
 }
 
@@ -556,22 +557,6 @@ pre,
   font-size: 28px;
 }
 
-.selection-bar {
-  margin-top: 12px;
-}
-
-.selection-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 100%;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-tool);
-  background-color: var(--color-theorem-ground);
-}
-
 .quote-preview {
   margin: 4px 0;
   padding: 6px 10px;
@@ -621,38 +606,79 @@ pre,
   }
 }
 
-.annotate-chapter-select {
-  min-width: 220px;
+.annotate-panel-slot {
+  position: sticky;
+  top: 16px;
+  align-self: start;
+  min-width: 0;
 }
 
 .annotate-panel {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: calc(100vh - 32px);
+  min-height: 0;
   min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-tool);
+  background-color: var(--color-paper);
 }
 
-.annotate-panel-body {
+.annotate-panel-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.annotate-selection {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.annotate-panel-collapsed {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-tool);
+  background-color: var(--color-theorem-ground);
+}
+
+.annotate-dimension-pane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   min-height: 0;
+  min-width: 0;
 }
 
 .annotate-tabs {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
 }
 
 .annotate-tabs .ant-tabs-nav {
+  flex: none;
   margin: 0;
   padding: 0 12px;
 }
 
 .annotate-tabs .ant-tabs-body-holder {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   padding: 0 12px 16px;
   overflow-y: auto;
@@ -665,13 +691,4 @@ pre,
 
 .annotate-tab-pane {
   padding-top: 12px;
-}
-
-.annotate-panel-trigger {
-  position: fixed;
-  top: 50%;
-  right: 0;
-  z-index: 900;
-  transform: translateY(-50%);
-  border-radius: var(--radius-tool) 0 0 var(--radius-tool);
 }

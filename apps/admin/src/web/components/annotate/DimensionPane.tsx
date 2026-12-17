@@ -169,14 +169,7 @@ const DimensionCard = ({
                   清除位置
                 </Button>
               </Space>
-              {!selection ? (
-                <Typography.Text type="secondary">先在正文中选中文本，再点击定位按钮。</Typography.Text>
-              ) : null}
-              {positionItems.length > 0 ? (
-                <Descriptions size="small" column={1} items={positionItems} />
-              ) : item.state === 'assessed' ? (
-                <Typography.Text type="secondary">尚未定位：请在正文中选中文本，再点击「取选区起点」或「取选区区间」。</Typography.Text>
-              ) : null}
+              {positionItems.length > 0 ? <Descriptions size="small" column={1} items={positionItems} /> : null}
             </div>
           ) : null}
 
@@ -286,9 +279,6 @@ const DimensionCard = ({
                   {evidenceActionLabel}
                 </Button>
               </Space>
-              {!selection ? (
-                <Typography.Text type="secondary">先在正文中选中文本，再点击上方按钮引用。</Typography.Text>
-              ) : null}
             </>
           ) : null}
 
@@ -312,9 +302,6 @@ const DimensionCard = ({
                 ))}
               </ul>
             </div>
-          ) : null}
-          {item.state === 'unset' && item.evidences.length > 0 ? (
-            <Typography.Text type="secondary">已添加引文；请填写本条取值或位置后再保存。</Typography.Text>
           ) : null}
         </>
       )}
@@ -390,13 +377,14 @@ export const DimensionPane = ({
   }));
 
   return (
-    <div className="annotate-panel">
+    <div className="annotate-dimension-pane">
       <Tabs
         className="annotate-tabs"
         activeKey={activeLayer}
         onChange={setActiveLayer}
         items={tabItems}
         size="small"
+        tabBarGutter={8}
       />
     </div>
   );
