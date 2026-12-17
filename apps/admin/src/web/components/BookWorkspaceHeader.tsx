@@ -2,7 +2,7 @@ import { Breadcrumb, Tabs } from 'antd';
 import type { ReactNode } from 'react';
 import { NavLink } from './NavLink.tsx';
 
-export type BookWorkspaceTab = 'meta' | 'novel' | 'annotate';
+export type BookWorkspaceTab = 'meta' | 'novel' | 'annotate' | 'commentary' | 'drafts';
 
 type BookWorkspaceHeaderProps = {
   id: string;
@@ -15,6 +15,8 @@ const TABS: Array<{ key: BookWorkspaceTab; label: string; to: (id: string) => st
   { key: 'meta', label: '元数据', to: (id) => `/books/${encodeURIComponent(id)}/edit` },
   { key: 'novel', label: '正文获取与切章', to: (id) => `/novels/${encodeURIComponent(id)}` },
   { key: 'annotate', label: '标注工作台', to: (id) => `/novels/${encodeURIComponent(id)}/annotate` },
+  { key: 'commentary', label: '单书评述', to: (id) => `/books/${encodeURIComponent(id)}/commentary` },
+  { key: 'drafts', label: '草稿审核', to: (id) => `/novels/${encodeURIComponent(id)}/drafts` },
 ];
 
 export const BookWorkspaceHeader = ({ id, title, current, lede }: BookWorkspaceHeaderProps) => (

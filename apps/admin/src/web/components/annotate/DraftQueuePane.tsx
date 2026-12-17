@@ -82,14 +82,14 @@ export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRe
     setImportError(null);
     setImportMessage(null);
     if (!draftFile) {
-      setImportError(new Error('请选择草稿 JSON 文件'));
+      setImportError(new Error('请选择草稿文件'));
       return;
     }
     setImporting(true);
     try {
       const result = await importAnnotationDraft(bookId, draftFile);
       setImportMessage(
-        `已导入草稿：${result.itemCount} 条建议${result.warnings.length > 0 ? `，警告 ${result.warnings.length} 条` : ''}；需人工接受并保存后才会写入事实源。`,
+        `已导入 ${result.itemCount} 条建议${result.warnings.length > 0 ? `，警告 ${result.warnings.length} 条` : ''}；请接受并核对后保存。`,
       );
       setDraftFile(null);
       setFileList([]);
@@ -103,7 +103,7 @@ export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRe
 
   return (
     <Card
-      title="外部草稿审核队列"
+      title="草稿审核"
       extra={
         <Button size="small" onClick={onRefresh}>
           刷新队列
@@ -112,7 +112,7 @@ export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRe
     >
       <div className="stack">
         <div className="stack">
-          <Typography.Text type="secondary">导入外部工具生成的草稿 JSON（校验后仍需人工审核，不自动写入事实源）</Typography.Text>
+          <Typography.Text type="secondary">导入外部工具生成的草稿文件，人工接受并保存后才会生效。</Typography.Text>
           <Upload
             accept=".json,application/json"
             maxCount={1}
@@ -133,7 +133,7 @@ export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRe
               return true;
             }}
           >
-            <Button>选择 JSON 文件</Button>
+            <Button>选择草稿文件</Button>
           </Upload>
           <div>
             <Button onClick={() => void handleImport()} loading={importing} disabled={importing}>
@@ -143,19 +143,16 @@ export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRe
         </div>
         {importError ? <ErrorNotice title="导入草稿失败" error={importError} /> : null}
         {importMessage ? <Alert type="success" showIcon title={importMessage} /> : null}
-        <Typography.Text type="secondary">
-          草稿来自外部生成工具，不是事实源；只有人工接受并保存后才会写入事实源，拒绝草稿不会产生事实源变更。
-        </Typography.Text>
         {error ? <ErrorNotice title="读取草稿队列失败" error={error} /> : null}
         {!error && drafts.length === 0 ? (
-          <Alert type="info" showIcon title="暂无待审草稿" description="外部工具生成的草稿经导入校验后会显示在这里。" />
+          <Alert type="info" showIcon title="暂无待审核草稿" description="导入的草稿会显示在这里。" />
         ) : null}
         <div className="stack">
           {drafts.map((draft) => (
             <div key={draft.draftId} className="draft-card">
               <div className="row-between">
                 <Space orientation="vertical" size={0}>
-                  <Typography.Text strong>外部草稿 · {draft.itemCount} 条建议</Typography.Text>
+                  <Typography.Text strong>待审核草稿 · {draft.itemCount} 条建议</Typography.Text>
                   <Typography.Text type="secondary" className="small">
                     {formatTime(draft.createdAt)}
                   </Typography.Text>
@@ -167,7 +164,7 @@ export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRe
                     onClick={() => onAccept(draft)}
                     disabled={disabled || !draft.observations || draft.observations.length === 0}
                   >
-                    接受并填入表单
+                    接受并去填写
                   </Button>
                   <Button size="small" onClick={() => onReject(draft.draftId)}>
                     拒绝

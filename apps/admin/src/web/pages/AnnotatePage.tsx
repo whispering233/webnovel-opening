@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Space } from 'antd';
 import type { BookFile } from '@webnovel/schema';
-import type { DraftSummary } from '../api.ts';
 import { getBook, getChapter, getDrafts, saveBook } from '../api.ts';
 import { DIMENSIONS } from '../annotate/dimensions.ts';
 import {
@@ -14,9 +13,7 @@ import {
   type Selection,
 } from '../annotate/model.ts';
 import { ChapterPane } from '../components/annotate/ChapterPane.tsx';
-import { CommentaryEditor } from '../components/annotate/CommentaryEditor.tsx';
 import { DimensionPane } from '../components/annotate/DimensionPane.tsx';
-import { DraftQueuePane } from '../components/annotate/DraftQueuePane.tsx';
 import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
 import { navigate } from '../router.ts';
@@ -53,23 +50,12 @@ export const AnnotatePage = ({ id }: { id: string }) => {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [annotator, setAnnotator] = useState('admin');
   const [sourceRef, setSourceRef] = useState('');
-  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
-  const [draftsError, setDraftsError] = useState<unknown>(null);
-  const [acceptedDraftId, setAcceptedDraftId] = useState<string | null>(null);
+  const pendingDraftRef = useRef<string | null>(new URLSearchParams(window.location.search).get('draft'));
   const [message, setMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [saveSucceeded, setSaveSucceeded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [panelOpen, setPanelOpen] = useState(readPanelOpen);
-
-  const loadDrafts = useCallback(async () => {
-    setDraftsError(null);
-    try {
-      setDrafts(await getDrafts(id));
-    } catch (requestError: unknown) {
-      setDraftsError(requestError);
-    }
-  }, [id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,7 +65,6 @@ export const AnnotatePage = ({ id }: { id: string }) => {
     setMessage(null);
     setSaveError(null);
     setSaveSucceeded(false);
-    setAcceptedDraftId(null);
     setAnnotator('admin');
     getBook(id)
       .then((result) => {
@@ -93,11 +78,46 @@ export const AnnotatePage = ({ id }: { id: string }) => {
       .catch((requestError: unknown) => {
         if (!cancelled) setBookError(requestError);
       });
-    void loadDrafts();
     return () => {
       cancelled = true;
     };
-  }, [id, loadDrafts]);
+  }, [id]);
+
+  useEffect(() => {
+    if (!book) return;
+    const draftId = pendingDraftRef.current;
+    if (!draftId) return;
+    let cancelled = false;
+    getDrafts(id)
+      .then((list) => {
+        if (cancelled) return;
+        const draft = list.find((item) => item.draftId === draftId);
+        pendingDraftRef.current = null;
+        window.history.replaceState({}, '', window.location.pathname);
+        if (!draft) throw new Error('未找到待接受的草稿，请回到草稿审核页重试。');
+        const observations = draft.observations ?? [];
+        if (observations.length === 0) throw new Error('草稿不含可载入的建议内容');
+        const nextItems = applyDraftToItems({
+          current: itemsFromBook(book, DIMENSIONS),
+          book,
+          dimensions: DIMENSIONS,
+          draftObservations: observations,
+        });
+        setItems(nextItems);
+        setAnnotator(`draft:${draft.producer}`.slice(0, 40));
+        setMessage('已接受外部草稿并填入表单；请核对后点击「保存标注」保存。');
+        const evidenceChapter = observations.flatMap((entry) => entry.evidences)[0]?.locatorChapter;
+        if (evidenceChapter && book.chapters.some((chapter) => chapter.index === evidenceChapter)) {
+          setChapterNo(evidenceChapter);
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (!cancelled) setSaveError(requestError);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [book, id]);
 
   useEffect(() => {
     if (!book) return;
@@ -243,35 +263,6 @@ export const AnnotatePage = ({ id }: { id: string }) => {
     });
   };
 
-  const handleAcceptDraft = (draft: DraftSummary): void => {
-    if (!book) return;
-    setSaveError(null);
-    setMessage(null);
-    setSaveSucceeded(false);
-    try {
-      const observations = draft.observations ?? [];
-      if (observations.length === 0) throw new Error('草稿不含可载入的建议内容');
-      const nextItems = applyDraftToItems({ current: items, book, dimensions: DIMENSIONS, draftObservations: observations });
-      setItems(nextItems);
-      setAnnotator(`draft:${draft.producer}`.slice(0, 40));
-      setAcceptedDraftId(draft.draftId);
-      setMessage('已接受外部草稿并填入表单；请核对后点击「保存标注」保存。');
-      const evidenceChapter = observations.flatMap((entry) => entry.evidences)[0]?.locatorChapter;
-      if (evidenceChapter && evidenceChapter !== chapterNo && book.chapters.some((chapter) => chapter.index === evidenceChapter)) {
-        setChapterNo(evidenceChapter);
-      }
-    } catch (requestError: unknown) {
-      setSaveError(requestError);
-    }
-  };
-
-  const handleRejectDraft = (draftId: string): void => {
-    setSaveSucceeded(false);
-    setDrafts((previous) => previous.filter((draft) => draft.draftId !== draftId));
-    if (acceptedDraftId === draftId) setAcceptedDraftId(null);
-    setMessage('已忽略该草稿。');
-  };
-
   const handleSave = async (): Promise<void> => {
     if (!book) return;
     setSaving(true);
@@ -292,10 +283,6 @@ export const AnnotatePage = ({ id }: { id: string }) => {
       await saveBook(id, updated, mtimeMs);
       setMessage(`已保存：结论 ${updated.observations.length} 条、引文 ${updated.evidences.length} 条。`);
       setSaveSucceeded(true);
-      if (acceptedDraftId) {
-        setDrafts((previous) => previous.filter((draft) => draft.draftId !== acceptedDraftId));
-        setAcceptedDraftId(null);
-      }
       const fresh = await getBook(id);
       setBook(fresh.book);
       setMtimeMs(fresh.mtimeMs);
@@ -369,7 +356,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
             saveSucceeded ? (
               <Space wrap size={8}>
                 <Button size="small" onClick={() => navigate('/annotate')}>
-                  返回标注工作台列表
+                  返回批注列表
                 </Button>
                 <Button size="small" onClick={() => navigate('/check')}>
                   去数据体检
@@ -436,20 +423,6 @@ export const AnnotatePage = ({ id }: { id: string }) => {
             )}
           </div>
         </div>
-      ) : null}
-
-      {book ? <CommentaryEditor bookId={id} /> : null}
-
-      {book ? (
-        <DraftQueuePane
-          bookId={id}
-          drafts={drafts}
-          error={draftsError}
-          onAccept={handleAcceptDraft}
-          onReject={handleRejectDraft}
-          onRefresh={() => void loadDrafts()}
-          disabled={blockedReason !== null}
-        />
       ) : null}
     </section>
   );

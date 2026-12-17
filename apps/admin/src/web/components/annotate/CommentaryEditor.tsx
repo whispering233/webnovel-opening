@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Input, Typography } from 'antd';
 import { getCommentary, saveCommentary } from '../../api.ts';
+import { setLeaveGuard } from '../../router.ts';
 import { ErrorNotice } from '../ErrorNotice.tsx';
 
 export const CommentaryEditor = ({ bookId }: { bookId: string }) => {
@@ -46,8 +47,13 @@ export const CommentaryEditor = ({ bookId }: { bookId: string }) => {
       event.preventDefault();
       event.returnValue = '';
     };
+    const guard = (): boolean => window.confirm('评述有未保存的修改，确定离开当前页面吗？');
     window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    setLeaveGuard(guard);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      setLeaveGuard(null);
+    };
   }, [dirty]);
 
   const handleSave = async (): Promise<void> => {
@@ -80,7 +86,7 @@ export const CommentaryEditor = ({ bookId }: { bookId: string }) => {
             rows={6}
             value={markdown}
             onChange={(event) => setMarkdown(event.target.value)}
-            placeholder="填写本书说明或评述（Markdown）"
+            placeholder="填写本书评述"
             disabled={saving || loadError !== null}
           />
         )}

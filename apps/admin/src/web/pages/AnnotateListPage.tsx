@@ -150,7 +150,7 @@ export const AnnotateListPage = () => {
   return (
     <section>
       <header className="page-head">
-        <h1 className="page-title">标注工作台</h1>
+        <h1 className="page-title">批注</h1>
         <p className="page-lede">展示全部书目的样本状态与标注完成度，进入单书后可阅读章节、填写维度表单并审核草稿。</p>
       </header>
 
