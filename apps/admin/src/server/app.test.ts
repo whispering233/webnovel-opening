@@ -1258,6 +1258,96 @@ test('后台空态与提示文案不含命令行指令', () => {
   }
 });
 
+test('单书评述读写与校验', async () => {
+  const root = makeRoot();
+  try {
+    const book = baseBook('commentary-book');
+    book.observations = [baseObservation('obs-0001', 'goldenFingerFirst', 'assessed')];
+    writeFileSync(join(root, 'data/library/books/commentary-book.json'), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
+    const app = createApp({ root, now: () => '2026-12-15T00:00:00Z' });
+    const commentaryFile = join(root, 'data/library/books/commentary-book.md');
+
+    expectCode(await jsonCall(app, '/api/books/nope/commentary'), '1002');
+
+    const initial = await jsonCall(app, '/api/books/commentary-book/commentary');
+    expectCode(initial, '0');
+    assert.deepEqual(dataOf(initial), { bookId: 'commentary-book', markdown: '' });
+    assert.equal(initial.headers.get('x-file-mtime'), null);
+
+    expectCode(await jsonCall(app, '/api/books/commentary-book/commentary', putJson({ markdown: 1 })), '1001');
+    expectCode(await jsonCall(app, '/api/books/commentary-book/commentary', putJson([])), '1001');
+
+    const valid = '评述正文\n\n{{obs:obs-0001}} / {{book:commentary-book}} / {{dim:goldenFingerFirst}}\n';
+    const created = await jsonCall(app, '/api/books/commentary-book/commentary', putJson({ markdown: valid }, { 'if-none-match': '*' }));
+    expectCode(created, '0');
+    const createdData = dataOf<{ path: string; updatedAt: string; mtimeMs: number }>(created);
+    assert.ok(createdData.path.endsWith(join('books', 'commentary-book.md')));
+    assert.equal(typeof createdData.mtimeMs, 'number');
+    assert.equal(readFileSync(commentaryFile, 'utf8'), valid);
+
+    const readBack = await jsonCall(app, '/api/books/commentary-book/commentary');
+    expectCode(readBack, '0');
+    assert.deepEqual(dataOf(readBack), { bookId: 'commentary-book', markdown: valid });
+    const mtimeHeader = readBack.headers.get('x-file-mtime');
+    assert.ok(mtimeHeader);
+    assert.ok(readBack.headers.get('etag'));
+
+    const createRace = await jsonCall(app, '/api/books/commentary-book/commentary', putJson({ markdown: 'new' }, { 'if-none-match': '*' }));
+    expectCode(createRace, '1006');
+    const raceData = createRace.body.data as { expectedMtime?: unknown; currentMtime?: unknown };
+    assert.equal(raceData.expectedMtime, null);
+    assert.equal(typeof raceData.currentMtime, 'number');
+
+    expectCode(
+      await jsonCall(app, '/api/books/commentary-book/commentary', putJson({ markdown: 'new' }, { 'x-expected-mtime': '1' })),
+      '1006',
+    );
+
+    const rejectedCases = [
+      '{{obs:missing}}',
+      '{{book:missing}}',
+      '{{dim:missing}}',
+      '{{foo:bar}}',
+      '{{obs:}}',
+      '未闭合 {{obs:obs-0001',
+      '```\n{{obs:obs-0001}}\n```',
+      '`{{obs:obs-0001}}`',
+      `「${'一'.repeat(40)}」`,
+      `“${'一'.repeat(40)}”`,
+      `"${'一'.repeat(40)}"`,
+      `『${'一'.repeat(40)}』`,
+    ];
+    for (const markdown of rejectedCases) {
+      expectCode(await jsonCall(app, '/api/books/commentary-book/commentary', putJson({ markdown })), '1004');
+    }
+    assert.equal(readFileSync(commentaryFile, 'utf8'), valid);
+
+    const updated = await jsonCall(
+      app,
+      '/api/books/commentary-book/commentary',
+      putJson({ markdown: '更新后的评述' }, { 'x-expected-mtime': mtimeHeader as string }),
+    );
+    expectCode(updated, '0');
+    assert.equal(readFileSync(commentaryFile, 'utf8'), '更新后的评述');
+
+    const cleared = await jsonCall(app, '/api/books/commentary-book/commentary', putJson({ markdown: '  \n\t' }));
+    expectCode(cleared, '0');
+    assert.equal(dataOf<{ mtimeMs: null }>(cleared).mtimeMs, null);
+    assert.equal(existsSync(commentaryFile), false);
+
+    const clearedAgain = await jsonCall(app, '/api/books/commentary-book/commentary', putJson({ markdown: '' }));
+    expectCode(clearedAgain, '0');
+    assert.equal(dataOf<{ mtimeMs: null }>(clearedAgain).mtimeMs, null);
+
+    const afterClear = await jsonCall(app, '/api/books/commentary-book/commentary');
+    expectCode(afterClear, '0');
+    assert.equal(afterClear.headers.get('x-file-mtime'), null);
+    assert.deepEqual(dataOf(afterClear), { bookId: 'commentary-book', markdown: '' });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('后台服务只绑定 127.0.0.1', () => {
   const source = readFileSync(join(repoRoot, 'apps/admin/src/server/index.ts'), 'utf8');
   assert.ok(source.includes("const HOST = '127.0.0.1'"));

@@ -2,16 +2,6 @@
 
 任务卡片只由主会话修改；规则见根目录 [`AGENTS.md`](../../AGENTS.md)。修改 `packages/schema` 的 commit 必须同时包含 `docs/db/` 对应改动。
 
-### T01 单书评述后端接口与校验
-- **目标**：提供 `GET/PUT /books/{id}/commentary`，读写 `data/library/books/{id}.md`；文件缺失时读取返回空评述，空白内容保存视为清除文件，非空内容原子写入；保存校验 `{{obs:}}`/`{{book:}}`/`{{dim:}}` 引用目标、无法解析的 `{{...}}`/代码块引用、40 字引号保护；支持 mtime/ETag 冲突与 `If-None-Match: *` 期望不存在语义；同步 API 索引状态。
-- **改动范围**：`apps/admin/src/server/**`、`docs/api/00-api-index.md`（接口状态列）；不改 `packages/schema`、不改书目 JSON 结构、不改 `book.notes`
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/admin test` 全绿，新增覆盖：缺文件 GET 返回空、PUT 写入/读取、空白清除文件且 GET 不再返回 mtime 头、非法引用/代码块引用/40 字四类引号拒绝（1004）、mtime 冲突与创建竞态返回 1006（`expectedMtime`/`currentMtime`）、书目不存在 1002
-  2. `pnpm typecheck` 与 `pnpm lint` 通过；`docs/api/00-api-index.md` 中两个接口状态已改为「已实现」
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：[10-api-admin.md](../api/10-api-admin.md#get-booksidcommentary)、[30-admin.md](30-admin.md#标注工作台)
-
 ### T02 静态站书评述集合与详情页展示
 - **目标**：静态站新增 `commentaries` 集合读取 `data/library/books/*.md`；单书详情页在 `4 出处与可复现性` 后新增 `5 书评述`，无文件或正文为空白时不渲染小节；`remark-references` 的 40 字引号规则与门禁 9 同口径（四类引号、原始正文扫描）。
 - **改动范围**：`apps/web/src/**`（`content.config.ts`、`pages/books/[id].astro`、`lib/remark-references/**` 及其测试）、`apps/web/package.json`（测试脚本如新增测试文件）；不改后台与事实源 JSON
@@ -35,7 +25,7 @@
 ### T04 标注工作台单书评述编辑器
 - **目标**：在正文阅读区下方接入常显固定高度的 Markdown 文本域与独立「保存评述」按钮；读取/保存 `GET/PUT /books/{id}/commentary`，内容为空时清除文件；独立 mtime/ETag 冲突检测与 1006 业务提示；未保存修改时离开页面/刷新前确认提示；切换章节不丢评述内容，不与 `book.notes` 混用。
 - **改动范围**：`apps/admin/src/web/api.ts`、`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/components/annotate/**`、`apps/admin/src/web/styles/global.css`
-- **依赖**：T01、T03
+- **依赖**：T03
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck`、`pnpm lint` 通过
   2. 浏览器检查 `/novels/qidian-1041637443/annotate`：评述区常显固定高度、加载/编辑/保存后刷新可见、清空保存后文件删除且刷新为空、模拟外部改动后保存出现 1006 提示且编辑内容保留、有未保存内容时离开提示生效；界面不显示文件路径/mtime/字段名
@@ -55,7 +45,7 @@
 ### T06 全量验证与收尾
 - **目标**：确认全部测试、构建、门禁与手工验收通过，API 索引状态与实现一致，设计文档与实际行为无残留冲突。
 - **改动范围**：无代码改动；仅在验证发现不一致时修正 `docs/api/00-api-index.md` 状态列
-- **依赖**：T01、T02、T03、T04、T05
+- **依赖**：T02、T03、T04、T05
 - **验收**：
   1. `pnpm typecheck`、`pnpm lint`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/web build`、`pnpm --filter ./apps/admin build`、`pnpm data:check --ci`、`pnpm gate:source`、`pnpm gate:md`、`pnpm gate:dist` 全绿
   2. 按 [`test.md`](test.md#手工验收清单) 完成后台标注台、正文获取与元数据相关检查并记录结果；确认 `docs/api/00-api-index.md` 评述接口状态与实现一致

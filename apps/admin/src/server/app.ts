@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
@@ -15,6 +15,7 @@ import { DOWNLOAD } from '../../../../scripts/download/config.ts';
 import { listDownloadSources, resolveDownloadSource } from '../../../../scripts/download/sources.ts';
 import { runImport } from '../../../../scripts/annotate/store.ts';
 import { validateBookForApi } from './book-validation.ts';
+import { validateCommentaryMarkdown } from './commentary.ts';
 import { ApiError } from './api-error.ts';
 import { buildCheckData } from './check-service.ts';
 import {
@@ -62,6 +63,8 @@ const readJsonBody = async (request: Request): Promise<unknown> => {
     throw new ApiError('1001', `请求体不是合法 JSON：${(error as Error).message}`);
   }
 };
+
+const commentaryPathFor = (root: string, id: string): string => join(root, 'data', 'library', 'books', `${id}.md`);
 
 const listBookFiles = (root: string): string[] => {
   const dir = join(root, 'data', 'library', 'books');
@@ -238,6 +241,71 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     writeFileAtomic(bookPath, `${JSON.stringify(result.bookFile, null, 2)}\n`);
     const mtimeMs = statSync(bookPath).mtimeMs;
     return c.json(ok({ path: bookPath, updatedAt: result.updatedAt, mtimeMs }));
+  });
+
+  app.get('/api/books/:id/commentary', (c) => {
+    const id = c.req.param('id');
+    const bookPath = join(root, 'data', 'library', 'books', `${id}.json`);
+    if (!existsSync(bookPath)) return c.json(fail('1002', { path: bookPath, message: '书目不存在' }));
+    const commentaryPath = commentaryPathFor(root, id);
+    if (!existsSync(commentaryPath)) return c.json(ok({ bookId: id, markdown: '' }));
+    let markdown: string;
+    try {
+      markdown = readFileSync(commentaryPath, 'utf8');
+    } catch (error) {
+      return c.json(fail('1004', { path: commentaryPath, message: `读取评述失败：${(error as Error).message}` }));
+    }
+    const mtimeMs = statSync(commentaryPath).mtimeMs;
+    c.header('X-File-Mtime', String(mtimeMs));
+    c.header('ETag', `"${mtimeMs}"`);
+    return c.json(ok({ bookId: id, markdown }));
+  });
+
+  app.put('/api/books/:id/commentary', async (c) => {
+    const id = c.req.param('id');
+    const bookPath = join(root, 'data', 'library', 'books', `${id}.json`);
+    if (!existsSync(bookPath)) return c.json(fail('1002', { path: bookPath, message: '书目不存在' }));
+    const commentaryPath = commentaryPathFor(root, id);
+    const expectedAbsent = c.req.header('if-none-match')?.trim() === '*';
+    const expected = parseExpectedMtime(c.req.raw);
+    if (expected === 'invalid') return c.json(fail('1001', { path: 'expectedMtime', message: 'mtime 必须是数字' }));
+    const fileExists = existsSync(commentaryPath);
+    const currentMtime = fileExists ? statSync(commentaryPath).mtimeMs : null;
+    if (expectedAbsent) {
+      if (fileExists) {
+        return c.json(fail('1006', { path: commentaryPath, expectedMtime: null, currentMtime }));
+      }
+    } else if (expected !== null && (currentMtime === null || Math.round(currentMtime) !== Math.round(expected))) {
+      return c.json(fail('1006', { path: commentaryPath, expectedMtime: expected, currentMtime }));
+    }
+    const body = await readJsonBody(c.req.raw);
+    if (body === undefined) return c.json(fail('1001', { message: '缺少请求体' }));
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return c.json(fail('1001', { message: '请求体必须是对象' }));
+    }
+    const markdown = (body as Record<string, unknown>).markdown;
+    if (typeof markdown !== 'string') {
+      return c.json(fail('1001', { path: 'markdown', message: 'markdown 必须是字符串' }));
+    }
+    if (markdown.trim() === '') {
+      if (fileExists) {
+        try {
+          unlinkSync(commentaryPath);
+        } catch (error) {
+          return c.json(fail('1004', { path: commentaryPath, message: `清除评述失败：${(error as Error).message}` }));
+        }
+      }
+      return c.json(ok({ path: commentaryPath, updatedAt: now(), mtimeMs: null }));
+    }
+    const validation = validateCommentaryMarkdown({ root, markdown });
+    if (!validation.ok) return c.json(fail('1004', { path: 'markdown', message: validation.message }));
+    try {
+      writeFileAtomic(commentaryPath, markdown);
+    } catch (error) {
+      return c.json(fail('1004', { path: commentaryPath, message: `写入评述失败：${(error as Error).message}` }));
+    }
+    const mtimeMs = statSync(commentaryPath).mtimeMs;
+    return c.json(ok({ path: commentaryPath, updatedAt: now(), mtimeMs }));
   });
 
   app.post('/api/books/from-rank', async (c) => {
