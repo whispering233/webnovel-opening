@@ -329,6 +329,26 @@ export const saveBook = (id: string, book: BookFile, mtimeMs: string | null): Pr
   return apiFetch(`/books/${encodeURIComponent(id)}`, jsonInit('PUT', book, match ? { 'If-Match': match } : {}));
 };
 
+export const getCommentary = async (
+  id: string,
+): Promise<{ bookId: string; markdown: string; mtimeMs: string | null }> => {
+  const response = await fetch(`/api/books/${encodeURIComponent(id)}/commentary`);
+  const data = await parseEnvelope<{ bookId: string; markdown: string }>(response);
+  return { ...data, mtimeMs: response.headers.get('x-file-mtime') };
+};
+
+export const saveCommentary = (
+  id: string,
+  markdown: string,
+  mtimeMs: string | null,
+): Promise<{ path: string; updatedAt: string; mtimeMs: number | null }> => {
+  const headers: Record<string, string> =
+    mtimeMs === null
+      ? { 'If-None-Match': '*' }
+      : { 'If-Match': /^"?[^"]+"?$/u.test(mtimeMs) ? mtimeMs : `"${mtimeMs}"` };
+  return apiFetch(`/books/${encodeURIComponent(id)}/commentary`, jsonInit('PUT', { markdown }, headers));
+};
+
 export const getAcquisition = (id: string): Promise<AcquisitionMeta> =>
   apiFetch<AcquisitionMeta>(`/novels/${encodeURIComponent(id)}/acquisition`);
 

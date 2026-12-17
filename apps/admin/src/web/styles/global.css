@@ -442,7 +442,17 @@ pre,
 }
 
 .annotate-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   min-width: 0;
+}
+
+.commentary-input {
+  height: 160px;
+  resize: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
 }
 
 .chapter-reader {

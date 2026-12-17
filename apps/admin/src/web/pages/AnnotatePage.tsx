@@ -14,6 +14,7 @@ import {
   type Selection,
 } from '../annotate/model.ts';
 import { ChapterPane } from '../components/annotate/ChapterPane.tsx';
+import { CommentaryEditor } from '../components/annotate/CommentaryEditor.tsx';
 import { DimensionPane } from '../components/annotate/DimensionPane.tsx';
 import { DraftQueuePane } from '../components/annotate/DraftQueuePane.tsx';
 import { BookWorkspaceHeader } from '../components/BookWorkspaceHeader.tsx';
@@ -389,7 +390,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
         id={id}
         title={book ? book.book.title : id}
         current="annotate"
-        lede="正文全宽阅读，批注面板按层分 Tab 浮动显示；在正文中选中文字即可记录位置与引文。"
+        lede="正文全宽阅读，批注面板按层分 Tab 浮动显示；下方可编辑单书评述，在正文中选中文字即可记录位置与引文。"
       />
 
       {bookError ? <ErrorNotice title="读取书目失败" error={bookError} /> : null}
@@ -443,7 +444,10 @@ export const AnnotatePage = ({ id }: { id: string }) => {
 
       {book ? (
         <div className="annotate-page">
-          <div className="annotate-main">{chapterNode}</div>
+          <div className="annotate-main">
+            {chapterNode}
+            <CommentaryEditor bookId={id} />
+          </div>
           <Drawer
             open={panelOpen}
             onClose={() => setPanelOpenPreference(false)}
