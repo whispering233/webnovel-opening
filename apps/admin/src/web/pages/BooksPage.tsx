@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Col, Input, Row, Select, Space, Table, Typography, type TableProps } from 'antd';
+import { Alert, Button, Card, Col, Input, Row, Select, Table, Tooltip, type TableProps } from 'antd';
+import { EditOutlined, FileTextOutlined, HighlightOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { BookSummary } from '../api.ts';
 import { listBooks } from '../api.ts';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
-import { LinkButton } from '../components/NavLink.tsx';
+import { IconLinkButton, LinkButton } from '../components/NavLink.tsx';
 import {
-  StatusBadge,
+  SampleStageBadge,
   formatBusinessTime,
   platformLabel,
   platformOptions,
-  sampleReasonText,
   tierLabel,
 } from '../components/StatusBadge.tsx';
 
@@ -24,23 +24,29 @@ const TIERS = [
 type PrimaryAction = 'edit' | 'novel' | 'annotate';
 
 const primaryActionOf = (book: BookSummary): PrimaryAction => {
-  if (book.sampleStatus !== 'qualified') return 'novel';
+  if (book.sampleStage !== 'qualified') return 'novel';
   if (book.observationCount === 0) return 'annotate';
   return 'edit';
 };
 
 const columns: TableProps<BookSummary>['columns'] = [
   {
-    title: '书名 / 编号',
+    title: '书名',
     dataIndex: 'title',
     key: 'title',
     width: 220,
     render: (_, book) => (
-      <div>
-        <Typography.Text strong>{book.title}</Typography.Text>
-        <span className="table-sub mono">{book.id}</span>
-      </div>
+      <Tooltip title={book.title}>
+        <strong className="book-title-text">{book.title}</strong>
+      </Tooltip>
     ),
+  },
+  {
+    title: '编号',
+    dataIndex: 'id',
+    key: 'id',
+    width: 180,
+    render: (_, book) => <span className="book-id-text">{book.id}</span>,
   },
   {
     title: '平台',
@@ -53,64 +59,57 @@ const columns: TableProps<BookSummary>['columns'] = [
     title: '分层',
     dataIndex: 'importanceTier',
     key: 'tier',
-    width: 90,
+    width: 80,
     render: (_, book) => tierLabel(book.importanceTier),
   },
   {
-    title: '样本状态与原因',
-    dataIndex: 'sampleStatus',
+    title: '样本状态',
+    dataIndex: 'sampleStage',
     key: 'sampleStatus',
-    width: 280,
-    render: (_, book) => (
-      <div>
-        <StatusBadge status={book.sampleStatus} />
-        <span className="table-sub">{sampleReasonText(book.sampleReason)}</span>
-      </div>
-    ),
+    width: 110,
+    render: (_, book) => <SampleStageBadge stage={book.sampleStage} reason={book.sampleReason} />,
   },
   {
-    title: '结论 / 引文',
-    key: 'counts',
-    width: 110,
-    render: (_, book) => `${book.observationCount} / ${book.evidenceCount}`,
+    title: '操作',
+    key: 'actions',
+    width: 150,
+    render: (_, book) => {
+      const primary = primaryActionOf(book);
+      return (
+        <div className="list-actions">
+          <IconLinkButton
+            to={`/books/${encodeURIComponent(book.id)}/edit`}
+            label="编辑"
+            icon={<EditOutlined />}
+            kind={primary === 'edit' ? 'primary' : 'default'}
+          />
+          <IconLinkButton
+            to={`/novels/${encodeURIComponent(book.id)}`}
+            label="正文获取与切章"
+            icon={<FileTextOutlined />}
+            kind={primary === 'novel' ? 'primary' : 'default'}
+          />
+          <IconLinkButton
+            to={`/novels/${encodeURIComponent(book.id)}/annotate`}
+            label="标注工作台"
+            icon={<HighlightOutlined />}
+            kind={primary === 'annotate' ? 'primary' : 'default'}
+          />
+          <IconLinkButton
+            to={`/novels/${encodeURIComponent(book.id)}?focus=download`}
+            label="重新抓取"
+            icon={<ReloadOutlined />}
+          />
+        </div>
+      );
+    },
   },
   {
     title: '更新时间',
     dataIndex: 'updatedAt',
     key: 'updatedAt',
-    width: 160,
+    width: 150,
     render: (_, book) => formatBusinessTime(book.updatedAt),
-  },
-  {
-    title: '操作',
-    key: 'actions',
-    width: 380,
-    render: (_, book) => {
-      const primary = primaryActionOf(book);
-      return (
-        <Space size={4} wrap>
-          <LinkButton
-            to={`/books/${encodeURIComponent(book.id)}/edit`}
-            kind={primary === 'edit' ? 'primary' : 'default'}
-          >
-            编辑
-          </LinkButton>
-          <LinkButton
-            to={`/novels/${encodeURIComponent(book.id)}`}
-            kind={primary === 'novel' ? 'primary' : 'default'}
-          >
-            正文获取与切章
-          </LinkButton>
-          <LinkButton
-            to={`/novels/${encodeURIComponent(book.id)}/annotate`}
-            kind={primary === 'annotate' ? 'primary' : 'default'}
-          >
-            标注工作台
-          </LinkButton>
-          <LinkButton to={`/novels/${encodeURIComponent(book.id)}?focus=download`}>重新抓取</LinkButton>
-        </Space>
-      );
-    },
   },
 ];
 
@@ -229,13 +228,14 @@ export const BooksPage = () => {
       {books !== null && books.length > 0 ? (
         <Card>
           <Table<BookSummary>
+            className="list-table"
             rowKey="id"
             columns={columns}
             dataSource={books}
             pagination={false}
             size="small"
             loading={loading}
-            scroll={{ x: 1140 }}
+            scroll={{ x: 1050 }}
           />
         </Card>
       ) : null}

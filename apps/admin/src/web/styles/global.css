@@ -455,6 +455,36 @@ pre,
   overflow-wrap: anywhere;
 }
 
+.list-table .ant-table-cell {
+  white-space: nowrap;
+}
+
+.list-table .ant-table-tbody > tr > td {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.book-title-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-id-text {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.list-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
 .annotate-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(360px, 30%, 480px);

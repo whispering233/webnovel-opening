@@ -2,6 +2,8 @@ import type { BookFile, RankRecord, SplitPolicy } from '@webnovel/schema';
 
 export type SampleStatus = 'qualified' | 'unqualified' | 'missing';
 
+export type SampleStage = 'qualified' | 'pending_split' | 'split_failed' | 'failed' | 'missing' | 'invalid';
+
 export type BookSummary = {
   id: string;
   title: string;
@@ -17,6 +19,7 @@ export type BookSummary = {
   sourceUrl: string | null;
   sampleStatus: SampleStatus;
   sampleReason: string;
+  sampleStage: SampleStage;
 };
 
 export type Attempt = {

@@ -1,16 +1,22 @@
-import { Tag } from 'antd';
-import type { SampleStatus } from '../api.ts';
+import { Tag, Tooltip } from 'antd';
+import type { SampleStage } from '../api.ts';
 
-const SAMPLE_LABELS: Record<SampleStatus, string> = {
+const SAMPLE_STAGE_LABELS: Record<SampleStage, string> = {
   qualified: '合格',
-  unqualified: '不合格',
-  missing: '缺少状态',
+  pending_split: '待切章',
+  split_failed: '切章失败',
+  failed: '获取失败',
+  missing: '未获取',
+  invalid: '状态异常',
 };
 
-const SAMPLE_COLORS: Record<SampleStatus, string> = {
+const SAMPLE_STAGE_COLORS: Record<SampleStage, string> = {
   qualified: 'success',
-  unqualified: 'error',
+  pending_split: 'warning',
+  split_failed: 'error',
+  failed: 'error',
   missing: 'default',
+  invalid: 'error',
 };
 
 const PLATFORM_LABELS: Record<string, string> = {
@@ -74,8 +80,16 @@ export const formatBusinessTime = (value: string | null | undefined): string => 
   return `${year}-${month}-${day} ${hour}:${minute}`;
 };
 
-export const StatusBadge = ({ status }: { status: SampleStatus }) => (
-  <Tag color={SAMPLE_COLORS[status]}>{SAMPLE_LABELS[status]}</Tag>
+export const sampleStageReasonText = (stage: SampleStage, reason: string): string => {
+  if (stage === 'missing') return '尚未获取正文';
+  if (stage === 'invalid') return '本机获取状态无法读取';
+  return sampleReasonText(reason);
+};
+
+export const SampleStageBadge = ({ stage, reason }: { stage: SampleStage; reason: string }) => (
+  <Tooltip title={sampleStageReasonText(stage, reason)}>
+    <Tag color={SAMPLE_STAGE_COLORS[stage]}>{SAMPLE_STAGE_LABELS[stage]}</Tag>
+  </Tooltip>
 );
 
 export const BooleanBadge = ({ ok, okLabel = '通过', failLabel = '有问题' }: { ok: boolean; okLabel?: string; failLabel?: string }) => (

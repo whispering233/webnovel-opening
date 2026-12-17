@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Col, Input, Row, Select, Table, Typography, type TableProps } from 'antd';
+import { Alert, Button, Card, Col, Input, Row, Select, Table, Tooltip, type TableProps } from 'antd';
+import { FileTextOutlined } from '@ant-design/icons';
 import type { BookSummary, SampleStatus } from '../api.ts';
 import { listBooks } from '../api.ts';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
-import { LinkButton } from '../components/NavLink.tsx';
+import { IconLinkButton, LinkButton } from '../components/NavLink.tsx';
 import {
-  StatusBadge,
+  SampleStageBadge,
   formatBusinessTime,
   platformLabel,
   platformOptions,
-  sampleReasonText,
 } from '../components/StatusBadge.tsx';
 
 const STATUS_OPTIONS: Array<{ value: '' | SampleStatus; label: string }> = [
@@ -21,33 +21,49 @@ const STATUS_OPTIONS: Array<{ value: '' | SampleStatus; label: string }> = [
 
 const columns: TableProps<BookSummary>['columns'] = [
   {
-    title: '书名 / 编号',
+    title: '书名',
     dataIndex: 'title',
     key: 'title',
     width: 240,
     render: (_, book) => (
-      <div>
-        <Typography.Text strong>{book.title}</Typography.Text>
-        <span className="table-sub mono">{book.id}</span>
-      </div>
+      <Tooltip title={book.title}>
+        <strong className="book-title-text">{book.title}</strong>
+      </Tooltip>
     ),
+  },
+  {
+    title: '编号',
+    dataIndex: 'id',
+    key: 'id',
+    width: 180,
+    render: (_, book) => <span className="book-id-text">{book.id}</span>,
   },
   {
     title: '平台',
     dataIndex: 'platformId',
     key: 'platform',
-    width: 120,
+    width: 110,
     render: (_, book) => platformLabel(book.platformId),
   },
   {
-    title: '获取状态与原因',
-    dataIndex: 'sampleStatus',
+    title: '获取状态',
+    dataIndex: 'sampleStage',
     key: 'sampleStatus',
-    width: 360,
+    width: 110,
+    render: (_, book) => <SampleStageBadge stage={book.sampleStage} reason={book.sampleReason} />,
+  },
+  {
+    title: '操作',
+    key: 'actions',
+    width: 90,
     render: (_, book) => (
-      <div>
-        <StatusBadge status={book.sampleStatus} />
-        <span className="table-sub">{sampleReasonText(book.sampleReason)}</span>
+      <div className="list-actions">
+        <IconLinkButton
+          to={`/novels/${encodeURIComponent(book.id)}`}
+          label="进入正文获取与切章"
+          icon={<FileTextOutlined />}
+          kind="primary"
+        />
       </div>
     ),
   },
@@ -55,18 +71,8 @@ const columns: TableProps<BookSummary>['columns'] = [
     title: '更新时间',
     dataIndex: 'updatedAt',
     key: 'updatedAt',
-    width: 170,
+    width: 150,
     render: (_, book) => formatBusinessTime(book.updatedAt),
-  },
-  {
-    title: '操作',
-    key: 'actions',
-    width: 190,
-    render: (_, book) => (
-      <LinkButton to={`/novels/${encodeURIComponent(book.id)}`} kind="primary">
-        进入正文获取与切章
-      </LinkButton>
-    ),
   },
 ];
 
@@ -188,13 +194,14 @@ export const NovelListPage = () => {
       {visibleBooks !== null && visibleBooks.length > 0 ? (
         <Card>
           <Table<BookSummary>
+            className="list-table"
             rowKey="id"
             columns={columns}
             dataSource={visibleBooks}
             pagination={false}
             size="small"
             loading={loading}
-            scroll={{ x: 1080 }}
+            scroll={{ x: 950 }}
           />
         </Card>
       ) : null}
