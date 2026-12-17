@@ -12,7 +12,7 @@
 | tier | query | 否 | 按 `importanceTier` 过滤 |
 | q | query | 否 | 书名 / 作者模糊匹配 |
 
-`data`：数组，每项含 `id` / `title` / `platformId` / `platformCategory` / `status` / `importanceTier` / `includedReason` / `observationCount` / `evidenceCount` / `assessedDimensionCount` / `updatedAt` / `sourceUrl`（DaoSearch 归因链接）；另从本地 `data/raw-novel/{id}.meta.json` 读取 `sampleStatus`（`qualified` / `unqualified` / `missing`）与 `sampleReason`（仅本机后台返回，不属于事实源）。`assessedDimensionCount` 为按 `observations[].dimensionId` 去重后的已评估维度数（`assessed` / `absent` / `na` 均计入，范围 0–18），不属于事实源落盘字段，供标注入口列表显示与筛选。
+`data`：数组，每项含 `id` / `title` / `platformId` / `platformCategory` / `status` / `importanceTier` / `includedReason` / `observationCount` / `evidenceCount` / `assessedDimensionCount` / `updatedAt` / `sourceUrl`（DaoSearch 归因链接）；另从本地 `data/raw-novel/{id}.meta.json` 读取 `sampleStatus`（`qualified` / `unqualified` / `missing`）、`sampleReason` 与本地派生 `sampleStage`（仅本机后台返回，不属于事实源）。`sampleStage` 按 meta 当前 `status`/`reason` 派生（不看 `attempts`），判断顺序为 `missing`（无 meta 文件）→ `invalid`（meta 读取或解析失败）→ `qualified`（`meta.status=qualified`）→ `pending_split`（`unqualified` 且当前原因为 `已下载并清洗，待切章` / `已上传，待切章` / `已导入，待切章` / `已重新清洗，待切章`）→ `split_failed`（`unqualified` 且原因以 `切章判据未通过：` 或 `写回事实源校验失败：` 开头）→ `failed`（其余 `unqualified`，即首次获取失败）；`invalid` 时 `sampleStatus` 仍为 `unqualified`。列表页用 `sampleStage` 显示单行状态徽标（合格 / 待切章 / 切章失败 / 获取失败 / 未获取 / 状态异常），Tooltip 使用业务化简短原因（`missing` → 尚未获取正文、`invalid` → 本机获取状态无法读取，不回显 `sampleReason` 中的路径与解析报错原文）；`sampleReason` 仅作前端业务化映射的数据源，既有按 `sampleStatus` 的筛选保持三态不变。`assessedDimensionCount` 为按 `observations[].dimensionId` 去重后的已评估维度数（`assessed` / `absent` / `na` 均计入，范围 0–18），不属于事实源落盘字段，供标注入口列表显示与筛选。
 
 ## GET /books/{id}
 
