@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { parseRoute, routePath, type Route } from './router.ts';
 import { NavLink } from './components/NavLink.tsx';
+import { ThemeToggle } from './components/ThemeToggle.tsx';
 import { AnnotatePage } from './pages/AnnotatePage.tsx';
 import { AnnotateListPage } from './pages/AnnotateListPage.tsx';
 import { BookEditPage } from './pages/BookEditPage.tsx';
@@ -55,7 +56,9 @@ export const App = () => {
               数据体检
             </NavLink>
           </nav>
-          <span className="admin-header-spacer" aria-hidden="true" />
+          <div className="admin-header-actions">
+            <ThemeToggle />
+          </div>
         </div>
       </header>
       <main className="admin-main">
