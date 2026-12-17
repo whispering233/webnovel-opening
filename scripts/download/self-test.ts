@@ -113,6 +113,7 @@ const bookBytes = encode(utf8Book);
 
 {
   const searchHtml = `<html><body><ul class="txt-list txt-list-row5">
+<li><span class="s1"><b>作品分类</b></span><span class="s2"><b>作品名称</b></span><span class="s3"><b>最新章节</b></span><span class="s4"><b>作者</b></span><span class="s5"><b>更新时间</b></span></li>
 <li><span class="s1">[科幻灵异]</span><span class="s2"><a href="https://www.qishuxia.com/book/49375/">捞尸人</a></span><span class="s3"><a href="/book/49375/1.html">完本感言</a></span><span class="s4">纯洁滴小龙</span><span class="s5">03-26</span></li>
 <li><span class="s1">[其他小说]</span><span class="s2"><a href="/book/344011/">捞尸人 &amp; 别名</a></span><span class="s3"><a href="/book/344011/2.html">第195章 大结局</a></span><span class="s4">歌舞未央</span><span class="s5">01-18</span></li>
 <li><span class="s1">[都市言情]</span><span class="s2"><a href="/book/49375/">重复项</a></span><span class="s3"></span><span class="s4">重复作者</span><span class="s5">03-21</span></li>
@@ -120,7 +121,7 @@ const bookBytes = encode(utf8Book);
 </ul></body></html>`;
   const candidates = parseQishuxiaSearchHtml(searchHtml);
   check(
-    'qishuxia：解析搜索结果列表',
+    'qishuxia：解析搜索结果列表（跳过表头行）',
     candidates.length === 3 &&
       candidates[0]?.bookId === '49375' &&
       candidates[0]?.bookUrl === 'https://www.qishuxia.com/book/49375/' &&
@@ -144,8 +145,16 @@ const bookBytes = encode(utf8Book);
     '',
   );
   check(
-    'qishuxia：结果行缺少书页链接报错',
-    throwsWith(() => parseQishuxiaSearchHtml('<ul class="txt-list txt-list-row5"><li><span class="s2">无链接</span></li></ul>'), /缺少书页链接/) === 'ok',
+    'qishuxia：仅表头行返回空列表',
+    parseQishuxiaSearchHtml('<ul class="txt-list txt-list-row5"><li><span class="s1"><b>作品分类</b></span><span class="s2"><b>作品名称</b></span></li></ul>').length === 0,
+    '',
+  );
+  check(
+    'qishuxia：非法书页链接报错',
+    throwsWith(
+      () => parseQishuxiaSearchHtml('<ul class="txt-list txt-list-row5"><li><span class="s2"><a href="/book/abc/">坏链接</a></span></li></ul>'),
+      /书页地址不合法/,
+    ) === 'ok',
     '',
   );
   const searchInputs: Array<{ pageUrl: string; fieldName: string; query: string }> = [];

@@ -52,7 +52,7 @@ export const parseQishuxiaSearchHtml = (html: string): DownloadSearchCandidate[]
   for (const row of listHtml.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/giu)) {
     const rowHtml = row[1] ?? '';
     const titleLink = extractHref(extractSpan(rowHtml, 's2'));
-    if (!titleLink) throw new Error('qishuxia 搜索结果行缺少书页链接');
+    if (!titleLink) continue;
     let normalized: { bookId: string; bookUrl: string };
     try {
       normalized = normalizeQishuxiaBookUrl(new URL(titleLink.href, QISHUXIA_HOME_URL).toString());
