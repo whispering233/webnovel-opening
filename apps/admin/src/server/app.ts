@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { authorsFileSchema, bookFileSchema } from '@webnovel/schema';
 import { parseAcquisitionMeta, type DownloadSource } from '../../../../scripts/acquisition-meta.ts';
-import { fetchBytesViaBrowser, fetchDom, resolveBrowser } from '../../../../scripts/collect/browser.ts';
+import { fetchBytesViaBrowser, fetchDom, resolveBrowser, searchFormViaBrowser } from '../../../../scripts/collect/browser.ts';
 import {
   runManualBytesImport,
   runManualImport,
@@ -13,9 +13,15 @@ import {
 } from '../../../../scripts/download/book.ts';
 import { DOWNLOAD } from '../../../../scripts/download/config.ts';
 import { listDownloadSources, resolveDownloadSource } from '../../../../scripts/download/sources.ts';
+import type { DownloadNetwork, DownloadSearchFormInput } from '../../../../scripts/download/types.ts';
 import { runImport } from '../../../../scripts/annotate/store.ts';
 import { validateBookForApi } from './book-validation.ts';
 import { validateCommentaryMarkdown } from './commentary.ts';
+import {
+  annotateSearchCandidates,
+  createDownloadSearchState,
+  searchCooldownSeconds,
+} from './download-search.ts';
 import { ApiError } from './api-error.ts';
 import { buildCheckData } from './check-service.ts';
 import {
@@ -35,6 +41,7 @@ export type AdminAppDeps = {
   now?: () => string;
   fetchPage?: (url: string) => Promise<string>;
   fetchBytes?: (input: { url: string; pageUrl?: string }) => Promise<{ bytes: Uint8Array; fileName: string | null }>;
+  searchForm?: (input: DownloadSearchFormInput) => Promise<string>;
   sleep?: (ms: number) => Promise<void>;
   browserPath?: string | null;
 } & SourceAdminOverrides;
@@ -65,6 +72,20 @@ const readJsonBody = async (request: Request): Promise<unknown> => {
 };
 
 const commentaryPathFor = (root: string, id: string): string => join(root, 'data', 'library', 'books', `${id}.md`);
+
+const makeDownloadNetwork = (deps: AdminAppDeps): DownloadNetwork => ({
+  fetchPage:
+    deps.fetchPage ??
+    ((target: string) => fetchDom(target, { browserPath: deps.browserPath ?? resolveBrowser() })),
+  fetchBytes:
+    deps.fetchBytes ??
+    ((target: { url: string; pageUrl?: string }) =>
+      fetchBytesViaBrowser({ ...target, browserPath: deps.browserPath ?? resolveBrowser() })),
+  searchForm:
+    deps.searchForm ??
+    ((input: DownloadSearchFormInput) =>
+      searchFormViaBrowser({ ...input, browserPath: deps.browserPath ?? resolveBrowser() })),
+});
 
 const listBookFiles = (root: string): string[] => {
   const dir = join(root, 'data', 'library', 'books');
@@ -147,6 +168,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
   const app = new Hono();
   let collectInFlight = false;
   const downloadProgress = new Map<string, DownloadProgressState>();
+  const downloadSearch = createDownloadSearchState();
 
   app.onError((error, c) => {
     if (error instanceof ApiError) return c.json(fail(error.code, error.data ?? { message: error.message }));
@@ -393,6 +415,81 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
 
   app.get('/api/download-sources', (c) => c.json(ok({ sources: listDownloadSources() })));
 
+  app.post('/api/novels/:id/download/search', async (c) => {
+    const id = c.req.param('id');
+    const bookPath = join(root, 'data', 'library', 'books', `${id}.json`);
+    if (!existsSync(bookPath)) return c.json(fail('1002', { path: bookPath, message: '书目不存在' }));
+    const body = await readJsonBody(c.req.raw);
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return c.json(fail('1001', { message: '请求体必须是对象' }));
+    }
+    const record = body as Record<string, unknown>;
+    if (typeof record.source !== 'string' || record.source.trim() === '') {
+      return c.json(fail('1001', { path: 'source', message: 'source 必须是来源适配器 id' }));
+    }
+    const source = record.source.trim();
+    let adapter: ReturnType<typeof resolveDownloadSource>;
+    try {
+      adapter = resolveDownloadSource(source);
+    } catch (error) {
+      return c.json(fail('1001', { path: 'source', message: (error as Error).message }));
+    }
+    if (adapter.search === undefined) {
+      return c.json(fail('1001', { path: 'source', message: `来源 ${source} 不支持搜索` }));
+    }
+    if (typeof record.query !== 'string') {
+      return c.json(fail('1001', { path: 'query', message: 'query 必须是非空字符串' }));
+    }
+    const query = record.query.trim();
+    const queryLength = [...query].length;
+    if (queryLength < 1 || queryLength > 100) {
+      return c.json(fail('1001', { path: 'query', message: 'query 长度必须为 1–100 字' }));
+    }
+    let currentBook: ReturnType<typeof bookFileSchema.parse>;
+    try {
+      const parsed = bookFileSchema.safeParse(JSON.parse(readFileSync(bookPath, 'utf8')) as unknown);
+      if (!parsed.success) return c.json(fail('1004', { path: bookPath, message: '书目不符合 schema' }));
+      currentBook = parsed.data;
+    } catch (error) {
+      return c.json(fail('1004', { path: bookPath, message: `书目解析失败：${(error as Error).message}` }));
+    }
+    const nowMs = new Date(now()).getTime();
+    const remaining = searchCooldownSeconds(downloadSearch, nowMs);
+    if (downloadSearch.inFlight || remaining > 0) {
+      return c.json(
+        fail('1008', {
+          kind: downloadSearch.inFlight ? 'search-busy' : 'search-cooldown',
+          retryAfterSeconds: Math.max(1, remaining > 0 ? remaining : 30),
+        }),
+      );
+    }
+    downloadSearch.inFlight = true;
+    downloadSearch.lastSearchAt = Number.isFinite(nowMs) ? nowMs : 0;
+    try {
+      const candidates = await adapter.search({ query, network: makeDownloadNetwork(deps) });
+      const authorNames = loadAuthorNames(root);
+      const targetAuthors = currentBook.authors
+        .map((author) => authorNames.get(author.authorId))
+        .filter((name): name is string => typeof name === 'string' && name.trim() !== '');
+      return c.json(
+        ok({
+          source,
+          query,
+          target: { title: currentBook.book.title, authors: targetAuthors },
+          candidates: annotateSearchCandidates({ candidates, targetTitle: currentBook.book.title, targetAuthors }),
+        }),
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/间隔时间不得少于|搜索限流/u.test(message)) {
+        return c.json(fail('1008', { kind: 'source-rate-limit', retryAfterSeconds: 30, reason: message }));
+      }
+      return c.json(fail('1007', { reason: message }));
+    } finally {
+      downloadSearch.inFlight = false;
+    }
+  });
+
   app.get('/api/novels/:id/acquisition', (c) => {
     const id = c.req.param('id');
     const metaPath = join(root, 'data', 'raw-novel', `${id}.meta.json`);
@@ -473,15 +570,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       return c.json(fail('1001', { path: 'url', message: `${source} 需要书籍页 url` }));
     }
     const resolvedUrl = url.trim();
-    const network = {
-      fetchPage:
-        deps.fetchPage ??
-        ((target: string) => fetchDom(target, { browserPath: deps.browserPath ?? resolveBrowser() })),
-      fetchBytes:
-        deps.fetchBytes ??
-        ((target: { url: string; pageUrl?: string }) =>
-          fetchBytesViaBrowser({ ...target, browserPath: deps.browserPath ?? resolveBrowser() })),
-    };
+    const network = makeDownloadNetwork(deps);
     const startedAt = now();
     const reportProgress = (patch: Partial<DownloadProgressState>): void => {
       const previous = downloadProgress.get(id) ?? IDLE_DOWNLOAD_PROGRESS;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -1343,6 +1343,142 @@ test('单书评述读写与校验', async () => {
     expectCode(afterClear, '0');
     assert.equal(afterClear.headers.get('x-file-mtime'), null);
     assert.deepEqual(dataOf(afterClear), { bookId: 'commentary-book', markdown: '' });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('下载搜索 API 与限流/单飞', async () => {
+  const root = makeRoot();
+  try {
+    const authors = [
+      { id: 'qidian-a3780268', name: '纯洁滴小龙', aliases: [], platformAuthorIds: { qidian: '3780268' }, notes: null },
+    ];
+    writeFileSync(join(root, 'data/library/authors.json'), `${JSON.stringify(authors, null, 2)}\n`, 'utf8');
+    const book = baseBook('search-book');
+    book.book.title = '捞尸人';
+    book.authors = [{ authorId: 'qidian-a3780268', role: 'author', order: 1 }];
+    writeFileSync(join(root, 'data/library/books/search-book.json'), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
+    const booksBefore = readdirSync(join(root, 'data/library/books')).sort();
+    const fixture = `<ul class="txt-list txt-list-row5">
+<li><span class="s1">[科幻灵异]</span><span class="s2"><a href="https://www.qishuxia.com/book/49375/">捞尸人</a></span><span class="s3"><a href="/book/49375/1.html">完本感言</a></span><span class="s4">纯洁滴小龙</span><span class="s5">03-26</span></li>
+<li><span class="s1">[其他小说]</span><span class="s2"><a href="/book/344011/">捞尸人</a></span><span class="s3"><a href="/book/344011/2.html">第195章 大结局</a></span><span class="s4">歌舞未央</span><span class="s5">01-18</span></li>
+<li><span class="s1">[都市言情]</span><span class="s2"><a href="/book/53192/">别的书名</a></span><span class="s3"></span><span class="s4">纯洁滴小龙</span><span class="s5"></span></li>
+</ul>`;
+    let currentNow = '2026-12-15T00:00:00Z';
+    let nextHtml = fixture;
+    let searchError: Error | null = null;
+    let searchCalls = 0;
+    const app = createApp({
+      root,
+      now: () => currentNow,
+      searchForm: async (input) => {
+        searchCalls += 1;
+        assert.equal(input.pageUrl, 'https://www.qishuxia.com/');
+        assert.equal(input.fieldName, 'searchkey');
+        if (searchError) throw searchError;
+        return nextHtml;
+      },
+    });
+
+    const sources = dataOf<{ sources: Array<{ id: string; label: string; searchable: boolean }> }>(
+      await jsonCall(app, '/api/download-sources'),
+    );
+    assert.deepEqual(sources.sources, [{ id: 'qishuxia', label: '奇书网（整本 TXT）', searchable: true }]);
+
+    const found = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: ' 捞尸人 ' }));
+    expectCode(found, '0');
+    const foundData = dataOf<{
+      source: string;
+      query: string;
+      target: { title: string; authors: string[] };
+      candidates: Array<Record<string, unknown>>;
+    }>(found);
+    assert.equal(foundData.source, 'qishuxia');
+    assert.equal(foundData.query, '捞尸人');
+    assert.deepEqual(foundData.target, { title: '捞尸人', authors: ['纯洁滴小龙'] });
+    assert.equal(foundData.candidates.length, 3);
+    assert.equal(foundData.candidates[0]?.titleMatch, true);
+    assert.equal(foundData.candidates[0]?.authorMatch, true);
+    assert.equal(foundData.candidates[0]?.bookUrl, 'https://www.qishuxia.com/book/49375/');
+    assert.equal(foundData.candidates[0]?.category, '科幻灵异');
+    assert.equal(foundData.candidates[0]?.updatedAt, '03-26');
+    assert.equal(foundData.candidates[1]?.titleMatch, true);
+    assert.equal(foundData.candidates[1]?.authorMatch, false);
+    assert.equal(foundData.candidates[2]?.titleMatch, false);
+    assert.equal(foundData.candidates[2]?.authorMatch, true);
+    assert.equal(searchCalls, 1);
+
+    const cooldownNow = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    expectCode(cooldownNow, '1008');
+    assert.equal((cooldownNow.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 30);
+    currentNow = '2026-12-15T00:00:10Z';
+    const cooldownMid = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    expectCode(cooldownMid, '1008');
+    assert.equal((cooldownMid.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 20);
+    assert.equal(searchCalls, 1);
+
+    currentNow = '2026-12-15T00:00:30Z';
+    nextHtml = '<ul class="txt-list txt-list-row5"></ul>';
+    const empty = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '不存在' }));
+    expectCode(empty, '0');
+    assert.deepEqual(dataOf<{ candidates: unknown[] }>(empty).candidates, []);
+
+    currentNow = '2026-12-15T00:01:00Z';
+    searchError = new Error('network down');
+    const unavailable = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    expectCode(unavailable, '1007');
+    assert.match(String((unavailable.body.data as { reason?: string }).reason), /network down/);
+    searchError = null;
+
+    currentNow = '2026-12-15T00:01:30Z';
+    nextHtml = '<html><body>两次搜索的间隔时间不得少于 30 秒</body></html>';
+    const siteRateLimit = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    expectCode(siteRateLimit, '1008');
+    assert.equal((siteRateLimit.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 30);
+
+    currentNow = '2026-12-15T00:02:00Z';
+    nextHtml = '<html><body>no list</body></html>';
+    const broken = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    expectCode(broken, '1007');
+
+    expectCode(await jsonCall(app, '/api/novels/missing/download/search', postJson({ source: 'qishuxia', query: 'x' })), '1002');
+    expectCode(await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '  ' })), '1001');
+    expectCode(await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'unknown', query: 'x' })), '1001');
+    expectCode(await jsonCall(app, '/api/novels/search-book/download/search', postJson({ query: 'x' })), '1001');
+    expectCode(await jsonCall(app, '/api/novels/search-book/download/search', postJson([])), '1001');
+
+    let enteredResolve: () => void = () => {};
+    const entered = new Promise<void>((resolve) => {
+      enteredResolve = resolve;
+    });
+    let releaseSearch: (html: string) => void = () => {};
+    const pendingSearch = new Promise<string>((resolve) => {
+      releaseSearch = resolve;
+    });
+    let slowCalls = 0;
+    const slowApp = createApp({
+      root,
+      now: () => '2026-12-15T00:04:00Z',
+      searchForm: async () => {
+        slowCalls += 1;
+        enteredResolve();
+        return pendingSearch;
+      },
+    });
+    const firstPromise = jsonCall(slowApp, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    await entered;
+    const busy = await jsonCall(slowApp, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    expectCode(busy, '1008');
+    assert.equal((busy.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 30);
+    assert.equal(slowCalls, 1);
+    releaseSearch('<ul class="txt-list txt-list-row5"></ul>');
+    const firstDone = await firstPromise;
+    expectCode(firstDone, '0');
+
+    assert.deepEqual(readdirSync(join(root, 'data/library/books')).sort(), booksBefore);
+    assert.equal(existsSync(join(root, 'data/raw-novel')), false);
+    assert.equal(existsSync(join(root, '.data')), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
