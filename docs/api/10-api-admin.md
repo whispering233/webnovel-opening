@@ -295,7 +295,7 @@
 
 `data`：`{ boards, platforms, boardId, periodKey, snapshotDate, periods, records, books }`
 
-- `boards`：`platforms.json.boards` 的榜单定义（`id`、`platformId`、`name`、`periodType`、`notes`），每项另含服务端派生的 `collectible` 布尔值（是否支持后台采集，不落事实源；由来源适配器与榜单元数据共同派生，当前月票榜已接入，其余起点榜核实后接入，未接入来源保持中性空态）；`periodType` 支持 `month` / `day` / `week` / `rolling` / `unknown`；
+- `boards`：`platforms.json.boards` 的榜单定义（`id`、`platformId`、`name`、`periodType`、`notes`），每项另含服务端派生的 `collectible` 布尔值（是否支持后台采集，不落事实源；由来源适配器与榜单元数据共同派生，当前起点月票榜（历史月份）与畅销榜、阅读指数榜、签约新书榜（当前快照）已接入，其余平台按核实结果扩展，未接入来源保持中性空态）；`periodType` 支持 `month` / `day` / `week` / `rolling` / `unknown`；
 - `platforms`：`[{ id, name, syncedAt }]`，供榜单页左栏「平台来源」折叠区展示；
 - `periods`：该榜已有快照键数组（升序；周期榜为期号，滚动/无周期榜为采集日期 `YYYY-MM-DD`）；`periodKey` 为选中真实期号（滚动/无周期榜为 `null`）；`snapshotDate` 为滚动/无周期榜选中快照日期（周期榜为 `null`），页面以 `snapshotDate ?? periodKey` 作为选中快照键；
 - `records`：选中快照的 `RankRecord` 数组（每项附来自快照文件的 `snapshotDate: string | null`，周期榜为 `null`，滚动/无周期榜为快照日期）；按 `rank` 升序，同一键多源记录全部并列返回，不自动取舍；不提供分页；
@@ -320,7 +320,7 @@
 
 ## POST /ranks/collect
 
-后台按周期单期同步采集（top100）。可采集范围由来源适配器与 `collectible` 派生（当前月票榜已接入，其余起点榜核实后接入，未接入来源不开放采集）；不提供区间批量、top 可选、分类榜，也不接入 DaoSearch `rank-history`/`/history`。
+后台按周期单期同步采集（top100）。可采集范围由来源适配器与 `collectible` 派生（当前起点月票榜（历史月份）与畅销榜、阅读指数榜、签约新书榜（当前快照）已接入，其余平台按核实结果扩展，未接入来源不开放采集）；不提供区间批量、top 可选、分类榜，也不接入 DaoSearch `rank-history`/`/history`。
 
 | 字段 | 必选 | 说明 |
 | :--- | :--- | :--- |
@@ -338,7 +338,7 @@
 - 二次确认会重新采集并接受本次结果，写入以该次采集为准；
 - 首页 0 条、页面结构异常或浏览器/外部页面不可用返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间。
 
-## PUT /ranks/manual（未实现）
+## PUT /ranks/manual
 
 榜单页内整期手动录入表单的后端接口；以 `sourceKind=manual` 整组替换指定榜单/期号的 manual 来源记录（`crawl` / `api` 记录保留不动）。所有已登记榜可用，不依赖采集适配器。
 

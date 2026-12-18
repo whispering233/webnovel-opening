@@ -205,7 +205,7 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 
 触发方式为**手动单次**，不做定时任务：两个数据源都保留历史，不存在「不持续采集就会丢」的数据，而自动 commit 会污染事实源的 diff 质量。
 
-榜单配置由 `data/library/platforms.json` 的 `boards` 手工维护，`/sources/sync` 保留 `boards` 不变；可采集性由来源适配器与榜单元数据共同派生，首批先在起点官方页链路内扩展已登记榜（月票榜保留历史月份；其余榜逐榜核实页面结构、分页与周期后接入：仅可历史寻址的榜设为可采集，仅当前/本周口径的榜经核实后改配为 rolling/unknown 当前快照，无法核实保持不可采集），其他平台按核实结果逐个增加适配器，未接入来源保持中性空态。周期模型：`month` 期号 `YYYY-MM`、`day` 期号 `YYYY-MM-DD`、`week` 期号 `YYYY-Www`（ISO 周），日期边界统一按 Asia/Shanghai 自然日/月/ISO 周计算并在服务端、CLI、后台前端共用同一日期工具；`rolling`/`unknown` 记录 `periodType=unknown`、`periodKey=null`，快照以当前日期 `YYYY-MM-DD` 为文件键；后台支持按周期的期号选择与整期 manual 表单录入，静态站单书页名次曲线按榜单分节展示。
+榜单配置由 `data/library/platforms.json` 的 `boards` 手工维护，`/sources/sync` 保留 `boards` 不变；可采集性由来源适配器与榜单元数据共同派生，起点官方页已接入月票榜（历史月份）与畅销榜、阅读指数榜、签约新书榜（经页面核实仅当前榜，改配 rolling/unknown 按当前日期快照），其他平台按核实结果逐个增加适配器，未接入来源保持中性空态。周期模型：`month` 期号 `YYYY-MM`、`day` 期号 `YYYY-MM-DD`、`week` 期号 `YYYY-Www`（ISO 周），日期边界统一按 Asia/Shanghai 自然日/月/ISO 周计算并在服务端、CLI、后台前端共用同一日期工具；`rolling`/`unknown` 记录 `periodType=unknown`、`periodKey=null`，快照以当前日期 `YYYY-MM-DD` 为文件键；后台支持按周期的期号选择与整期 manual 表单录入，静态站单书页名次曲线按榜单分节展示。
 
 历史月榜回填按批离线执行（后台不提供区间入口）：
 
