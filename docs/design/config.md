@@ -29,7 +29,7 @@
 | 键 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `split.titleMaxLength` | `40` | **标题体**最大长度（去掉「第X章」后的部分）；整行不受此限 |
-| `split.unassignedTolerance` | `0.005` | 章节区间外字符占参与切章前缀非空白字符的比例阈值；首个章节标题前唯一书名页眉行不告警，其余区间外字符 `>0` 一律 warning，超过此值额外列出候选行（判定占比时剔除书名页眉行） |
+| `split.unassignedTolerance` | `0.005` | 章节区间外字符占参与切章前缀非空白字符的比例阈值；首个章节标题前第一条书名页眉行不告警，其余区间外字符 `>0` 一律 warning，超过此值额外列出候选行（判定占比时剔除书名页眉行） |
 | `split.tocBodyMaxChars` | `20` | 目录块判定的「近空」阈值：相邻候选之间非空白字符数低于此值才算目录条目 |
 | `split.ruleVersion` | 见 `data/library` 记录 | 规则集标识，写入 `novel_source.splitRuleVersion` |
 | `split.dropLeadingLines` | `0` | 丢弃前 N 行，用于卷首目录 |
