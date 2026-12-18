@@ -305,6 +305,51 @@ pre,
   margin-top: 12px;
 }
 
+.rank-history-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-rule);
+}
+
+.rank-history-chart {
+  margin-top: 8px;
+}
+
+.rank-history-chart-svg {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+}
+
+.rank-history-chart-axis {
+  stroke: var(--color-rule);
+  stroke-width: 1;
+}
+
+.rank-history-chart-line {
+  fill: none;
+  stroke: var(--color-scale-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.rank-history-chart-dot {
+  fill: var(--color-scale-1);
+}
+
+.rank-history-chart-tick {
+  fill: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-history-chart-note {
+  margin: 4px 0 0;
+}
+
 .ranks-table-card .ant-table-container {
   font-size: var(--text-small);
 }

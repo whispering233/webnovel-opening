@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "serve": "node src/server/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/server/app.test.ts src/web/components/ranks/rank-selection.test.ts"
+    "test": "node --test src/server/app.test.ts src/web/components/ranks/rank-selection.test.ts src/web/components/ranks/rank-history-chart.test.ts"
   },
   "dependencies": {
     "@ant-design/cssinjs": "2.1.2",

@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Col, Input, Row, Table, Typography, type TableProps } from 'antd';
+import { Alert, Button, Card, Col, Collapse, Input, Row, Select, Table, Typography, type TableProps } from 'antd';
 import type { RankRecord } from '@webnovel/schema';
-import type { RankHistoryData } from '../../api.ts';
+import type { RankHistoryBoard, RankHistoryData } from '../../api.ts';
 import { getRankHistory } from '../../api.ts';
 import { ErrorNotice } from '../ErrorNotice.tsx';
 import { LinkButton } from '../NavLink.tsx';
 import { formatBusinessTime, platformLabel } from '../StatusBadge.tsx';
-import { sourceLabel } from './rank-display.ts';
+import { boardOptionLabel, sourceLabel } from './rank-display.ts';
+import { RankHistoryChart } from './RankHistoryChart.tsx';
 
-const recordColumns: TableProps<RankRecord>['columns'] = [
+const detailColumns: TableProps<RankRecord>['columns'] = [
   {
     title: '期号',
     dataIndex: 'periodKey',
@@ -22,12 +23,6 @@ const recordColumns: TableProps<RankRecord>['columns'] = [
     key: 'rank',
     width: 76,
     render: (_, record) => record.rank ?? '—',
-  },
-  {
-    title: '书名',
-    dataIndex: 'platformTitle',
-    key: 'platformTitle',
-    render: (_, record) => <span className="cell-wrap">{record.platformTitle ?? '—'}</span>,
   },
   {
     title: '来源',
@@ -45,26 +40,92 @@ const recordColumns: TableProps<RankRecord>['columns'] = [
   },
 ];
 
+const buildBoardFilterOptions = (boards: RankHistoryBoard[]) => {
+  const groups = new Map<string, { label: string; options: Array<{ value: string; label: string }> }>();
+  for (const board of boards) {
+    if (board.periods.length === 0) continue;
+    const group = groups.get(board.platformId) ?? { label: board.platformName, options: [] };
+    group.options.push({ value: board.id, label: boardOptionLabel(board.platformName, board.name) });
+    groups.set(board.platformId, group);
+  }
+  return [{ value: 'all', label: '全部榜单' }, ...groups.values()];
+};
+
+const groupRecordsByBoard = (
+  records: RankRecord[],
+  boards: RankHistoryBoard[],
+): Array<{ board: RankHistoryBoard; records: RankRecord[] }> => {
+  const boardMap = new Map(boards.map((board) => [board.id, board]));
+  const order = new Map(boards.map((board, index) => [board.id, index]));
+  const grouped = new Map<string, RankRecord[]>();
+  for (const record of records) {
+    const list = grouped.get(record.boardId) ?? [];
+    list.push(record);
+    grouped.set(record.boardId, list);
+  }
+  return [...grouped.entries()]
+    .sort(
+      (left, right) =>
+        (order.get(left[0]) ?? Number.MAX_SAFE_INTEGER) - (order.get(right[0]) ?? Number.MAX_SAFE_INTEGER) ||
+        left[0].localeCompare(right[0]),
+    )
+    .map(([boardId, boardRecords]) => {
+      const known = boardMap.get(boardId);
+      if (known) return { board: known, records: boardRecords };
+      const periods = [
+        ...new Set(boardRecords.map((record) => record.periodKey).filter((key): key is string => key !== null)),
+      ].sort();
+      return {
+        board: { id: boardId, platformId: '', platformName: '', name: boardId, periodType: 'unknown', periods },
+        records: boardRecords,
+      };
+    });
+};
+
+const BookBoardSection = ({ board, records }: { board: RankHistoryBoard; records: RankRecord[] }) => (
+  <section className="rank-history-section">
+    <Typography.Text strong>{boardOptionLabel(board.platformName, board.name)}</Typography.Text>
+    <RankHistoryChart periods={board.periods} records={records} />
+    <Collapse
+      ghost
+      size="small"
+      items={[
+        {
+          key: 'detail',
+          label: `数据明细（${records.length} 条）`,
+          children: (
+            <div className="table-wrap history-table">
+              <Table<RankRecord>
+                rowKey={(record) =>
+                  `${board.id}-${record.platformBookId}-${record.periodKey ?? ''}-${record.sourceKind}-${record.capturedAt}`
+                }
+                columns={detailColumns}
+                dataSource={records}
+                pagination={false}
+                size="small"
+              />
+            </div>
+          ),
+        },
+      ]}
+    />
+  </section>
+);
+
 export const HistoryView = () => {
   const [qInput, setQInput] = useState('');
+  const [selectedBoard, setSelectedBoard] = useState<string | null>(null);
+  const [lastKeyword, setLastKeyword] = useState('');
   const [data, setData] = useState<RankHistoryData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const handleSearch = async (): Promise<void> => {
-    const keyword = qInput.trim();
-    if (keyword === '') {
-      setLocalError('请输入书名、作者或平台书号');
-      setError(null);
-      setData(null);
-      return;
-    }
-    setLocalError(null);
+  const fetchHistory = async (keyword: string, boardId: string | null): Promise<void> => {
     setLoading(true);
     setError(null);
     try {
-      const result = await getRankHistory(keyword);
+      const result = await getRankHistory(keyword, boardId ?? undefined);
       setData(result);
     } catch (requestError) {
       setData(null);
@@ -72,6 +133,26 @@ export const HistoryView = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSearch = async (): Promise<void> => {
+    const keyword = qInput.trim();
+    if (keyword === '') {
+      setLocalError('请输入书名、作者或平台书号');
+      setError(null);
+      setData(null);
+      setLastKeyword('');
+      return;
+    }
+    setLocalError(null);
+    setLastKeyword(keyword);
+    await fetchHistory(keyword, selectedBoard);
+  };
+
+  const handleBoardFilterChange = (value: string): void => {
+    const next = value === 'all' ? null : value;
+    setSelectedBoard(next);
+    if (lastKeyword !== '') void fetchHistory(lastKeyword, next);
   };
 
   return (
@@ -88,6 +169,17 @@ export const HistoryView = () => {
                   onChange={(event) => setQInput(event.target.value)}
                   placeholder="输入关键词"
                   allowClear
+                />
+              </div>
+            </Col>
+            <Col span={12}>
+              <div className="filter-field">
+                <span className="label-text">榜单</span>
+                <Select
+                  value={selectedBoard ?? 'all'}
+                  onChange={handleBoardFilterChange}
+                  options={buildBoardFilterOptions(data?.boards ?? [])}
+                  disabled={loading}
                 />
               </div>
             </Col>
@@ -139,15 +231,9 @@ export const HistoryView = () => {
                   )}
                 </div>
               </div>
-              <div className="table-wrap history-table">
-                <Table<RankRecord>
-                  rowKey={(record) => `${record.periodKey ?? ''}-${record.sourceKind}-${record.capturedAt}-${record.platformTitle ?? ''}`}
-                  columns={recordColumns}
-                  dataSource={book.records}
-                  pagination={false}
-                  size="small"
-                />
-              </div>
+              {groupRecordsByBoard(book.records, data.boards).map(({ board, records }) => (
+                <BookBoardSection key={board.id} board={board} records={records} />
+              ))}
             </Card>
           ))}
         </>
