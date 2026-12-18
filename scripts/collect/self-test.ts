@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import { buildSearchFormScript, resolveBrowser, fetchDom, spawnOnce, type SpawnFn } from './browser.ts';
 import { buildRankUrl, expandPeriods, PageStructureError, parseRankPage } from './qidian-rank.ts';
 import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
-import { collectBoard, type CollectDeps } from './collect.ts';
+import { collectBoard, isCollectibleBoard, type CollectDeps } from './collect.ts';
 import {
   bookFileSchema,
   platformsFileSchema,
@@ -456,6 +456,42 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     (error: Error) => (error.message.includes('未知榜单') ? 'ok' : error.message),
   );
   check('全流程：未知榜单被拒', unknownBoard === 'ok', unknownBoard);
+  check(
+    '全流程：仅起点月票榜可采集',
+    isCollectibleBoard({
+      id: 'qidian-monthly-ticket',
+      platformId: 'qidian',
+      name: '月票榜',
+      boardKind: 'monthly_ticket',
+      genderChannel: 'male',
+      periodType: 'month',
+      categoryScope: 'all',
+      sourceUrlTemplate: template,
+      notes: null,
+    }) &&
+      !isCollectibleBoard({
+        id: 'faloo-monthly-tickets',
+        platformId: 'faloo',
+        name: '月票榜',
+        boardKind: 'monthly_ticket',
+        genderChannel: 'both',
+        periodType: 'month',
+        categoryScope: 'all',
+        sourceUrlTemplate: template,
+        notes: null,
+      }) &&
+      !isCollectibleBoard({
+        id: 'qidian-new-book',
+        platformId: 'qidian',
+        name: '签约新书榜',
+        boardKind: 'new_book',
+        genderChannel: 'male',
+        periodType: 'week',
+        categoryScope: 'all',
+        sourceUrlTemplate: null,
+        notes: null,
+      }),
+  );
 
   const tooLong = await collectBoard({ ...options, periodSpec: '2025-01..2026-12' }, makeWorld([fixture]).deps).then(
     () => '',

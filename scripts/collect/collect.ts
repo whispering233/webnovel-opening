@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { bookFileSchema, platformsFileSchema, rankFileSchema, type RankRecord } from '../../packages/schema/src/index.ts';
+import { bookFileSchema, platformsFileSchema, rankFileSchema, type PlatformBoard, type RankRecord } from '../../packages/schema/src/index.ts';
 import { COLLECT } from './config.ts';
 import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
 import { buildRankUrl, expandPeriods, parseRankPage } from './qidian-rank.ts';
@@ -33,6 +33,11 @@ export type CollectResult = {
   refused: string[];
   periods: CollectPeriodOutcome[];
 };
+
+const COLLECTIBLE_BOARD_IDS = new Set(['qidian-monthly-ticket']);
+
+export const isCollectibleBoard = (board: PlatformBoard): boolean =>
+  COLLECTIBLE_BOARD_IDS.has(board.id) && board.periodType === 'month' && board.sourceUrlTemplate !== null && board.sourceUrlTemplate !== '';
 
 const parseJson = <T>(raw: string, label: string, decode: (value: unknown) => T): T => {
   try {
@@ -80,6 +85,7 @@ const buildBookIdResolver = (
 
 export const collectBoard = async (options: CollectOptions, deps: CollectDeps): Promise<CollectResult> => {
   const { board, template } = loadBoard(options.libraryRoot, options.boardId, deps.readFile);
+  if (!isCollectibleBoard(board)) throw new Error(`榜单 ${board.id} 不支持采集`);
 
   validateTop(options.top, COLLECT.pageSize, COLLECT.maxPages);
   const periods = expandPeriods(options.periodSpec);

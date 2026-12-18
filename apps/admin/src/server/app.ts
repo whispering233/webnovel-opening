@@ -406,7 +406,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
   });
 
   app.get('/api/ranks/history', (c) => {
-    const data = getRankHistoryView({ root, q: c.req.query('q') ?? '' });
+    const data = getRankHistoryView({ root, q: c.req.query('q') ?? '', board: c.req.query('board') });
     return c.json(ok(data));
   });
 

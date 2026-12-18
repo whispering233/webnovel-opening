@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { bookFileSchema, platformsFileSchema, rankFileSchema, type RankRecord } from '@webnovel/schema';
 import { BookDraftError, createBookFromRank, type BookDraftDeps } from '../../../../scripts/collect/book-draft.ts';
 import { fetchDomWithRetry, resolveBrowser } from '../../../../scripts/collect/browser.ts';
-import { collectBoard, type CollectDeps } from '../../../../scripts/collect/collect.ts';
+import { collectBoard, isCollectibleBoard, type CollectDeps } from '../../../../scripts/collect/collect.ts';
 import { COLLECT } from '../../../../scripts/collect/config.ts';
 import { ApiError } from './api-error.ts';
 import { readTextIfExists, writeFileAtomic } from './io.ts';
@@ -89,6 +89,7 @@ export type RankBoardSummary = {
   name: string;
   periodType: string;
   notes: string | null;
+  collectible: boolean;
 };
 
 export type PlatformStatusSummary = { id: string; name: string; syncedAt: string | null };
@@ -113,6 +114,7 @@ export const getRanksView = (input: { root: string; board?: string; period?: str
     name: board.name,
     periodType: board.periodType,
     notes: board.notes,
+    collectible: isCollectibleBoard(board),
   }));
   if (boards.length === 0) throw new ApiError('1002', '没有可用榜单');
   const board = input.board === undefined ? boards[0] : boards.find((candidate) => candidate.id === input.board);
@@ -160,21 +162,55 @@ export type RankHistoryBook = {
   records: RankRecord[];
 };
 
+export type RankHistoryBoard = {
+  id: string;
+  platformId: string;
+  platformName: string;
+  name: string;
+  periodType: string;
+  periods: string[];
+};
+
 export type RankHistoryView = {
   matchedBooks: number;
   truncated: boolean;
+  boards: RankHistoryBoard[];
   books: RankHistoryBook[];
 };
 
-export const getRankHistoryView = (input: { root: string; q: string }): RankHistoryView => {
+export const getRankHistoryView = (input: { root: string; q: string; board?: string }): RankHistoryView => {
   const needle = input.q.trim().toLowerCase();
   if (needle === '') throw new ApiError('1001', '缺少查询关键词 q', { path: 'q' });
   const platforms = loadPlatforms(input.root);
+  const boardById = new Map(platforms.boards.map((board) => [board.id, board]));
+  let selectedBoardId: string | null = null;
+  if (input.board !== undefined) {
+    if (!boardById.has(input.board)) throw new ApiError('1001', '未知榜单', { path: 'board' });
+    selectedBoardId = input.board;
+  }
   const boardPlatform = new Map(platforms.boards.map((board) => [board.id, board.platformId]));
+  const rankDocs = readRankFiles(input.root);
+  const periodSets = new Map<string, Set<string>>();
+  for (const doc of rankDocs) {
+    if (!boardById.has(doc.boardId)) continue;
+    const set = periodSets.get(doc.boardId) ?? new Set<string>();
+    set.add(doc.periodKey);
+    periodSets.set(doc.boardId, set);
+  }
+  const platformNames = new Map(platforms.platforms.map((platform) => [platform.id, platform.name]));
+  const boards: RankHistoryBoard[] = platforms.boards.map((board) => ({
+    id: board.id,
+    platformId: board.platformId,
+    platformName: platformNames.get(board.platformId) ?? board.platformId,
+    name: board.name,
+    periodType: board.periodType,
+    periods: [...(periodSets.get(board.id) ?? new Set<string>())].sort(),
+  }));
   const groups = new Map<string, { platformId: string; platformBookId: string; records: RankRecord[] }>();
-  for (const doc of readRankFiles(input.root)) {
+  for (const doc of rankDocs) {
     const platformId = boardPlatform.get(doc.boardId);
     if (platformId === undefined) continue;
+    if (selectedBoardId !== null && doc.boardId !== selectedBoardId) continue;
     for (const record of doc.records) {
       if (!matchesKeyword(record, needle)) continue;
       const key = `${platformId}|${record.platformBookId}`;
@@ -212,7 +248,7 @@ export const getRankHistoryView = (input: { root: string; q: string }): RankHist
       records: group.records,
     };
   });
-  return { matchedBooks, truncated: matchedBooks > 50, books };
+  return { matchedBooks, truncated: matchedBooks > 50, boards, books };
 };
 
 export type CollectRankResult = {
@@ -235,6 +271,7 @@ export const collectRankPeriod = async (input: {
   const platforms = loadPlatforms(input.root);
   const board = platforms.boards.find((candidate) => candidate.id === input.boardId);
   if (!board) throw new ApiError('1001', '未知榜单', { path: 'boardId' });
+  if (!isCollectibleBoard(board)) throw new ApiError('1001', '该榜单不支持后台采集', { path: 'boardId' });
   if (board.periodType !== 'month') throw new ApiError('1001', '只支持月度榜', { path: 'boardId' });
   if (board.sourceUrlTemplate === null || board.sourceUrlTemplate === '') {
     throw new ApiError('1001', '榜单缺少来源模板', { path: 'boardId' });
