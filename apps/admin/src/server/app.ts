@@ -23,6 +23,7 @@ import {
   searchCooldownSeconds,
 } from './download-search.ts';
 import { ApiError } from './api-error.ts';
+import { deleteBook } from './book-delete.ts';
 import { buildCheckData } from './check-service.ts';
 import {
   fail,
@@ -290,6 +291,11 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     writeFileAtomic(bookPath, `${JSON.stringify(result.bookFile, null, 2)}\n`);
     const mtimeMs = statSync(bookPath).mtimeMs;
     return c.json(ok({ path: bookPath, updatedAt: result.updatedAt, mtimeMs }));
+  });
+
+  app.delete('/api/books/:id', (c) => {
+    const data = deleteBook({ root, bookId: c.req.param('id') });
+    return c.json(ok(data));
   });
 
   app.get('/api/books/:id/commentary', (c) => {

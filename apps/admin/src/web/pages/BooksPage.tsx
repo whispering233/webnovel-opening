@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Col, Input, Row, Select, Table, Tooltip, type TableProps } from 'antd';
-import { EditOutlined, FileTextOutlined, HighlightOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, App as AntdApp, Button, Card, Col, Input, Popconfirm, Row, Select, Table, Tooltip, type TableProps } from 'antd';
+import { DeleteOutlined, EditOutlined, FileTextOutlined, HighlightOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { BookSummary } from '../api.ts';
-import { listBooks } from '../api.ts';
+import { ApiError, deleteBook, listBooks } from '../api.ts';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
 import { IconLinkButton, LinkButton } from '../components/NavLink.tsx';
 import {
@@ -29,7 +29,10 @@ const primaryActionOf = (book: BookSummary): PrimaryAction => {
   return 'edit';
 };
 
-const columns: TableProps<BookSummary>['columns'] = [
+const buildColumns = (input: {
+  deletingId: string | null;
+  onDelete: (book: BookSummary) => void;
+}): TableProps<BookSummary>['columns'] => [
   {
     title: '书名',
     dataIndex: 'title',
@@ -72,7 +75,7 @@ const columns: TableProps<BookSummary>['columns'] = [
   {
     title: '操作',
     key: 'actions',
-    width: 150,
+    width: 180,
     render: (_, book) => {
       const primary = primaryActionOf(book);
       return (
@@ -100,6 +103,27 @@ const columns: TableProps<BookSummary>['columns'] = [
             label="重新抓取"
             icon={<ReloadOutlined />}
           />
+          <Tooltip title="删除书目">
+            <span>
+              <Popconfirm
+                title={`删除《${book.title}》？`}
+                description="将删除该书目、评述与本机语料/切章产物/草稿；榜单历史保留并解除绑定。若仍被综述或其他评述引用，将无法删除。"
+                okText="删除"
+                cancelText="取消"
+                okButtonProps={{ danger: true, loading: input.deletingId === book.id }}
+                onConfirm={() => input.onDelete(book)}
+                disabled={input.deletingId === book.id}
+              >
+                <Button
+                  danger
+                  size="small"
+                  icon={<DeleteOutlined />}
+                  aria-label={`删除书目：${book.title}`}
+                  loading={input.deletingId === book.id}
+                />
+              </Popconfirm>
+            </span>
+          </Tooltip>
         </div>
       );
     },
@@ -121,6 +145,9 @@ export const BooksPage = () => {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<unknown>(null);
+  const { message } = AntdApp.useApp();
 
   useEffect(() => {
     let cancelled = false;
@@ -150,6 +177,30 @@ export const BooksPage = () => {
     setPlatform('');
     setTier('');
   };
+
+  const handleDelete = async (book: BookSummary): Promise<void> => {
+    setDeletingId(book.id);
+    setDeleteError(null);
+    try {
+      const result = await deleteBook(book.id);
+      message.success(
+        result.unboundRankRecords > 0
+          ? `已删除《${book.title}》，并解除 ${result.unboundRankRecords} 条榜单绑定。`
+          : `已删除《${book.title}》。`,
+      );
+      setRefreshToken((value) => value + 1);
+    } catch (requestError: unknown) {
+      setDeleteError(requestError);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+  const columns = buildColumns({
+    deletingId,
+    onDelete: (book) => {
+      void handleDelete(book);
+    },
+  });
 
   return (
     <section>
@@ -201,6 +252,19 @@ export const BooksPage = () => {
       </Card>
 
       {error ? <ErrorNotice title="读取书目失败" error={error} /> : null}
+      {deleteError ? (
+        deleteError instanceof ApiError && deleteError.code === '1005' ? (
+          <Alert
+            className="section-alert"
+            type="error"
+            showIcon
+            title="无法删除书目"
+            description="该书仍被综述或其他评述引用，请先移除引用后再试。"
+          />
+        ) : (
+          <ErrorNotice title="删除书目失败" error={deleteError} />
+        )
+      ) : null}
 
       {books === null && !error ? <Alert className="section-alert" type="info" showIcon title="正在读取书目…" /> : null}
 
@@ -235,7 +299,7 @@ export const BooksPage = () => {
             pagination={false}
             size="small"
             loading={loading}
-            scroll={{ x: 1050 }}
+            scroll={{ x: 1080 }}
           />
         </Card>
       ) : null}

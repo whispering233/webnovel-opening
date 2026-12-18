@@ -272,6 +272,7 @@ export type ErrorData = {
   reasons?: string[];
   boardId?: string;
   periodKey?: string;
+  references?: Array<{ path: string; line: number; reference: string }>;
 };
 
 export class ApiError extends Error {
@@ -330,6 +331,11 @@ export const errorSummary = (error: unknown): { message: string; code: string; h
   }
   return { message: error instanceof Error ? error.message : String(error), code: 'client', hint: null, details: [] };
 };
+
+export type DeleteBookResult = { bookId: string; unboundRankRecords: number; commentaryRemoved: boolean };
+
+export const deleteBook = (id: string): Promise<DeleteBookResult> =>
+  apiFetch<DeleteBookResult>(`/books/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 export const listBooks = (filters: { platform?: string; tier?: string; q?: string }): Promise<BookSummary[]> => {
   const params = new URLSearchParams();

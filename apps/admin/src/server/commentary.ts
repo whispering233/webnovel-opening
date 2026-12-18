@@ -119,6 +119,30 @@ const codeRanges = (markdown: string): TextRange[] => {
 const insideRange = (start: number, end: number, ranges: TextRange[]): boolean =>
   ranges.some((range) => start < range.end && end > range.start);
 
+export type MarkdownReference = { kind: string; id: string; line: number; token: string };
+
+export const findMarkdownReferences = (markdown: string): MarkdownReference[] => {
+  const ranges = codeRanges(markdown);
+  const references: MarkdownReference[] = [];
+  let cursor = 0;
+  while (cursor < markdown.length) {
+    const start = markdown.indexOf('{{', cursor);
+    if (start === -1) break;
+    const close = markdown.indexOf('}}', start + 2);
+    if (close === -1) break;
+    const end = close + 2;
+    if (!insideRange(start, end, ranges)) {
+      const token = markdown.slice(start, end);
+      const match = REFERENCE_TOKEN.exec(token);
+      if (match) {
+        references.push({ kind: match[1] ?? '', id: match[2] ?? '', line: lineAt(markdown, start), token });
+      }
+    }
+    cursor = end;
+  }
+  return references;
+};
+
 const readBookFile = (path: string): ReturnType<typeof bookFileSchema.parse> | null => {
   if (!existsSync(path)) return null;
   let raw: unknown;

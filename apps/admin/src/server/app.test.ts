@@ -1584,6 +1584,109 @@ test('下载搜索 API 与限流/单飞', async () => {
   }
 });
 
+test('DELETE /books/:id 删除书目并解绑、Markdown 引用阻断', async () => {
+  const root = makeRoot();
+  try {
+    const library = join(root, 'data/library');
+    mkdirSync(join(library, 'ranks'), { recursive: true });
+    mkdirSync(join(library, 'review'), { recursive: true });
+    mkdirSync(join(root, 'data/raw-novel'), { recursive: true });
+    mkdirSync(join(root, 'data/preprocess-novel/del-book'), { recursive: true });
+    mkdirSync(join(root, '.data/split-policies'), { recursive: true });
+    mkdirSync(join(root, '.data/annotation-drafts'), { recursive: true });
+
+    const book = baseBook('del-book');
+    book.book.platformBookId = '1010868264';
+    book.observations = [baseObservation('obs-del', 'goldenFingerFirst', 'assessed')];
+    writeFileSync(join(library, 'books/del-book.json'), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
+    writeFileSync(join(library, 'books/del-book.md'), '这是一段评述。\n', 'utf8');
+    const authorsBefore = readFileSync(join(library, 'authors.json'), 'utf8');
+    const record = (over: Partial<RankRecord>): RankRecord => ({
+      boardId: 'qidian-monthly-ticket',
+      platformBookId: '1010868264',
+      bookId: 'del-book',
+      platformTitle: '待删除',
+      platformAuthorId: '1',
+      platformAuthorName: '作者',
+      platformCategory: [],
+      platformStatus: 'completed',
+      periodType: 'month',
+      periodKey: '2026-11',
+      rank: 1,
+      rankBucket: null,
+      metricKey: null,
+      metricValue: null,
+      capturedAt: '2026-12-15T00:00:00Z',
+      sourceKind: 'crawl',
+      sourceUrl: null,
+      ...over,
+    });
+    const rankPath = join(library, 'ranks/qidian-monthly-ticket-2026-11.json');
+    const rankDoc = (records: RankRecord[]): string =>
+      `${JSON.stringify({ boardId: 'qidian-monthly-ticket', periodKey: '2026-11', records }, null, 2)}\n`;
+    writeFileSync(rankPath, rankDoc([record({}), record({ platformBookId: '999', bookId: null, rank: 2, platformTitle: '其他书' })]), 'utf8');
+    const localFiles = [
+      join(root, 'data/raw-novel/del-book.source'),
+      join(root, 'data/raw-novel/del-book.txt'),
+      join(root, 'data/raw-novel/del-book.meta.json'),
+      join(root, 'data/preprocess-novel/del-book/01.txt'),
+      join(root, '.data/split-policies/del-book.json'),
+    ];
+    for (const file of localFiles) writeFileSync(file, 'local', 'utf8');
+    const delDraftPath = join(root, '.data/annotation-drafts/draft-del.json');
+    writeFileSync(delDraftPath, JSON.stringify({ draftId: 'draft-del', bookId: 'del-book' }), 'utf8');
+    writeFileSync(join(root, '.data/annotation-drafts/draft-other.json'), JSON.stringify({ draftId: 'draft-other', bookId: 'other-book' }), 'utf8');
+    writeFileSync(
+      join(library, 'review/index.md'),
+      '正文引用 {{ book : del-book }} 与 {{obs:obs-del}}\n\n`{{book:del-book}}`\n\n```\n{{book:del-book}}\n```\n',
+      'utf8',
+    );
+
+    const app = createApp({ root, now: () => '2026-12-18T00:00:00Z' });
+    const blocked = await jsonCall(app, '/api/books/del-book', { method: 'DELETE' });
+    expectCode(blocked, '1005');
+    const refs = (blocked.body.data as { references?: Array<{ path: string; line: number; reference: string }> }).references ?? [];
+    assert.equal(refs.length, 2);
+    assert.equal(refs[0]?.path, 'data/library/review/index.md');
+    assert.equal(refs[0]?.line, 1);
+    assert.deepEqual(
+      refs.map((item) => item.reference),
+      ['{{ book : del-book }}', '{{obs:obs-del}}'],
+    );
+    assert.equal(existsSync(join(library, 'books/del-book.json')), true);
+    assert.equal(existsSync(join(library, 'books/del-book.md')), true);
+    for (const file of localFiles) assert.equal(existsSync(file), true, file);
+    assert.equal(existsSync(delDraftPath), true);
+    const blockedRank = JSON.parse(readFileSync(rankPath, 'utf8')) as { records: RankRecord[] };
+    assert.equal(blockedRank.records[0]?.bookId, 'del-book');
+
+    writeFileSync(join(library, 'review/index.md'), '仅代码内引用：\n\n`{{book:del-book}}`\n\n```\n{{obs:obs-del}}\n```\n', 'utf8');
+    const deleted = await jsonCall(app, '/api/books/del-book', { method: 'DELETE' });
+    expectCode(deleted, '0');
+    assert.deepEqual(dataOf(deleted), { bookId: 'del-book', unboundRankRecords: 1, commentaryRemoved: true });
+    assert.equal(existsSync(join(library, 'books/del-book.json')), false);
+    assert.equal(existsSync(join(library, 'books/del-book.md')), false);
+    for (const file of localFiles) assert.equal(existsSync(file), false, file);
+    assert.equal(existsSync(delDraftPath), false);
+    assert.equal(existsSync(join(root, 'data/preprocess-novel/del-book')), false);
+    assert.equal(existsSync(join(root, '.data/annotation-drafts/draft-other.json')), true);
+    assert.equal(readFileSync(join(library, 'authors.json'), 'utf8'), authorsBefore);
+    const afterRank = JSON.parse(readFileSync(rankPath, 'utf8')) as { records: RankRecord[] };
+    assert.equal(afterRank.records[0]?.bookId, null);
+    assert.equal(afterRank.records[1]?.bookId, null);
+    assert.equal(afterRank.records[0]?.platformBookId, '1010868264');
+    const listAfter = dataOf<Array<{ id: string }>>(await jsonCall(app, '/api/books'));
+    assert.equal(listAfter.some((item) => item.id === 'del-book'), false);
+    const checkAfter = dataOf<Record<string, { items: Array<{ message: string }> }>>(await jsonCall(app, '/api/check'));
+    for (const section of Object.values(checkAfter)) {
+      assert.equal(section.items.some((item) => item.message.includes('悬空书') || item.message.includes('del-book')), false);
+    }
+    expectCode(await jsonCall(app, '/api/books/del-book', { method: 'DELETE' }), '1002');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('后台服务只绑定 127.0.0.1', () => {
   const source = readFileSync(join(repoRoot, 'apps/admin/src/server/index.ts'), 'utf8');
   assert.ok(source.includes("const HOST = '127.0.0.1'"));

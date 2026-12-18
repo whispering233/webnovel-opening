@@ -54,7 +54,7 @@
 | GET | `/books` | 书目列表 | 10-api-admin | 已实现 |
 | GET | `/books/{id}` | 单书详情 | 10-api-admin | 已实现 |
 | PUT | `/books/{id}` | 覆盖写单书 | 10-api-admin | 已实现 |
-| DELETE | `/books/{id}` | 删除书目与本机产物，解除榜单绑定 | 10-api-admin | 未实现 |
+| DELETE | `/books/{id}` | 删除书目与本机产物，解除榜单绑定 | 10-api-admin | 已实现 |
 | GET | `/books/{id}/commentary` | 读单书评述 Markdown | 10-api-admin | 已实现 |
 | PUT | `/books/{id}/commentary` | 写单书评述 Markdown | 10-api-admin | 已实现 |
 | POST | `/books/from-rank` | 从榜单生成书目草稿（单本/批量） | 10-api-admin | 已实现 |
