@@ -12,7 +12,6 @@ const atomicWrite = (path: string, content: string): void => {
     try {
       if (existsSync(temp)) unlinkSync(temp);
     } catch {
-      // 临时文件清理失败不覆盖原始错误
     }
     throw error;
   }
