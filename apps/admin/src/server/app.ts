@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'nod
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
-import { authorsFileSchema, bookFileSchema } from '@webnovel/schema';
+import { authorsFileSchema, bookFileSchema, platformsFileSchema } from '@webnovel/schema';
 import { parseAcquisitionMeta, type DownloadSource } from '../../../../scripts/acquisition-meta.ts';
 import { fetchBytesViaBrowser, fetchDom, resolveBrowser, searchFormViaBrowser } from '../../../../scripts/collect/browser.ts';
 import {
@@ -33,6 +33,7 @@ import {
   sha256Text,
   writeFileAtomic,
 } from './io.ts';
+import { bindRankFiles, bindingOfBook, loadBookBindings, loadRankDocuments } from '../../../../scripts/collect/rank-binding.ts';
 import { readSplitReportFile, runSplitService, saveSplitExclusions } from './split-service.ts';
 import { collectRankPeriod, generateBooksFromRank, getRankHistoryView, getRanksView } from './rank-service.ts';
 import { runAdminEnrich, runAdminSourcesSync, type SourceAdminOverrides } from './source-service.ts';
@@ -45,6 +46,7 @@ export type AdminAppDeps = {
   searchForm?: (input: DownloadSearchFormInput) => Promise<string>;
   sleep?: (ms: number) => Promise<void>;
   browserPath?: string | null;
+  writeFile?: (path: string, content: string) => void;
 } & SourceAdminOverrides;
 
 const defaultRoot = (): string => resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
@@ -90,6 +92,15 @@ const makeDownloadNetwork = (deps: AdminAppDeps): DownloadNetwork => ({
 
 const listBookFiles = (root: string): string[] => {
   const dir = join(root, 'data', 'library', 'books');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+    .map((name) => join(dir, name));
+};
+
+const listRankFiles = (root: string): string[] => {
+  const dir = join(root, 'data', 'library', 'ranks');
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith('.json'))
@@ -192,6 +203,7 @@ const IDLE_DOWNLOAD_PROGRESS: DownloadProgressState = {
 export const createApp = (deps: AdminAppDeps = {}): Hono => {
   const root = deps.root ?? defaultRoot();
   const now = deps.now ?? (() => new Date().toISOString());
+  const writeFileForPut = deps.writeFile ?? writeFileAtomic;
   const app = new Hono();
   let collectInFlight = false;
   const downloadProgress = new Map<string, DownloadProgressState>();
@@ -288,9 +300,59 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         }),
       );
     }
-    writeFileAtomic(bookPath, `${JSON.stringify(result.bookFile, null, 2)}\n`);
+    let oldBook: ReturnType<typeof bookFileSchema.parse>['book'] | null = null;
+    try {
+      const parsedOld = bookFileSchema.safeParse(JSON.parse(readFileSync(bookPath, 'utf8')) as unknown);
+      if (parsedOld.success) oldBook = parsedOld.data.book;
+    } catch {
+      oldBook = null;
+    }
+    const platformsPath = join(root, 'data', 'library', 'platforms.json');
+    let platformsRaw: unknown;
+    try {
+      platformsRaw = JSON.parse(readFileSync(platformsPath, 'utf8')) as unknown;
+    } catch (readError) {
+      return c.json(fail('1004', { path: platformsPath, message: `读取榜单配置失败：${(readError as Error).message}` }));
+    }
+    const platformsParsed = platformsFileSchema.safeParse(platformsRaw);
+    if (!platformsParsed.success) return c.json(fail('1004', { path: platformsPath, message: '榜单配置不符合 schema' }));
+    const rankDocs = loadRankDocuments({ listRankFiles: () => listRankFiles(root), readFile: readTextIfExists });
+    if (!rankDocs.ok) return c.json(fail('1004', { path: rankDocs.path, message: rankDocs.error }));
+    const books = loadBookBindings({ listBookFiles: () => listBookFiles(root), readFile: readTextIfExists });
+    const newBinding = bindingOfBook(result.bookFile.book);
+    const clear =
+      oldBook !== null &&
+      oldBook.platformBookId !== '' &&
+      (oldBook.platformId !== newBinding.platformId || oldBook.platformBookId !== newBinding.platformBookId)
+        ? { bookId: id, oldKeys: [{ platformId: oldBook.platformId, platformBookId: oldBook.platformBookId }] }
+        : undefined;
+    const plan = bindRankFiles({
+      files: rankDocs.files,
+      books: [...books.filter((book) => book.id !== id), newBinding],
+      boardPlatformById: new Map(platformsParsed.data.boards.map((board) => [board.id, board.platformId])),
+      ...(clear === undefined ? {} : { clear }),
+    });
+    if (!plan.ok) return c.json(fail('1004', { path: plan.path, message: plan.error }));
+    try {
+      for (const write of plan.writes) writeFileForPut(write.path, write.content);
+    } catch {
+      return c.json(fail('1006', { message: '写入榜单绑定失败，请重试' }));
+    }
+    try {
+      writeFileForPut(bookPath, `${JSON.stringify(result.bookFile, null, 2)}\n`);
+    } catch {
+      return c.json(fail('1006', { message: '写入书目失败，请重试' }));
+    }
     const mtimeMs = statSync(bookPath).mtimeMs;
-    return c.json(ok({ path: bookPath, updatedAt: result.updatedAt, mtimeMs }));
+    return c.json(
+      ok({
+        path: bookPath,
+        updatedAt: result.updatedAt,
+        mtimeMs,
+        boundRankRecords: plan.boundCount,
+        unboundRankRecords: plan.unboundCount,
+      }),
+    );
   });
 
   app.delete('/api/books/:id', (c) => {

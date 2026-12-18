@@ -8,6 +8,7 @@ import {
   type RankRecord,
 } from '../../packages/schema/src/index.ts';
 import { matchAuthor } from './author-match.ts';
+import { bindRankFiles, loadBookBindings, loadRankDocuments, type BookBinding, type RankBindingWrite } from './rank-binding.ts';
 
 export type BookDraftDeps = {
   listRankFiles: () => string[];
@@ -110,33 +111,21 @@ const findExistingBookOwner = (platformId: string, platformBookId: string, deps:
 };
 
 const prepareRankBackfills = (input: {
-  platformId: string;
-  platformBookId: string;
-  bookId: string;
   platforms: ReturnType<typeof platformsFileSchema.parse>;
   deps: BookDraftDeps;
-}): Array<{ path: string; content: string }> => {
-  const boardPlatform = new Map(input.platforms.boards.map((board) => [board.id, board.platformId]));
-  const pending: Array<{ path: string; content: string }> = [];
-  for (const file of input.deps.listRankFiles()) {
-    const raw = input.deps.readFile(file);
-    if (raw === null) continue;
-    const parsed = decode(raw, file, (value) => rankFileSchema.parse(value));
-    if (boardPlatform.get(parsed.boardId) !== input.platformId) continue;
-    let changed = false;
-    const records = parsed.records.map((record) => {
-      if (record.platformBookId !== input.platformBookId || record.bookId === input.bookId) return record;
-      changed = true;
-      return { ...record, bookId: input.bookId };
-    });
-    if (!changed) continue;
-    const verified = rankFileSchema.safeParse({ ...parsed, records });
-    if (!verified.success) {
-      throw new BookDraftError('invalid', `${file} 回填 bookId 后不符合 schema`);
-    }
-    pending.push({ path: file, content: `${JSON.stringify(verified.data, null, 2)}\n` });
-  }
-  return pending;
+  extraBooks: BookBinding[];
+}): RankBindingWrite[] => {
+  const books = loadBookBindings({ listBookFiles: input.deps.listBookFiles, readFile: input.deps.readFile });
+  const rankDocs = loadRankDocuments({ listRankFiles: input.deps.listRankFiles, readFile: input.deps.readFile });
+  if (!rankDocs.ok) throw new BookDraftError('invalid', `${rankDocs.path}：${rankDocs.error}`);
+  const boardPlatformById = new Map(input.platforms.boards.map((board) => [board.id, board.platformId]));
+  const plan = bindRankFiles({
+    files: rankDocs.files,
+    books: [...books, ...input.extraBooks],
+    boardPlatformById,
+  });
+  if (!plan.ok) throw new BookDraftError('invalid', `${plan.path}：${plan.error}`);
+  return plan.writes;
 };
 
 const linkExistingBook = (input: {
@@ -148,11 +137,9 @@ const linkExistingBook = (input: {
   deps: BookDraftDeps;
 }): BookDraftResult => {
   const backfilled = prepareRankBackfills({
-    platformId: input.platformId,
-    platformBookId: input.platformBookId,
-    bookId: input.bookId,
     platforms: input.platforms,
     deps: input.deps,
+    extraBooks: [{ id: input.bookId, platformId: input.platformId, platformBookId: input.platformBookId }],
   });
   for (const pending of backfilled) {
     input.deps.writeFile(pending.path, pending.content);
@@ -313,11 +300,9 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
   }
 
   const rankBackfills = prepareRankBackfills({
-    platformId,
-    platformBookId: record.platformBookId,
-    bookId: slug,
     platforms,
     deps,
+    extraBooks: [{ id: slug, platformId, platformBookId: record.platformBookId }],
   });
 
   if (matched.created || matched.changed) {

@@ -2,21 +2,10 @@
 
 任务卡片规则见根目录 [`AGENTS.md`](../../AGENTS.md)。以下为当前批次待执行卡片。
 
-### T03 统一自动绑定与回填命令
-- **目标**：抽出统一自动绑定函数，书目保存/新建与榜单采集/手动录入写入后只补空 `bookId`、不覆盖非空、冲突跳过并交体检、书目换平台/书号时只清除保存前旧键且指向本书记录的旧绑定；`PUT /books/{id}` 返回绑定/解绑数量并明确先榜单后书目的写盘顺序；提供 `pnpm data:ranks:bind` 一次性回填命令。
-- **改动范围**：`scripts/collect/rank-binding.ts`（新建）、`scripts/collect/books.ts`、`scripts/collect/book-draft.ts`、`scripts/collect/collect.ts`、`scripts/collect/merge.ts`（如需）、`scripts/collect/ranks-bind.ts`（新建）、`scripts/collect/self-test.ts`、`package.json`（新增 `data:ranks:bind` 脚本）、`apps/admin/src/server/app.ts`（仅 `PUT /books/{id}` 自动绑定、响应数量与写盘顺序）、`apps/admin/src/server/app.test.ts`；不改前端页面与榜单服务多周期接口。
-- **依赖**：无
-- **验收**：
-  1. `pnpm typecheck`、`pnpm data:collect:test`、`pnpm --filter ./apps/admin test` 全绿；新增用例覆盖只补 `bookId === null`、不覆盖非空、多书目/绑定不一致/悬空跳过、换平台/书号仅清保存前旧键且指向本书的绑定、校验失败 1004 不写任何文件、写盘失败 1006 后可幂等重试并最终清掉旧绑定。
-  2. `PUT /books/{id}` 成功响应包含数字型 `boundRankRecords` 与 `unboundRankRecords`；测试断言写入顺序为先榜单文件、后书目 JSON 提交点。
-  3. `pnpm data:ranks:bind` 连续执行两次第二次零写盘/零 diff；新增用例覆盖只补空、冲突跳过、重复执行零 diff 且不改名次/来源/`capturedAt`。
-- **回滚**：`git revert <sha>`；绑定为幂等文件回填，无数据迁移。
-- **参考**：`docs/design/30-admin.md#自动绑定已有书目`、`docs/api/10-api-admin.md#put-booksid`、`docs/api/10-api-admin.md#post-booksfrom-rank`、`docs/design/10-pipeline.md` §8.2/§8.3
-
 ### T04 榜单服务端多周期与手动录入接口
 - **目标**：`GET /ranks` 与 `GET /ranks/history` 支持 `month/day/week/rolling/unknown` 快照键、`periodKey`/`snapshotDate` 口径与 Asia/Shanghai 日期边界及上限校验；`POST /ranks/collect` 参数与响应多周期化；新增 `PUT /ranks/manual` 实现整期 manual 来源替换、保留 crawl/api、字段校验、空数组清空与空文件移除、自动绑定与零 diff。
 - **改动范围**：`apps/admin/src/server/rank-service.ts`、`apps/admin/src/server/app.ts`、`apps/admin/src/server/app.test.ts`；不改前端页面、schema 与采集器适配实现（T06）。
-- **依赖**：T03
+- **依赖**：无
 - **验收**：
   1. `pnpm typecheck`、`pnpm --filter ./apps/admin test` 全绿；新增用例覆盖 `GET /ranks` 多周期快照键与 `periodKey`/`snapshotDate` 字段、rolling/unknown 不传 period 时取当前日期快照且传 period 返回 1001、跨日/跨年 ISO 周（如 `2026-W53`）与上限边界、非法周期 1001、旧快照缺 `snapshotDate` 兼容；`GET /ranks/history` 每条记录附 `snapshotDate` 并按周期键/快照日期降序排序。
   2. `PUT /ranks/manual` 用例覆盖整期 manual 替换且保留 crawl/api 来源；空数组清空 manual 并在无其他来源时删除空文件；必填/字段类型/`platformStatus` 枚举、`rank` 与 `rankBucket` 恰好一个非空、重复平台书号与非空名次重复返回 1004；`period` 格式/上限非法返回 1001；保存后自动绑定只补空并返回 `boundCount`；除 `capturedAt` 外相同的重复保存零 diff。

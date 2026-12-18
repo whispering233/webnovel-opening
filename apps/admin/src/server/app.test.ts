@@ -1794,6 +1794,112 @@ test('DELETE /books/:id 删除书目并解绑、Markdown 引用阻断', async ()
   }
 });
 
+test('PUT /books 自动绑定、换键清理与失败重试', async () => {
+  const root = makeRoot();
+  try {
+    const library = join(root, 'data/library');
+    mkdirSync(join(library, 'ranks'), { recursive: true });
+    const makeBook = (id: string, platformBookId: string, title = '绑定测试'): BookFile => {
+      const file = baseBook(id);
+      file.book.platformBookId = platformBookId;
+      file.book.title = title;
+      return file;
+    };
+    const writeBook = (id: string, platformBookId: string, title = '绑定测试'): void => {
+      writeFileSync(join(library, 'books', `${id}.json`), `${JSON.stringify(makeBook(id, platformBookId, title), null, 2)}\n`, 'utf8');
+    };
+    writeBook('bind-book', '1050460263');
+    writeBook('dup-a', '777');
+    writeBook('dup-b', '777');
+    const rankPath = join(library, 'ranks/qidian-monthly-ticket-2026-11.json');
+    const record = (over: Partial<RankRecord> & Pick<RankRecord, 'platformBookId' | 'rank'>): RankRecord => ({
+      boardId: 'qidian-monthly-ticket',
+      bookId: null,
+      platformTitle: `书-${over.platformBookId}`,
+      platformAuthorId: null,
+      platformAuthorName: '作者',
+      platformCategory: [],
+      platformStatus: 'serializing',
+      periodType: 'month',
+      periodKey: '2026-11',
+      rankBucket: null,
+      metricKey: null,
+      metricValue: null,
+      capturedAt: '2026-12-14T00:00:00Z',
+      sourceKind: 'crawl',
+      sourceUrl: null,
+      ...over,
+    });
+    const writeRank = (records: RankRecord[]): void => {
+      writeFileSync(
+        rankPath,
+        `${JSON.stringify({ boardId: 'qidian-monthly-ticket', periodKey: '2026-11', snapshotDate: null, records }, null, 2)}\n`,
+        'utf8',
+      );
+    };
+    const readRank = (): RankRecord[] => (JSON.parse(readFileSync(rankPath, 'utf8')) as { records: RankRecord[] }).records;
+    writeRank([
+      record({ platformBookId: '1050460263', rank: 1 }),
+      record({ platformBookId: '999', rank: 2 }),
+      record({ platformBookId: '888', bookId: 'other-owner', rank: 3 }),
+      record({ platformBookId: '777', rank: 4 }),
+    ]);
+    const app = createApp({ root, now: () => '2026-12-15T00:00:00Z' });
+    const firstBook = makeBook('bind-book', '1050460263');
+    const first = await jsonCall(app, '/api/books/bind-book', putJson(firstBook));
+    const firstData = dataOf<{ boundRankRecords: number; unboundRankRecords: number }>(first);
+    assert.equal(firstData.boundRankRecords, 1);
+    assert.equal(firstData.unboundRankRecords, 0);
+    const afterFirst = readRank();
+    assert.equal(afterFirst.find((item) => item.platformBookId === '1050460263')?.bookId, 'bind-book');
+    assert.equal(afterFirst.find((item) => item.platformBookId === '999')?.bookId, null);
+    assert.equal(afterFirst.find((item) => item.platformBookId === '888')?.bookId, 'other-owner');
+    assert.equal(afterFirst.find((item) => item.platformBookId === '777')?.bookId, null);
+
+    writeRank([
+      record({ platformBookId: '1050460263', bookId: 'bind-book', rank: 1 }),
+      record({ platformBookId: '1050460264', rank: 2 }),
+    ]);
+    const changedBook = makeBook('bind-book', '1050460264', '改名');
+    let failBookWrite = true;
+    const failApp = createApp({
+      root,
+      now: () => '2026-12-15T00:00:00Z',
+      writeFile: (path, content) => {
+        if (failBookWrite && path.endsWith('bind-book.json')) {
+          failBookWrite = false;
+          throw new Error('disk full');
+        }
+        writeFileSync(path, content, 'utf8');
+      },
+    });
+    const failed = await jsonCall(failApp, '/api/books/bind-book', putJson(changedBook));
+    expectCode(failed, '1006');
+    const bookAfterFail = JSON.parse(readFileSync(join(library, 'books/bind-book.json'), 'utf8')) as BookFile;
+    assert.equal(bookAfterFail.book.platformBookId, '1050460263');
+    assert.equal(bookAfterFail.book.title, '绑定测试');
+    const rankAfterFail = readRank();
+    assert.equal(rankAfterFail.find((item) => item.platformBookId === '1050460263')?.bookId, null);
+    assert.equal(rankAfterFail.find((item) => item.platformBookId === '1050460264')?.bookId, 'bind-book');
+
+    const retried = await jsonCall(failApp, '/api/books/bind-book', putJson(changedBook));
+    const retryData = dataOf<{ boundRankRecords: number; unboundRankRecords: number }>(retried);
+    assert.equal(retryData.boundRankRecords, 0);
+    assert.equal(retryData.unboundRankRecords, 0);
+    const bookAfterRetry = JSON.parse(readFileSync(join(library, 'books/bind-book.json'), 'utf8')) as BookFile;
+    assert.equal(bookAfterRetry.book.platformBookId, '1050460264');
+    assert.equal(bookAfterRetry.book.title, '改名');
+
+    writeFileSync(rankPath, '{', 'utf8');
+    const badRank = await jsonCall(app, '/api/books/bind-book', putJson(makeBook('bind-book', '1050460264', '不应写入')));
+    expectCode(badRank, '1004');
+    const bookAfterBad = JSON.parse(readFileSync(join(library, 'books/bind-book.json'), 'utf8')) as BookFile;
+    assert.equal(bookAfterBad.book.title, '改名');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('后台服务只绑定 127.0.0.1', () => {
   const source = readFileSync(join(repoRoot, 'apps/admin/src/server/index.ts'), 'utf8');
   assert.ok(source.includes("const HOST = '127.0.0.1'"));

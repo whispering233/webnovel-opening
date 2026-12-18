@@ -1,8 +1,9 @@
 import { join } from 'node:path';
-import { bookFileSchema, platformsFileSchema, rankFileSchema, type PlatformBoard, type RankRecord } from '../../packages/schema/src/index.ts';
+import { platformsFileSchema, rankFileSchema, type PlatformBoard, type RankRecord } from '../../packages/schema/src/index.ts';
 import { COLLECT } from './config.ts';
 import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
 import { buildRankUrl, expandPeriods, parseRankPage } from './qidian-rank.ts';
+import { bindRankFile, buildOwnerIndex, loadBookBindings } from './rank-binding.ts';
 export type CollectDeps = {
   fetchPage: (url: string) => Promise<string>;
   sleep: (ms: number) => Promise<void>;
@@ -57,34 +58,15 @@ const loadBoard = (libraryRoot: string, boardId: string, readFile: CollectDeps['
   if (board.sourceUrlTemplate === null || board.sourceUrlTemplate === '') {
     throw new Error(`榜单 ${boardId} 缺少 sourceUrlTemplate`);
   }
-  return { board, template: board.sourceUrlTemplate };
-};
-
-const buildBookIdResolver = (
-  platformId: string,
-  deps: CollectDeps,
-): ((platformBookId: string) => string | null) => {
-  const owners = new Map<string, string>();
-  for (const file of deps.listBookFiles()) {
-    const raw = deps.readFile(file);
-    if (raw === null) continue;
-    let json: unknown;
-    try {
-      json = JSON.parse(raw);
-    } catch {
-      continue;
-    }
-    const parsed = bookFileSchema.safeParse(json);
-    if (!parsed.success) continue;
-    const { book } = parsed.data;
-    if (book.platformId !== platformId) continue;
-    owners.set(book.platformBookId, book.id);
-  }
-  return (platformBookId) => owners.get(platformBookId) ?? null;
+  return {
+    board,
+    template: board.sourceUrlTemplate,
+    boardPlatformById: new Map(platforms.boards.map((candidate) => [candidate.id, candidate.platformId])),
+  };
 };
 
 export const collectBoard = async (options: CollectOptions, deps: CollectDeps): Promise<CollectResult> => {
-  const { board, template } = loadBoard(options.libraryRoot, options.boardId, deps.readFile);
+  const { board, template, boardPlatformById } = loadBoard(options.libraryRoot, options.boardId, deps.readFile);
   if (!isCollectibleBoard(board)) throw new Error(`榜单 ${board.id} 不支持采集`);
 
   validateTop(options.top, COLLECT.pageSize, COLLECT.maxPages);
@@ -96,7 +78,11 @@ export const collectBoard = async (options: CollectOptions, deps: CollectDeps): 
   const interval = Math.ceil(60_000 / COLLECT.rateLimitPerMinute);
   const pageCount = pagesNeeded(options.top, COLLECT.pageSize);
   const result: CollectResult = { written: [], unchanged: [], refused: [], periods: [] };
-  const resolveBookId = buildBookIdResolver(board.platformId, deps);
+  const ownerIndex = buildOwnerIndex(
+    loadBookBindings({ listBookFiles: deps.listBookFiles, readFile: deps.readFile }),
+  );
+  const resolveBookId = (platformBookId: string): string | null =>
+    ownerIndex.owners.get(`${board.platformId}:${platformBookId}`) ?? null;
 
   for (const period of periods) {
     deps.log(`[${board.id} ${period}] 抓取 ${pageCount} 页，每页间隔 ${interval} ms`);
@@ -164,30 +150,40 @@ export const collectBoard = async (options: CollectOptions, deps: CollectDeps): 
       result.periods.push({ periodKey: period, status: 'refused', recordCount: incoming.length, kind: 'shrink-refusal', reasons: outcome.details });
       continue;
     }
-    if (outcome.kind === 'unchanged') {
+    const bindResult = bindRankFile({
+      file: {
+        path: file,
+        data: { boardId: board.id, periodKey: period, snapshotDate: null, records: outcome.records },
+      },
+      ownerIndex,
+      boardPlatformById,
+    });
+    if (!bindResult.ok) throw new Error(`${period} 榜单绑定失败：${bindResult.error}`);
+    if (outcome.kind === 'unchanged' && !bindResult.changed) {
       deps.log(`  [SKIP] ${period} 与既有快照一致（${incoming.length} 条）`);
       result.unchanged.push(period);
       result.periods.push({ periodKey: period, status: 'unchanged', recordCount: outcome.records.length });
       continue;
     }
 
-    const payload = { boardId: board.id, periodKey: period, records: outcome.records };
-    const verified = rankFileSchema.safeParse(payload);
+    const verified = rankFileSchema.safeParse(bindResult.file.data);
     if (!verified.success) {
       throw new Error(`${period} 生成的数据不符合 schema：${verified.error.issues[0]?.path.join('.') ?? ''} ${verified.error.issues[0]?.message ?? ''}`);
     }
+    const stats = outcome.kind === 'write' ? outcome : { added: 0, removed: 0, rewritten: 0 };
+    const recordCount = verified.data.records.length;
 
     if (options.dryRun) {
-      deps.log(`  [DRY] ${period} 将写入 ${outcome.records.length} 条（新增 ${outcome.added}，删除 ${outcome.removed}，换人 ${outcome.rewritten}）→ ${file}`);
+      deps.log(`  [DRY] ${period} 将写入 ${recordCount} 条（新增 ${stats.added}，删除 ${stats.removed}，换人 ${stats.rewritten}）→ ${file}`);
       result.written.push(period);
-      result.periods.push({ periodKey: period, status: 'written', recordCount: outcome.records.length });
+      result.periods.push({ periodKey: period, status: 'written', recordCount });
       continue;
     }
 
     deps.writeFile(file, `${JSON.stringify(verified.data, null, 2)}\n`);
-    deps.log(`  [WRITE] ${period} ${outcome.records.length} 条（新增 ${outcome.added}，删除 ${outcome.removed}，换人 ${outcome.rewritten}）→ ${file}`);
+    deps.log(`  [WRITE] ${period} ${recordCount} 条（新增 ${stats.added}，删除 ${stats.removed}，换人 ${stats.rewritten}）→ ${file}`);
     result.written.push(period);
-    result.periods.push({ periodKey: period, status: 'written', recordCount: outcome.records.length });
+    result.periods.push({ periodKey: period, status: 'written', recordCount });
   }
 
   return result;

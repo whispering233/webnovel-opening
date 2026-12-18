@@ -27,6 +27,7 @@ import { mergePlatformsFromSources, runSourcesSync, type SourcesSyncDeps } from 
 import { parseOfficialBookMeta } from './official-page.ts';
 import { enrichBook, runEnrich } from './book-enrich.ts';
 import { matchAuthor } from './author-match.ts';
+import { bindRankFiles } from './rank-binding.ts';
 
 const here = dirname(new URL(import.meta.url).pathname).replace(/^\/(?:[A-Za-z]:)/, (match) => match.slice(1));
 const fixturePath = join(here, 'fixtures', 'qidian-rank-page.html');
@@ -421,6 +422,25 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     '全流程：回填后重抓保留 bookId 且零写盘',
     boundAgain.unchanged.length === 1 && world.writes.length === writesAfterBind,
     `${boundAgain.unchanged.length} / ${world.writes.length} vs ${writesAfterBind}`,
+  );
+
+  const mixedWorld = makeWorld([fixture]);
+  const mixedDoc = JSON.parse(boundRaw) as { boardId: string; periodKey: string; records: RankRecord[] };
+  mixedDoc.records.push({
+    ...(mixedDoc.records[0] as RankRecord),
+    sourceKind: 'api',
+    bookId: null,
+    sourceUrl: null,
+  });
+  mixedWorld.files.set(target, JSON.stringify(mixedDoc));
+  mixedWorld.files.set(join(libRoot, 'books', 'shen-chong.json'), bookDoc);
+  const mixedResult = await collectBoard(options, mixedWorld.deps);
+  const mixedRecords = (JSON.parse(mixedWorld.files.get(target) ?? '{}') as { records: RankRecord[] }).records;
+  check(
+    '全流程：采集写入同时回填既有其他来源空 bookId',
+    mixedResult.written.length === 1 &&
+      mixedRecords.find((record) => record.sourceKind === 'api')?.bookId === 'shen-chong',
+    JSON.stringify(mixedRecords.map((record) => [record.sourceKind, record.bookId])),
   );
 
   const dryWorld = makeWorld([fixture]);
@@ -1057,6 +1077,101 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
   );
   const missing = runInNewContext(buildSearchFormScript('searchkey', '不存在'), { ...sandbox, document: { querySelectorAll: () => [] } }) as { ok?: boolean; reason?: string };
   check('searchForm：找不到输入框返回可读原因', missing.ok === false && missing.reason === '未找到搜索输入框', JSON.stringify(missing));
+}
+
+{
+  const bindingRecord = (over: Partial<RankRecord>): RankRecord => ({
+    boardId: 'qidian-monthly-ticket',
+    platformBookId: '1',
+    bookId: null,
+    platformTitle: '示例书',
+    platformAuthorId: null,
+    platformAuthorName: '作者',
+    platformCategory: [],
+    platformStatus: 'serializing',
+    periodType: 'month',
+    periodKey: '2026-11',
+    rank: 1,
+    rankBucket: null,
+    metricKey: null,
+    metricValue: null,
+    capturedAt: '2026-12-14T00:00:00Z',
+    sourceKind: 'crawl',
+    sourceUrl: null,
+    ...over,
+  });
+  const makeFile = (records: RankRecord[], boardId = 'qidian-monthly-ticket') => ({
+    path: `C:/mem/bind/ranks/${boardId}-2026-11.json`,
+    data: { boardId, periodKey: '2026-11', snapshotDate: null, records },
+  });
+  const boardPlatforms = new Map([['qidian-monthly-ticket', 'qidian']]);
+  const books = [
+    { id: 'book-1', platformId: 'qidian', platformBookId: '1' },
+    { id: 'book-2', platformId: 'qidian', platformBookId: '2' },
+    { id: 'dup-a', platformId: 'qidian', platformBookId: '3' },
+    { id: 'dup-b', platformId: 'qidian', platformBookId: '3' },
+  ];
+  const file = makeFile([
+    bindingRecord({ platformBookId: '1', bookId: null }),
+    bindingRecord({ platformBookId: '2', bookId: 'existing-owner', rank: 2 }),
+    bindingRecord({ platformBookId: '3', bookId: null, rank: 3 }),
+    bindingRecord({ platformBookId: '4', bookId: null, rank: 4 }),
+  ]);
+  const plan = bindRankFiles({ files: [file], books, boardPlatformById: boardPlatforms });
+  const nextRecords = plan.ok ? (plan.writes[0]?.data.records ?? []) : [];
+  check(
+    '绑定：只补空、不覆盖非空、重复书目与无主记录跳过',
+    plan.ok &&
+      plan.boundCount === 1 &&
+      plan.unboundCount === 0 &&
+      plan.writes.length === 1 &&
+      nextRecords[0]?.bookId === 'book-1' &&
+      nextRecords[1]?.bookId === 'existing-owner' &&
+      nextRecords[2]?.bookId === null &&
+      nextRecords[3]?.bookId === null &&
+      plan.conflicts.length === 1,
+    JSON.stringify(plan),
+  );
+  if (plan.ok && plan.writes[0]) {
+    const second = bindRankFiles({
+      files: [{ path: plan.writes[0].path, data: plan.writes[0].data }],
+      books,
+      boardPlatformById: boardPlatforms,
+    });
+    check('绑定：重复执行零写盘', second.ok && second.writes.length === 0 && second.boundCount === 0 && second.unboundCount === 0, JSON.stringify(second));
+  }
+
+  const keyChangeFile = makeFile([
+    bindingRecord({ platformBookId: 'old', bookId: 'book-1', rank: 1 }),
+    bindingRecord({ platformBookId: 'old', bookId: 'other-book', rank: 2 }),
+    bindingRecord({ platformBookId: 'new', bookId: null, rank: 3 }),
+    bindingRecord({ platformBookId: 'new', bookId: null, rank: 4, boardId: 'other-board' }),
+  ]);
+  const cleared = bindRankFiles({
+    files: [keyChangeFile],
+    books: [{ id: 'book-1', platformId: 'qidian', platformBookId: 'new' }],
+    boardPlatformById: new Map([
+      ['qidian-monthly-ticket', 'qidian'],
+      ['other-board', 'fanqie'],
+    ]),
+    clear: { bookId: 'book-1', oldKeys: [{ platformId: 'qidian', platformBookId: 'old' }] },
+  });
+  const clearedRecords = cleared.ok ? (cleared.writes[0]?.data.records ?? []) : [];
+  check(
+    '绑定：换键只清旧键且指向本书的绑定，再按新键回填',
+    cleared.ok &&
+      cleared.unboundCount === 1 &&
+      cleared.boundCount === 1 &&
+      clearedRecords[0]?.bookId === null &&
+      clearedRecords[1]?.bookId === 'other-book' &&
+      clearedRecords[2]?.bookId === 'book-1' &&
+      clearedRecords[3]?.bookId === null,
+    JSON.stringify(cleared),
+  );
+
+  const invalidFile = makeFile([bindingRecord({ platformBookId: '1', bookId: null, rank: null, rankBucket: null })]);
+  const invalid = bindRankFiles({ files: [invalidFile], books: [{ id: 'book-1', platformId: 'qidian', platformBookId: '1' }], boardPlatformById: boardPlatforms });
+  check('绑定：校验失败返回错误且不产出写入', !invalid.ok && /不符合 schema/.test(invalid.error), JSON.stringify(invalid));
 }
 
 const failed = results.filter((item) => !item.ok);
