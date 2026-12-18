@@ -35,7 +35,10 @@
 | 引文超长 / 单本引文配额超限 | 1004 |
 | 文件在读取后被改动（mtime 变化） | 1006 |
 
-冲突检测：`PUT` 请求可带 `If-Match: "<mtimeMs>"`、`X-Expected-Mtime: <mtimeMs>` 或查询参数 `expectedMtime`；与当前 mtime 不一致时返回 1006，`data` 含 `expectedMtime` 与 `currentMtime`。写入成功后返回 `data`：`{ path, updatedAt, mtimeMs }`；服务端不执行 `git add`。人工确认的标注草稿内容也通过本接口落盘；`annotation-drafts` 本身不自动写入事实源。`state∈{absent,na}` 时六个位置字段必须全空；保存/导入时累计坐标由服务端结合本机正文复核（缺语料时返回 1003 或拒绝无法校验的坐标）。
+冲突检测：`PUT` 请求可带 `If-Match: "<mtimeMs>"`、`X-Expected-Mtime: <mtimeMs>` 或查询参数 `expectedMtime`；与当前 mtime 不一致时返回 1006，`data` 含 `expectedMtime` 与 `currentMtime`。写入成功后返回 `data`：`{ path, updatedAt, mtimeMs, boundRankRecords: number, unboundRankRecords: number }`（分别为本次新增绑定数、因换键解除数）；服务端不执行 `git add`。人工确认的标注草稿内容也通过本接口落盘；`annotation-drafts` 本身不自动写入事实源。`state∈{absent,na}` 时六个位置字段必须全空；保存/导入时累计坐标由服务端结合本机正文复核（缺语料时返回 1003 或拒绝无法校验的坐标）。
+
+自动绑定规则：保存成功后按统一自动绑定规则回填同平台书号榜单记录的空 `bookId`（只补空、不覆盖非空；冲突跳过交体检）；若 `platformId` / `platformBookId` 相对保存前发生变化，只清除「保存前旧 `(platformId, platformBookId)` 键且 `bookId` 指向本书」的旧绑定，不清理其他不一致记录，再按新键回填空绑定；写入前预计算全部榜单变更并校验 schema，校验失败返回 1004 且不写任何文件，校验通过后按文件原子写入，中途写盘失败返回 1006 且可幂等重试。
+写盘顺序：先按预计算结果写榜单文件（解绑与回填），最后写书目 JSON 作为提交点；1006 重试时以磁盘上尚未提交的旧书目键重新计算旧绑定，保证幂等。
 
 ## DELETE /books/{id}
 
@@ -86,12 +89,12 @@
 
 规则：
 
-- 按 `(platformId, platformBookId)` 在所有已采快照中取最新一期记录（`periodKey` 最大；同期按 `sourceKind` 优先级 `api > crawl > manual`）；不存在则该行失败（1002）。
+- 按 `(platformId, platformBookId)` 在所有已采快照中取最新一期记录（周期榜按 `periodKey` 最大；滚动/无周期榜按快照采集日期最大；同期按 `sourceKind` 优先级 `api > crawl > manual`）；不存在则该行失败（1002）。
 - 生成字段与 `data:books` 一致：`title`/`platformCategory`/`status` 取快照记录，`importanceTier=untiered`、`includedReason=["由榜单快照生成，待确认"]`、`notes` 标注待确认；其余分析字段为空；作者按作者匹配规则处理。
 - slug 判定顺序：先检查请求 slug 对应文件是否存在——存在且 `(platformId, platformBookId)` 与请求一致 → `linked`；存在但归属其他平台书号或无法解析 → 冲突，返回 `status: "skipped"`，不自动改名也不回填。请求 slug 未被占用时，再按 `(platformId, platformBookId)` 扫描已有书目，命中则 `linked` 到已有 owner id，未命中才新建。
-- `linked` 不覆盖也不新建书目、不写 `authors.json`，回填所有期、所有来源中同平台书号记录的 `bookId`；`slug` 返回已有书目 id，`periodKey` 返回所取最新已采期，不返回 `authorId`，不自动 enrich。
+- `linked` 不覆盖也不新建书目、不写 `authors.json`，按统一自动绑定规则回填所有期、所有来源中同平台书号记录的空 `bookId`（只补空、不覆盖非空；冲突跳过交体检）；`slug` 返回已有书目 id，`periodKey` 返回所取最新已采期，不返回 `authorId`，不自动 enrich。 滚动/无周期榜记录 `periodKey=null`，结果额外返回 `snapshotDate`（所取快照日期）；
 - 批内 slug 重复、slug 非法、作者无法匹配等以逐行失败/跳过返回。
-- 新建成功或命中已有同平台书目（`linked`）后，均回填所有期、所有来源中同 `(platformId, platformBookId)` 记录的 `bookId`；榜单名次等其他字段不改。
+- 新建成功或命中已有同平台书目（`linked`）后，按统一自动绑定规则回填所有期、所有来源中同 `(platformId, platformBookId)` 记录的空 `bookId`；榜单名次等其他字段不改。 滚动/无周期榜以 `snapshotDate` 作为取数快照日期。
 - 逐本独立校验与写入，单本失败不影响其他本；请求体非法（空数组、超 100 项、缺字段）返回 1001。
 
 `data`：`{ results: [{ platformBookId, platformId, slug, status: "created" | "linked" | "skipped" | "failed", code?, reason?, periodKey?, authorId? }] }`。顶层 `code` 为 `"0"` 表示批处理完成，逐项结果以 `results` 为准。
@@ -287,15 +290,15 @@
 | 参数 | 必选 | 说明 |
 | :--- | :--- | :--- |
 | board | 否 | 榜单 id；缺省取 `platforms.json` 中第一个榜单；未知榜单返回 1001 |
-| period | 否 | 期号 `YYYY-MM`；仅对可采集月度榜传值；缺省取该榜已采期号的最大值；没有快照时期号为 null、`records` 为空数组 |
+| period | 否 | 期号快照键：`month` 为 `YYYY-MM`、`day` 为 `YYYY-MM-DD`、`week` 为 `YYYY-Www`（格式或日历/ISO 周非法、超过上限返回 1001）；`rolling` / `unknown` 不传（传了返回 1001）；缺省：周期榜取该榜最新已有快照期，无快照时为 null；`rolling` / `unknown` 取当前日期（Asia/Shanghai）快照；日期边界统一按 Asia/Shanghai（UTC+8）自然日/月/ISO 周计算 |
 | q | 否 | 在 `platformTitle` / `platformAuthorName` / `platformBookId` 中做关键字过滤（不区分大小写） |
 
-`data`：`{ boards, platforms, boardId, periodKey, periods, records, books }`
+`data`：`{ boards, platforms, boardId, periodKey, snapshotDate, periods, records, books }`
 
-- `boards`：`platforms.json.boards` 的榜单定义（`id`、`platformId`、`name`、`periodType`、`notes`），每项另含服务端派生的 `collectible` 布尔值（是否支持后台采集，不落事实源；当前仅 `qidian-monthly-ticket` 为 `true`）；`periodType` 支持 `month` / `day` / `week` / `rolling` / `unknown`，其中 `week` 本期只作榜单元数据展示；
+- `boards`：`platforms.json.boards` 的榜单定义（`id`、`platformId`、`name`、`periodType`、`notes`），每项另含服务端派生的 `collectible` 布尔值（是否支持后台采集，不落事实源；由来源适配器与榜单元数据共同派生，当前月票榜已接入，其余起点榜核实后接入，未接入来源保持中性空态）；`periodType` 支持 `month` / `day` / `week` / `rolling` / `unknown`；
 - `platforms`：`[{ id, name, syncedAt }]`，供榜单页左栏「平台来源」折叠区展示；
-- `periods`：该榜已有快照的期号数组（升序）；
-- `records`：选中期的 `RankRecord` 数组；按 `rank` 升序，同一键多源记录全部并列返回，不自动取舍；不提供分页；
+- `periods`：该榜已有快照键数组（升序；周期榜为期号，滚动/无周期榜为采集日期 `YYYY-MM-DD`）；`periodKey` 为选中真实期号（滚动/无周期榜为 `null`）；`snapshotDate` 为滚动/无周期榜选中快照日期（周期榜为 `null`），页面以 `snapshotDate ?? periodKey` 作为选中快照键；
+- `records`：选中快照的 `RankRecord` 数组（每项附来自快照文件的 `snapshotDate: string | null`，周期榜为 `null`，滚动/无周期榜为快照日期）；按 `rank` 升序，同一键多源记录全部并列返回，不自动取舍；不提供分页；
 - `books`：`records` 中已绑定书目的摘要 `[{ id, title, sourceUrl }]`（按 `bookId` 去重），供页面确认书目绑定与跳转；`sourceUrl` 为已绑定书目的 DaoSearch 归因链接，榜单页不展示该链接。
 
 ## GET /ranks/history
@@ -309,31 +312,54 @@
 
 `data`：`{ matchedBooks, truncated, boards, books: [{ platformId, platformBookId, bookId, platformTitle, platformAuthorName, sourceUrl, records }] }`
 
-- `boards`：全部 `platforms.json.boards` 的元数据 `[{ id, platformId, platformName, name, periodType, periods }]`；`periods` 为该榜全部有效快照文件的期号数组（升序，独立于 `q`/`board` 过滤），供榜单筛选与名次曲线期号轴使用；
+- `boards`：全部 `platforms.json.boards` 的元数据 `[{ id, platformId, platformName, name, periodType, periods }]`；`periods` 为该榜全部有效快照文件的快照键数组（升序，独立于 `q`/`board` 过滤；周期榜为期号，滚动/无周期榜为采集日期），供榜单筛选与名次曲线期号/快照日期轴使用；
 - 先按 `q` 与可选 `board` 过滤，再按 `(platformId, platformBookId)` 聚合；单次最多返回 50 本，`matchedBooks` 为筛选后命中总数，超出时 `truncated=true`；
-- 每本的 `records` 仅含筛选后榜单的跨期、跨来源记录（同键多源并列，不自动取舍），按 `periodKey` 降序、`rank` 升序、`sourceKind` 升序排列，元素为 `RankRecord`；页面按 `boardId` 分组时使用 `boards` 元数据解析平台名、榜单名与期号轴；
+- 每本的 `records` 仅含筛选后榜单的跨期、跨来源记录（同键多源并列，不自动取舍），按周期键/快照日期降序、`rank` 升序、`sourceKind` 升序排列，元素为 `RankRecord` 另附来自快照文件的 `snapshotDate: string | null`；滚动/无周期榜记录 `periodKey=null`，页面用 `snapshotDate` 作为快照键；页面按 `boardId` 分组时使用 `boards` 元数据解析平台名、榜单名与期号/快照日期轴；
 - 顶层 `platformTitle` / `platformAuthorName` 取筛选后最新一期记录；`bookId` 为空或已绑定书目 id；`sourceUrl` 为已绑定书目的 DaoSearch 归因链接（无则 null；榜单页不展示该链接）；
 - 无匹配返回 `books: []`，不视为错误。
 
 ## POST /ranks/collect
 
-后台单期同步采集（top100、已结束月份）。当前仅支持 `qidian-monthly-ticket`（起点月票榜）的起点页面采集；其他已登记榜不开放采集；不提供当前月、区间批量、top 可选、分类榜，也不接入 DaoSearch `rank-history`/`/history`。
+后台按周期单期同步采集（top100）。可采集范围由来源适配器与 `collectible` 派生（当前月票榜已接入，其余起点榜核实后接入，未接入来源不开放采集）；不提供区间批量、top 可选、分类榜，也不接入 DaoSearch `rank-history`/`/history`。
 
 | 字段 | 必选 | 说明 |
 | :--- | :--- | :--- |
-| boardId | 是 | 榜单 id，须存在、`collectible=true`（当前仅 `qidian-monthly-ticket`）且 `periodType=month`；否则返回 1001 |
-| period | 是 | 期号 `YYYY-MM`，须早于服务端当前月份（当前月进行中，不作历史快照） |
+| boardId | 是 | 榜单 id，须存在且 `collectible=true`；否则返回 1001 |
+| period | 视周期 | `month` 为 `YYYY-MM`（不晚于上一已结束月份）、`day` 为 `YYYY-MM-DD`（不晚于昨日）、`week` 为 `YYYY-Www`（不晚于上一完整周）；`rolling` / `unknown` 不传（传了返回 1001），服务端按当前日期生成快照 |
 | confirmShrink | 否 | 仅在拒绝后用户显式二次确认时传 `true`，等价本次 `force-shrink`；不保存开关 |
 
 约束与行为：
 
-- `collectible` 由服务端单一判定函数派生（当前为 `qidian-monthly-ticket` 显式白名单，并同时校验 `periodType=month` 与来源模板就绪）；`/ranks` 的 `boards[].collectible`、`/ranks/collect` 校验与采集器共用该判定，非 collectible 榜拒绝采集返回 1001；
+- `collectible` 由服务端单一判定函数按来源适配器与榜单元数据派生；`/ranks` 的 `boards[].collectible`、`/ranks/collect` 校验与采集器共用该判定，非 collectible 榜拒绝采集返回 1001；`period` 格式/日历/ISO 周非法或超过上限返回 1001，日期边界按 Asia/Shanghai（UTC+8）计算；
 - 复用 CLI 采集逻辑与参数：top 固定 100（`COLLECT.topN`）、限速 20 次/分、单页失败重试 1 次、`capturedAt` 期级常量、同源替换、零 diff 不写盘、schema 校验后原子写；
 - 同步执行；同一时间仅允许一个采集请求（并发请求返回 1006，`data.kind: "collect-busy"`）；服务端请求超时须覆盖正常抓取与单页重试的最坏时长；
-- 成功写盘或无变化返回 `code: "0"`，`data`：`{ boardId, periodKey, status: "written" | "unchanged", recordCount }`；
-- 收缩保护拒绝（新集合真子集 / 名次缺号 / 同排名换人）返回 `code: "1006"`，`data`：`{ boardId, periodKey, kind: "shrink-refusal", reasons: string[] }`，不写盘；页面展示差异，用户确认后带 `confirmShrink: true` 重新请求；`kind` 非 `shrink-refusal` 时页面不展示收缩确认；
-- 二次确认会重新采集（约 40–55 秒）并接受本次结果，写入以该次采集为准；
+- 成功写盘或无变化返回 `code: "0"`，`data`：`{ boardId, periodKey, snapshotDate, status: "written" | "unchanged", recordCount }`（周期榜 `snapshotDate=null`；滚动/无周期榜 `periodKey=null`、`snapshotDate=YYYY-MM-DD`）；
+- 收缩保护拒绝（新集合真子集 / 名次缺号 / 同排名换人）返回 `code: "1006"`，`data`：`{ boardId, periodKey, snapshotDate, kind: "shrink-refusal", reasons: string[] }`，不写盘；页面展示差异，用户确认后带 `confirmShrink: true` 重新请求；`kind` 非 `shrink-refusal` 时页面不展示收缩确认；
+- 二次确认会重新采集并接受本次结果，写入以该次采集为准；
 - 首页 0 条、页面结构异常或浏览器/外部页面不可用返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间。
+
+## PUT /ranks/manual（未实现）
+
+榜单页内整期手动录入表单的后端接口；以 `sourceKind=manual` 整组替换指定榜单/期号的 manual 来源记录（`crawl` / `api` 记录保留不动）。所有已登记榜可用，不依赖采集适配器。
+
+| 字段 | 必选 | 说明 |
+| :--- | :--- | :--- |
+| boardId | 是 | 已登记榜单 id；不存在返回 1001 |
+| period | 视周期 | 周期榜必填：`month` 为 `YYYY-MM`、`day` 为 `YYYY-MM-DD`、`week` 为 `YYYY-Www`；`rolling` / `unknown` 不传（传了返回 1001），写入当前日期快照 |
+| records | 是 | 0–500 条 manual 记录；字段见下表；空数组表示清空该期 manual 记录 |
+
+| records[] 字段 | 类型 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- |
+| rank | integer \| null | 二选一必填 | 正整数名次或 null；与 rankBucket 恰好一个非空 |
+| rankBucket | `top10` / `top100` / null | 二选一必填 | 仅在 rank 为 null 时允许非空 |
+| platformBookId | string | 是 | 平台书号，非空、≤40；同一保存批不得重复 |
+| platformTitle | string \| null | 否 | 平台书名，≤120；空串按 null |
+| platformAuthorId | string \| null | 否 | 平台作者 ID，≤40；空串按 null |
+| platformAuthorName | string \| null | 否 | 作者名，≤60；空串按 null |
+| platformCategory | string[] | 否 | 平台原样分类路径（每项 ≤40），空数组表示无 |
+| platformStatus | enum | 是 | `serializing` / `completed` / `unknown`（页面显示连载中 / 已完结 / 未知） |
+
+规则：服务端补全 `boardId` / `periodType` / `periodKey` / `snapshotDate` / `sourceKind=manual` 与统一期级 `capturedAt`；`metricKey` / `metricValue` / `sourceUrl` 固定为 null，`bookId` 按自动绑定结果写入；`rank` 与 `rankBucket` 恰好一个非空；同一保存批内 `platformBookId` 不得重复、非空 `rank` 不得重复（名次空缺允许）；`period` 参数格式/上限非法返回 1001，记录内容/schema 校验失败返回 1004 且不写盘；滚动/无周期榜使用当前日期（Asia/Shanghai）快照；写入前按统一自动绑定规则回填已有书目的空 `bookId`（冲突跳过交体检）；无 `crawl` / `api` 且 manual 记录为空时移除空快照文件。成功返回 `data`：`{ boardId, periodKey, snapshotDate, manualRecordCount, boundCount }`。 重复保存同一批 manual 记录时，若除 `capturedAt` 外逐字段相同则沿用旧 `capturedAt`、不写盘（零 diff）。
 
 ## GET /check
 
@@ -341,7 +367,7 @@
 
 `data`：`{ schema, references, quotes, fingerprints, coordinates, sampleStatus, corpus }`，每项为 `{ ok, items: [{severity, path, message}] }`。
 
-- `coordinates`：有本机语料时复核 `fromChar`/`toChar` 与原文偏移、`fromCumulativeChar`/`toCumulativeChar` 与非空白累计、`evidence.quoteText` 定位；
+- `schema`：含榜单周期格式（真实日历日、合法 ISO 周）与快照文件键一致性校验；`references`：含悬空引用、绑定不一致/跨平台绑定与自动绑定后仍存在的「可绑定但未绑定」；`coordinates`：有本机语料时复核 `fromChar`/`toChar` 与原文偏移、`fromCumulativeChar`/`toCumulativeChar` 与非空白累计、`evidence.quoteText` 定位；
 - `sampleStatus`：读取本地 meta 与事实源样本判据（30 章 OR ≥100000 字、≤112000），列出不合格原因/缺样本；
 - `corpus` 项是后台特有的：列出「事实源里存在但本机缺切章产物」的书。
 

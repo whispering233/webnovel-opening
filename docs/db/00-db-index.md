@@ -21,7 +21,7 @@
 | `data/library/paradigms.json` | 范式字典 | 是 |
 | `data/library/motifs.json` | 情节词表 | 是 |
 | `data/library/platforms.json` | 平台字典 + 榜单类型字典（`platform` 与 `platform_board`） | 是 |
-| `data/library/ranks/{boardId}-{periodKey}.json` | 一次榜单快照的全部记录 | 是 |
+| `data/library/ranks/{boardId}-{periodKey}.json` / `{boardId}-{YYYY-MM-DD}.json` | 一次榜单快照的全部记录（周期榜按期号命名；滚动/无周期榜按采集日期命名） | 是 |
 | `data/raw-novel/{bookId}.source` | 原始下载/上传字节（只读，不从事实源引用） | 否 |
 | `data/raw-novel/{bookId}.txt` | raw 清洗后的 UTF-8 工作底稿（保留整本，切章只用其开头连续前缀） | 否 |
 | `data/raw-novel/{bookId}.meta.json` | 每次获取/清洗/切章状态（qualified/unqualified、原因、来源、清洗与切章审计） | 否 |

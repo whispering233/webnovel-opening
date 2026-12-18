@@ -88,9 +88,9 @@
 | name | string | 是 | 无 | 榜单名，如「月票榜」 |
 | boardKind | enum | 是 | 无 | `monthly_ticket` / `sales` / `new_book` / `read_index` / `friend` / `recommend` / `follow` / `collect` / `update` / `vip_collect` / `unknown` |
 | genderChannel | enum | 是 | both | `male` / `female` / `both` |
-| periodType | enum | 是 | unknown | `month` / `day` / `week` / `rolling` / `unknown`；普通榜按期号寻址，`week` 表示周度榜（如起点签约新书榜），本期只作榜单元数据展示，滚动榜（如按字数窗口的新书榜）无期号 |
+| periodType | enum | 是 | unknown | `month` / `day` / `week` / `rolling` / `unknown`；周期榜按期号寻址（`week` 用 ISO 周 `YYYY-Www`），滚动榜与无周期榜无期号 |
 | categoryScope | enum | 是 | all | v1 固定为 `all`，只采全部总榜 |
-| sourceUrlTemplate | string | 否 | null | 该榜的历史寻址模板，如 `https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/` |
+| sourceUrlTemplate | string | 否 | null | 该榜的寻址模板：`month` 用 `{YYYY}`/`{MM}`，`day` 用 `{YYYY}`/`{MM}`/`{DD}`，`week` 用 `{YYYY}`/`{WW}`；`rolling` / `unknown` 用不含日期占位符的固定 URL；如 `https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/` |
 | notes | string | 否 | null | ≤300 字 |
 
 - 索引/约束：`id` 唯一；`(platformId, boardKind, genderChannel, categoryScope)` 唯一
@@ -109,8 +109,8 @@
 | platformAuthorName | string | 否 | null | 采集时刻的作者名原值；`data:books` 建书目时用 |
 | platformCategory | string[] | 是 | 无（可为空数组） | 采集时刻的分类路径；不跟书目分类联动 |
 | platformStatus | enum | 是 | 无 | `serializing` / `completed` / `unknown`；采集时刻的连载状态 |
-| periodType | enum | 是 | 无 | `day` / `month` / `unknown`；滚动榜取 `unknown` |
-| periodKey | string | 否 | null | 期号：`2026-11`（月）或 `2026-11-30`（日）；滚动榜为 null |
+| periodType | enum | 是 | 无 | `day` / `month` / `week` / `unknown`；滚动榜与无周期榜取 `unknown` |
+| periodKey | string | 否 | null | 期号：`2026-11`（月）、`2026-11-30`（日）、`2026-W51`（ISO 周，含大写 W；文件名 `{boardId}-{YYYY-Www}.json`）；滚动榜与无周期榜为 null，快照按采集日期 `YYYY-MM-DD` 落盘与展示 |
 | rank | integer | 否 | null | 名次；手工「仅上榜」记录为 null |
 | rankBucket | enum | 否 | null | `top10` / `top100`；只在 `rank` 为 null 时使用 |
 | metricKey | string | 否 | null | 与名次同源的指标键；起点页面因字体混淆不采，v1 恒为 null |
@@ -119,7 +119,7 @@
 | sourceKind | enum | 是 | 无 | `crawl` / `api` / `manual` |
 | sourceUrl | string | 否 | null | 取数页面或接口地址 |
 
-- 索引/约束：身份键 `(boardId, periodType, periodKey, platformBookId, sourceKind)`；`capturedAt` **不是身份字段**，而是可被替换的采集时间戳（同一期重采时整组替换）；`bookId` 可为 null，但 `platformBookId` 必填；`rank` 与 `rankBucket` 至少一个非空
+- 索引/约束：身份键为 `(boardId, periodType, periodKey, platformBookId, sourceKind)`；滚动/无周期榜以快照文件的 `snapshotDate` 代替 `periodKey`，即 `(boardId, snapshotDate, platformBookId, sourceKind)`；`capturedAt` **不是身份字段**，而是可被替换的采集时间戳（同一期重采时整组替换）；`bookId` 可为 null，但 `platformBookId` 必填；`rank` 与 `rankBucket` 二选一必填、恰好一个非空（rank 非空时 rankBucket 必须为 null）；写入时按统一自动绑定规则仅回填空 `bookId`（不覆盖非空，冲突跳过交体检）
 - 关系：`rank_record` N─1 `platform_board`；`rank_record` 0..1 ─ 1 `book`（同平台下 `rank_record.platformBookId` = `book.platformBookId`；未绑定则为空）
 - 待下线：无
 
@@ -127,7 +127,9 @@
 
 同一 `(boardId, periodType, periodKey, platformBookId)` 允许来自不同 `sourceKind` 的多条记录（如抓页面与调接口各一份），**跨源全部保留不覆盖**，读取方按 `sourceKind` 优先级（`api` > `crawl` > `manual`）选取。同一来源重采时只替换该来源的记录，不碰其他来源；变更由 git diff 承载。
 
-周度榜单本期只在 `platform_board.periodType` 中登记（`week`）；`rank_record.periodType` 仍为 `day` / `month` / `unknown`，周度 `periodKey` 格式与记录类型待周度数据接入时再扩展。
+周度榜单：`platform_board.periodType=week` 对应 `rank_record.periodType=week`，`periodKey` 使用 ISO 周 `YYYY-Www`（如 `2026-W51`）；滚动榜与无周期榜记录 `periodType=unknown`、`periodKey=null`，快照以采集日期（Asia/Shanghai 自然日）`YYYY-MM-DD` 作为文件键（`{boardId}-{YYYY-MM-DD}.json`）。
+
+榜单快照文件（`rankFile`）结构为 `{ boardId, periodKey, snapshotDate, records }`：周期榜 `periodKey` 非空、`snapshotDate=null`；滚动/无周期榜 `periodKey=null`、`snapshotDate=YYYY-MM-DD`；既有快照文件缺少 `snapshotDate` 字段时通过 schema 缺省归一为 `null`（零 diff 兼容，23 个既有文件不改写），新写入文件显式落盘。
 
 `capturedAt` 在同一期的同一来源内是**一个常量**（本期本次运行的采集时刻），不是逐条取时。由此得到一条硬性幂等规则：若重采得到的记录集合除 `capturedAt` 外与既有集合逐字段相同，则沿用旧的 `capturedAt`、**不写盘**，重跑零 diff。
 

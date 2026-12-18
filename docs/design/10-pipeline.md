@@ -192,7 +192,7 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 - 起点页面作为交叉校验与缺失兜底；冲突不覆盖，保留时间戳/原值；指标多源并置（`book_metric` 可按复合键保留多条来源）。
 - 请求头：`Authorization: Bearer <DAO_SEARCH_API_KEY>` + 工具名 `User-Agent`；`/limits/me` 免费检查额度；遵守 60 次/分、账号日额度与 8 并发；使用 ETag；密钥不进仓库/URL/公共页面。
 
-### 8.2 起点榜单页面采集
+### 8.2 多平台多榜单采集
 
 两源分工，写同一张 `rank_record`：
 
@@ -201,11 +201,11 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 | 历史月榜 top100 | 起点榜单页面 `year{YYYY}-month{MM}-` | 按榜抓，`sourceKind=crawl` | 已实现 |
 | 名次逐日历史（≥ 2026-10-15） | DaoSearch `/rank-history` | 按书抓，`sourceKind=api` | 延后，不在当前接入范围 |
 | 书目元数据 | DaoSearch `/books/{source}/{id}` + 起点官方书籍页 | 按书抓，`sourceKind=api/crawl` | 已接入 |
-| 零散「曾上榜」 | 人工录入 | `sourceKind=manual` | 保留 |
+| 零散「曾上榜」/补录 | 榜单页手动录入表单（整期 `sourceKind=manual`）或人工录入 | `sourceKind=manual` | 保留 |
 
 触发方式为**手动单次**，不做定时任务：两个数据源都保留历史，不存在「不持续采集就会丢」的数据，而自动 commit 会污染事实源的 diff 质量。
 
-榜单配置由 `data/library/platforms.json` 的 `boards` 手工维护，`/sources/sync` 保留 `boards` 不变；后台读侧可登记并展示多平台多榜单（`platform_board.periodType` 支持 `week` 等元数据），当前只有起点月票榜接入采集，其他已登记榜本期只登记与空态展示、不开放采集；多榜快照的离线/人工导入须待静态站书页曲线按榜拆分后再开放。
+榜单配置由 `data/library/platforms.json` 的 `boards` 手工维护，`/sources/sync` 保留 `boards` 不变；可采集性由来源适配器与榜单元数据共同派生，首批先在起点官方页链路内扩展已登记榜（月票榜保留历史月份；其余榜逐榜核实页面结构、分页与周期后接入：仅可历史寻址的榜设为可采集，仅当前/本周口径的榜经核实后改配为 rolling/unknown 当前快照，无法核实保持不可采集），其他平台按核实结果逐个增加适配器，未接入来源保持中性空态。周期模型：`month` 期号 `YYYY-MM`、`day` 期号 `YYYY-MM-DD`、`week` 期号 `YYYY-Www`（ISO 周），日期边界统一按 Asia/Shanghai 自然日/月/ISO 周计算并在服务端、CLI、后台前端共用同一日期工具；`rolling`/`unknown` 记录 `periodType=unknown`、`periodKey=null`，快照以当前日期 `YYYY-MM-DD` 为文件键；后台支持按周期的期号选择与整期 manual 表单录入，静态站单书页名次曲线按榜单分节展示。
 
 历史月榜回填按批离线执行（后台不提供区间入口）：
 
@@ -241,11 +241,11 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 
 #### 8.2.3 落盘、幂等与失败
 
-一期一个文件：`data/library/ranks/{boardId}-{periodKey}.json`，整体校验 schema 后原子写入。
+一期/一快照一个文件：周期榜 `data/library/ranks/{boardId}-{periodKey}.json`，滚动/无周期榜 `{boardId}-{YYYY-MM-DD}.json`；快照文件含 `boardId`/`periodKey`/`snapshotDate`/`records`（周期榜 `snapshotDate=null`，滚动/无周期榜 `periodKey=null`、`snapshotDate=采集日期`；既有缺字段文件按 `null` 兼容），整体校验 schema 后原子写入。
 
 - **同源替换**：重采只替换 `sourceKind=crawl` 记录；`capturedAt` 按**期级常量**；同一期重跑若除 `capturedAt` 外逐字段相同，沿用旧值、不写盘（零 diff）。
 - **收缩保护**：新集合真子集、名次缺号、同排名换人 → 拒绝并退出码 1，需显式 `--force-shrink`；不提供泛化 `--force`。后台单期采集同样默认拒绝，页内展示差异后由用户显式二次确认，等价本次 `force-shrink`，不保存常驻开关。
-- **bookId 回填与重抓保留**：入库/合并前先回填 incoming 的 `bookId`：优先沿用 existing 中同源同 `(boardId, periodType, periodKey, platformBookId)` 记录的既有非空 `bookId`，否则按 `(platformId, platformBookId)` 查 `data/library/books/` 中已有书目，命中写其 id，否则为 `null`；回填在零 diff 比较**之前**完成，重抓不得把既有 `bookId` 覆盖为 `null`；回填不改动名次等其他字段。`data:check` 对「应绑未绑」警告。
+- **统一自动绑定与重抓保留**：按 `(platformId, platformBookId)` 精确匹配唯一书目，只回填 `bookId === null` 的记录、不覆盖非空绑定；多书目/绑定不一致/悬空跳过并交 `data:check` 报错；书目换键先清旧绑定再回填；采集、手动录入、书目保存/新建写入后统一执行，写入前计算全部变更并校验；书目保存先按预计算结果写榜单文件、最后写书目 JSON 作为提交点（校验失败 1004 不写盘，写盘失败 1006 可幂等重试）；读取与 `data:check` 保持只读，另提供 `pnpm data:ranks:bind` 一次性回填命令（自测覆盖只补空、不覆盖非空、冲突跳过、重复执行零 diff）。重抓沿用同源同键既有 `bookId`，零 diff 比较在回填之后，重抓不得把既有 `bookId` 覆盖为 `null`。
 - **字段比较**：幂等判定须比较除 `capturedAt` 外的全部字段（含 `platformAuthorId` / `platformAuthorName` / `platformCategory` / `platformStatus`），避免字段漂移被误判为无变化。
 - **失败策略**：单页失败重试 1 次，仍失败则该期失败；区间采集停止后续期；已完成的期保留。
 - **限速**：默认 20 次/分（3 秒一笔）。
@@ -258,9 +258,9 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 - 字段来源：`book.title`、`platformId`、`platformBookId`、`platformCategory`、`status` 取自快照；`platformTags`/`wordCount`/`publishStartYear`/`synopsis`/`sourceUrl` 后续由 DaoSearch/官方页补齐；`importanceTier=untiered`；`includedReason=["由榜单快照生成，待确认"]`；`notes` 标注待人工确认；作者按 §9 规则匹配。
 - `slug`：CLI 的 `--slug` 必填；后台生成默认 `{platformId}-{platformBookId}`，可逐行修改，须满足 `fileId`（小写字母/数字/连字符，1–40）；不自动音译书名。
 - 批量生成：逐本独立校验与写入，单本失败不影响其他本，逐行返回结果；不做批事务。
-- 生成或命中已有同平台书目后回填：所有期、所有来源中同 `(platformId, platformBookId)` 榜单记录的 `bookId` 写为对应书目 id（新建 slug 或已有 owner id），名次等其他字段不改。
+- 生成或命中已有同平台书目后按统一自动绑定规则回填：仅补空 `bookId`，不覆盖非空；冲突跳过交体检；名次等其他字段不改。
 - `data:check` 约束：`authors.json` 内 `name` 唯一；`platformAuthorIds` 值反转后全库唯一；悬空 authorId/bookId 报错。
-- 选期与选源：先按 `periodKey` 最大值（非 `capturedAt`），同期的按 `sourceKind` 优先级（`api > crawl > manual`）去重；CLI 按书名匹配（命中 0 条或多条不同 `platformBookId` 报错退出，不猜）；后台按 `(platformId, platformBookId)` 直接定位。
+- 选期与选源：周期榜先按 `periodKey` 最大值、滚动/无周期榜按快照采集日期最大值（非 `capturedAt` 替代期号），同期按 `sourceKind` 优先级（`api > crawl > manual`）去重；CLI 按书名匹配（命中 0 条或多条不同 `platformBookId` 报错退出，不猜）；后台按 `(platformId, platformBookId)` 直接定位。
 - 生成结果先通过 `bookFileSchema` 与 `authorsFileSchema`，两个文件要么都写、要么都不写。
 
 ## 9 标题与作者归属
@@ -385,7 +385,7 @@ pnpm data:download --book <slug> --from <local.txt>
 pnpm data:clean --book <slug>              # 用 .source 重跑 raw 清洗（规则升级/审计）
 
 # 榜单、书目、切章与草稿
-pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
+pnpm data:ranks --board <id> --period <期号|期号区间> --top 100  # month:YYYY-MM / day:YYYY-MM-DD / week:YYYY-Www；rolling/unknown 省略 --period 取当前快照
 pnpm data:books --from-rank "书名" --slug <slug>
 pnpm data:split --book <slug>
 pnpm data:annotate:import --book <slug> --file <draft.json>
