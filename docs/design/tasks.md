@@ -1,15 +1,5 @@
 # 任务卡片
 
-### T01 搜索结果选中行对比度修复
-- **目标**：`/novels/{id}` 搜索候选表选中行在浅/暗主题下文字清晰可读，选中背景为 ink 轻量叠加底而非深灰
-- **改动范围**：`apps/admin/src/web/theme.ts`；不改组件与后端
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter ./apps/admin typecheck` 与 `pnpm --filter ./apps/admin test` 全绿
-  2. `createAdminTheme('light'|'dark')` 的 `colorPrimaryBg` / `colorPrimaryBgHover` 为浅色 `rgba(17,17,17,0.06)` / `rgba(17,17,17,0.10)`、暗色 `rgba(240,240,235,0.08)` / `rgba(240,240,235,0.12)`，浏览器实测 `/novels/qidian-1040765595` 浅/暗主题候选表选中行文字对背景对比度 ≥ 4.5:1
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/architecture.md#后台样式与-ant-design-css-variables`、`docs/ui/DESIGN.md#后台组件库`
-
 ### T02 正文获取页提示清理与切章文案统一
 - **目标**：`/novels/{id}` 不出现三处旧提示；缺失获取状态不渲染状态卡、缺失报告无占位提示且保留「切章与报告」卡片与按钮；全站切章按钮与提示固定使用「切章」
 - **改动范围**：`apps/admin/src/web/pages/NovelPage.tsx`、`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/annotate/model.ts`、`apps/admin/src/server/book-validation.ts`、`scripts/annotate/context.ts`、`apps/admin/src/server/app.test.ts`；不改后端路由

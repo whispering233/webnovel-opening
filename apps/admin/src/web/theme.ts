@@ -17,6 +17,8 @@ const sharedToken: ThemeConfig['token'] = {
 
 const lightToken: ThemeConfig['token'] = {
   colorPrimary: '#111111',
+  colorPrimaryBg: 'rgba(17, 17, 17, 0.06)',
+  colorPrimaryBgHover: 'rgba(17, 17, 17, 0.10)',
   colorInfo: '#0b5394',
   colorLink: '#0b5394',
   colorSuccess: '#10b981',
@@ -35,6 +37,8 @@ const lightToken: ThemeConfig['token'] = {
 
 const darkToken: ThemeConfig['token'] = {
   colorPrimary: '#f0f0eb',
+  colorPrimaryBg: 'rgba(240, 240, 235, 0.08)',
+  colorPrimaryBgHover: 'rgba(240, 240, 235, 0.12)',
   colorInfo: '#7fb2e5',
   colorLink: '#7fb2e5',
   colorSuccess: '#10b981',
