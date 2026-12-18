@@ -35,7 +35,7 @@ import {
 } from './io.ts';
 import { bindRankFiles, bindingOfBook, loadBookBindings, loadRankDocuments } from '../../../../scripts/collect/rank-binding.ts';
 import { readSplitReportFile, runSplitService, saveSplitExclusions } from './split-service.ts';
-import { collectRankPeriod, generateBooksFromRank, getRankHistoryView, getRanksView } from './rank-service.ts';
+import { collectRankPeriod, generateBooksFromRank, getRankHistoryView, getRanksView, saveManualRankPeriod } from './rank-service.ts';
 import { runAdminEnrich, runAdminSourcesSync, type SourceAdminOverrides } from './source-service.ts';
 
 export type AdminAppDeps = {
@@ -463,6 +463,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       board: c.req.query('board'),
       period: c.req.query('period'),
       q: c.req.query('q'),
+      now: now(),
     });
     return c.json(ok(data));
   });
@@ -506,6 +507,13 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     } finally {
       collectInFlight = false;
     }
+  });
+
+  app.put('/api/ranks/manual', async (c) => {
+    const body = await readJsonBody(c.req.raw);
+    if (body === undefined) return c.json(fail('1001', { message: '缺少请求体' }));
+    const data = saveManualRankPeriod({ root, now, body });
+    return c.json(ok(data));
   });
 
   app.get('/api/download-sources', (c) => c.json(ok({ sources: listDownloadSources() })));

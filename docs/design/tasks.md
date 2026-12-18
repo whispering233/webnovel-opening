@@ -2,21 +2,10 @@
 
 任务卡片规则见根目录 [`AGENTS.md`](../../AGENTS.md)。以下为当前批次待执行卡片。
 
-### T04 榜单服务端多周期与手动录入接口
-- **目标**：`GET /ranks` 与 `GET /ranks/history` 支持 `month/day/week/rolling/unknown` 快照键、`periodKey`/`snapshotDate` 口径与 Asia/Shanghai 日期边界及上限校验；`POST /ranks/collect` 参数与响应多周期化；新增 `PUT /ranks/manual` 实现整期 manual 来源替换、保留 crawl/api、字段校验、空数组清空与空文件移除、自动绑定与零 diff。
-- **改动范围**：`apps/admin/src/server/rank-service.ts`、`apps/admin/src/server/app.ts`、`apps/admin/src/server/app.test.ts`；不改前端页面、schema 与采集器适配实现（T06）。
-- **依赖**：无
-- **验收**：
-  1. `pnpm typecheck`、`pnpm --filter ./apps/admin test` 全绿；新增用例覆盖 `GET /ranks` 多周期快照键与 `periodKey`/`snapshotDate` 字段、rolling/unknown 不传 period 时取当前日期快照且传 period 返回 1001、跨日/跨年 ISO 周（如 `2026-W53`）与上限边界、非法周期 1001、旧快照缺 `snapshotDate` 兼容；`GET /ranks/history` 每条记录附 `snapshotDate` 并按周期键/快照日期降序排序。
-  2. `PUT /ranks/manual` 用例覆盖整期 manual 替换且保留 crawl/api 来源；空数组清空 manual 并在无其他来源时删除空文件；必填/字段类型/`platformStatus` 枚举、`rank` 与 `rankBucket` 恰好一个非空、重复平台书号与非空名次重复返回 1004；`period` 格式/上限非法返回 1001；保存后自动绑定只补空并返回 `boundCount`；除 `capturedAt` 外相同的重复保存零 diff。
-  3. `POST /ranks/collect` 用例覆盖周期参数/上限/非周期榜省略 period 的响应 `periodKey`/`snapshotDate` 口径，非 collectible 榜仍返回 1001；既有采集与 idempotency 用例保持通过。
-- **回滚**：`git revert <sha>`；仅新增/修改本地后台接口与已有快照读取兼容，无数据迁移。
-- **参考**：`docs/api/10-api-admin.md#get-ranks`、`docs/api/10-api-admin.md#get-rankshistory`、`docs/api/10-api-admin.md#post-rankscollect`、`docs/api/10-api-admin.md#put-ranksmanual`、`docs/design/30-admin.md#排行榜`
-
 ### T05 后台榜单页多周期与手动录入表单
 - **目标**：后台榜单页所有已登记周期榜按 `periodType` 显示期号选择器（`collectible` 只控制采集按钮），rolling/unknown 统一当前日期快照；选择记忆支持 `YYYY-MM`/`YYYY-MM-DD`/`YYYY-Www`/null 与默认规则；非采集榜已有快照时正常展示/搜索/抓取书目；提供页内整期手动录入表单（逐行增删、校验、`PUT /ranks/manual` 保存、自动绑定结果与刷新）；按书历史使用快照日期轴并显示记录 `snapshotDate`。
 - **改动范围**：`apps/admin/src/web/api.ts`、`apps/admin/src/web/components/ranks/**`（含新增手动录入表单组件及单测）、`apps/admin/src/web/pages/RanksPage.tsx`（文案如需）；不改服务端、schema、scripts。
-- **依赖**：T04
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter ./apps/admin typecheck`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/admin build` 全绿；`rank-selection` 测试覆盖 month/day/week 格式与上限、rolling/unknown `period=null`、非采集周期榜保留 `period`、默认期规则、非法值/读取异常回退。
   2. 新增手动录入表单纯校验与提交测试覆盖：必填项、名次/仅上榜二选一、重复平台书号/名次拦截、分类标签与三态连载状态、成功保存后调用 `PUT /ranks/manual`、刷新当前快照并提示绑定结果；非采集榜空快照显示中性空态、有手动快照后可搜索与抓取书目数据。
@@ -27,7 +16,7 @@
 ### T06 起点多榜来源核实与采集适配
 - **目标**：先以真实无头浏览器核实起点其余已登记榜（畅销、阅读指数、签约新书等）的页面结构、分页与周期口径；按核实结果调整 `platforms.json` 的 `periodType`/`sourceUrlTemplate` 与可采集清单；将采集器从起点月票单榜硬编码抽象为来源适配器，支持多周期与 rolling/unknown 当前日期快照、通用收缩保护/幂等/自动绑定；未核实或不可稳定采集的榜保持不可采集。
 - **改动范围**：`scripts/collect/qidian-rank.ts`、`scripts/collect/collect.ts`、`scripts/collect/ranks.ts`、`scripts/collect/config.ts`、`scripts/collect/self-test.ts`、`scripts/collect/fixtures/**`、`data/library/platforms.json`（仅核实后的元数据变更）、`apps/admin/src/server/rank-service.ts` 与 `apps/admin/src/server/app.test.ts`（仅采集器/collectible 对接与错误映射）；不改 admin web、packages/schema。
-- **依赖**：T04
+- **依赖**：无
 - **验收**：
   1. 交付说明记录每个起点候选榜的核实结果（页面 URL、分页、周期口径、是否可采集）；同一端点连续失败 2 次即停止探测并记录结论；`platforms.json` diff 只包含核实后的 `periodType`/`sourceUrlTemplate` 等配置变更，仅当前/本周口径的榜改配 `rolling`/`unknown` 或保持不可采集，不写入不可靠数据。
   2. `pnpm typecheck`、`pnpm data:collect:test`、`pnpm --filter ./apps/admin test` 全绿；fixture 自测覆盖多榜页面解析、多周期文件键与上限、rolling/unknown 当前日期快照、零 diff/收缩保护/自动绑定、非可采集榜返回 1001；CI 测试完全离线不访问外网、不启动真浏览器。
