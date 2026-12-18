@@ -338,6 +338,57 @@ const check = (name: string, condition: boolean, detail = ''): void => {
   );
 }
 
+// 21) 区间外 warning：书名页眉不告警，其余区间外字符告警并带行号片段
+{
+  const base = buildText(3, 1200);
+  const headerOnly = runSplit({ buffer: toBuffer(`《诡秘之主》\n\n\n${base}`), rawFileName: 'title-header.txt' }).report;
+  check(
+    '页眉：书名页眉不触发区间外告警',
+    !headerOnly.warnings.some((item) => item.includes('章节区间外')),
+    headerOnly.warnings.join('|'),
+  );
+  check(
+    '页眉：chars 仍计实际值且章节与规则版本不变',
+    headerOnly.chars.unassignedNonWhitespace === 6 &&
+      headerOnly.chars.unassignedRatio > 0 &&
+      headerOnly.counts.chapters === 3 &&
+      headerOnly.ruleVersion === 'split-v3',
+    `${headerOnly.chars.unassignedNonWhitespace}/${headerOnly.chars.unassignedRatio}/${headerOnly.counts.chapters}/${headerOnly.ruleVersion}`,
+  );
+
+  const headerPlus = runSplit({ buffer: toBuffer(`《诡秘之主》\n前言说明\n${base}`), rawFileName: 'title-header-plus.txt' }).report;
+  const plusWarning = headerPlus.warnings.find((item) => item.includes('章节区间外'));
+  check(
+    '页眉+其他区间外行仍告警且不列页眉',
+    plusWarning !== undefined &&
+      plusWarning.includes('第2行 前言说明') &&
+      !plusWarning.includes('《诡秘之主》') &&
+      plusWarning.includes('4 个非空白字符') &&
+      headerPlus.chars.unassignedNonWhitespace === 10,
+    plusWarning ?? '',
+  );
+
+  const preface = runSplit({ buffer: toBuffer(`前言：这是设定注\n${base}`), rawFileName: 'preface.txt' }).report;
+  const prefaceWarning = preface.warnings.find((item) => item.includes('章节区间外'));
+  check(
+    '普通区间外告警含行号片段且不含内部字段名',
+    prefaceWarning !== undefined &&
+      prefaceWarning.includes('第1行 前言：这是设定注') &&
+      !/splitPolicy|dropLeadingLines|excludedLines/.test(prefaceWarning),
+    prefaceWarning ?? '',
+  );
+
+  const toc = Array.from({ length: 6 }, (_, index) => `第${index + 1}章 目录条目`).join('\n');
+  const tocReport = runSplit({ buffer: toBuffer(`${toc}\n\n${base}`), rawFileName: 'unassigned-toc.txt' }).report;
+  check(
+    '超容差额外列出区间外候选行',
+    tocReport.chars.unassignedRatio > LIMITS.unassignedTolerance &&
+      tocReport.unassignedCandidates.length > 0 &&
+      tocReport.warnings.some((item) => item.includes('区间外候选行')),
+    `${tocReport.chars.unassignedRatio}/${tocReport.unassignedCandidates.length}/${tocReport.warnings.join('|')}`,
+  );
+}
+
 const failed = results.filter((item) => !item.ok);
 for (const item of results) {
   console.log(`${item.ok ? 'PASS' : 'FAIL'}  ${item.name}${item.ok ? '' : `  ${item.detail}`}`);

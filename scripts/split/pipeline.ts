@@ -206,8 +206,9 @@ const assess = (params: {
   volumes: VolumeSummary;
   rawNonWhitespace: number;
   droppedChars: number;
-  unassignedChars: number;
-  unassignedRatio: number;
+  warningUnassignedChars: number;
+  warningUnassignedRatio: number;
+  warningUnassignedLines: CleanLine[];
   unassignedCandidates: Candidate[];
   garbled: number;
   sampleChars: number;
@@ -280,12 +281,16 @@ const assess = (params: {
   if (unlabeledShort.length > 0) {
     warnings.push(`${unlabeledShort.length} 个短章标题未命中闲话词：${unlabeledShort.slice(0, 5).map((chapter) => `第${chapter.startLine + 1}行 ${chapter.title}`).join(' / ')}`);
   }
-  if (params.unassignedChars > 0) {
+  if (params.warningUnassignedChars > 0) {
+    const samples = params.warningUnassignedLines
+      .slice(0, 5)
+      .map((line) => `第${line.index + 1}行 ${line.text.trim().slice(0, 30)}`)
+      .join(' / ');
     warnings.push(
-      `章节区间外有 ${params.unassignedChars} 个非空白字符（占切章前缀 ${(params.unassignedRatio * 100).toFixed(3)}%），容差 ${LIMITS.unassignedTolerance * 100}%，超阈值时用 splitPolicy.dropLeadingLines / excludedLines 排除`,
+      `章节区间外有 ${params.warningUnassignedChars} 个非空白字符（占切章前缀 ${(params.warningUnassignedRatio * 100).toFixed(3)}%，容差 ${LIMITS.unassignedTolerance * 100}%）：${samples}；如为前言/设定注，可加入人工排除清单后重切`,
     );
   }
-  if (params.unassignedRatio > LIMITS.unassignedTolerance && params.unassignedCandidates.length > 0) {
+  if (params.warningUnassignedRatio > LIMITS.unassignedTolerance && params.unassignedCandidates.length > 0) {
     const listed = params.unassignedCandidates
       .slice(0, 10)
       .map((candidate) => `第${candidate.lineIndex + 1}行 ${candidate.raw.slice(0, 30)}`)
@@ -389,6 +394,23 @@ export const runSplit = (params: {
       ? []
       : candidates.filter((candidate) => candidate.lineIndex < firstStart || candidate.lineIndex > lastEnd);
   const unassignedRatio = rawNonWhitespace === 0 ? 0 : assembly.unassigned.chars / rawNonWhitespace;
+  const rangeStart = assembly.chapters[0]?.startLine ?? prefixLines.length;
+  const rangeEnd = assembly.chapters.at(-1)?.endLine ?? -1;
+  const outsideLines = prefixLines.filter(
+    (line) => !line.dropped && line.text.trim().length > 0 && (line.index < rangeStart || line.index > rangeEnd),
+  );
+  const firstOutsideLine = outsideLines[0];
+  const titleHeaderLine =
+    assembly.chapters.length > 0 &&
+    firstOutsideLine !== undefined &&
+    firstOutsideLine.index < rangeStart &&
+    /^《[^》]{1,40}》$/u.test(firstOutsideLine.text.trim())
+      ? firstOutsideLine
+      : null;
+  const titleHeaderChars = titleHeaderLine === null ? 0 : countNonWhitespace(titleHeaderLine.text);
+  const warningUnassignedChars = assembly.unassigned.chars - titleHeaderChars;
+  const warningUnassignedRatio = rawNonWhitespace === 0 ? 0 : warningUnassignedChars / rawNonWhitespace;
+  const warningUnassignedLines = titleHeaderLine === null ? outsideLines : outsideLines.filter((line) => line !== titleHeaderLine);
 
   const assessment = assess({
     chapters: assembly.chapters,
@@ -396,8 +418,9 @@ export const runSplit = (params: {
     volumes,
     rawNonWhitespace,
     droppedChars: assembly.droppedChars,
-    unassignedChars: assembly.unassigned.chars,
-    unassignedRatio,
+    warningUnassignedChars,
+    warningUnassignedRatio,
+    warningUnassignedLines,
     unassignedCandidates: outsideCandidates,
     garbled: garbageRatio(normalized),
     sampleChars: sample.sampledCharCount,
@@ -431,7 +454,7 @@ export const runSplit = (params: {
       unassignedRatio,
     },
     unassignedCandidates:
-      unassignedRatio > LIMITS.unassignedTolerance
+      warningUnassignedRatio > LIMITS.unassignedTolerance
         ? outsideCandidates.map((candidate) => ({ lineNumber: candidate.lineIndex + 1, raw: candidate.raw }))
         : [],
     volumes,
