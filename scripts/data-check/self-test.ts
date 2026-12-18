@@ -44,6 +44,26 @@ const patchDimensions = (dir: string, fn: (dims: Array<Record<string, JsonValue>
   writeFileSync(file, `${JSON.stringify(dims, null, 2)}\n`);
 };
 
+const patchPlatforms = (dir: string, fn: (data: Record<string, JsonValue>) => void) => {
+  const file = join(dir, 'platforms.json');
+  const data = JSON.parse(readFileSync(file, 'utf8')) as Record<string, JsonValue>;
+  fn(data);
+  writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+};
+
+const boardEntry = (over: Record<string, JsonValue>): Record<string, JsonValue> => ({
+  id: 'qidian-sales',
+  platformId: 'qidian',
+  name: '畅销榜',
+  boardKind: 'sales',
+  genderChannel: 'male',
+  periodType: 'month',
+  categoryScope: 'all',
+  sourceUrlTemplate: null,
+  notes: null,
+  ...over,
+});
+
 const enumDimension = (input: { optionLabels: JsonValue | null }): Record<string, JsonValue> => ({
   id: 'demoEnum',
   label: '示例枚举',
@@ -97,6 +117,31 @@ const strictCorpus = (libDir: string): void => {
 
 const cases: Case[] = [
   { name: '合法最小样本', mutate: () => {}, expect: /结论：通过/ },
+  {
+    name: 'week 周期榜单合法',
+    expectOk: true,
+    mutate: (dir) => patchPlatforms(dir, (data) => {
+      const boards = data.boards as Array<Record<string, JsonValue>>;
+      boards.push(boardEntry({ id: 'qidian-new-book', name: '签约新书榜', boardKind: 'new_book', periodType: 'week' }));
+    }),
+    expect: /结论：通过/,
+  },
+  {
+    name: '榜单 id 重复',
+    mutate: (dir) => patchPlatforms(dir, (data) => {
+      const boards = data.boards as Array<Record<string, JsonValue>>;
+      boards.push(boardEntry({ id: 'qidian-monthly-ticket' }));
+    }),
+    expect: /榜单 id 重复/,
+  },
+  {
+    name: '榜单唯一键重复',
+    mutate: (dir) => patchPlatforms(dir, (data) => {
+      const boards = data.boards as Array<Record<string, JsonValue>>;
+      boards.push(boardEntry({ id: 'qidian-another-ticket', name: '另一月票榜', boardKind: 'monthly_ticket' }));
+    }),
+    expect: /榜单唯一键重复/,
+  },
   {
     name: 'enum 维度 optionLabels 键集合匹配',
     expectOk: true,

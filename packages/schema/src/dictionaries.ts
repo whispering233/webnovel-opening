@@ -75,7 +75,7 @@ export const platformBoardSchema = z.strictObject({
   name: boundedText(40),
   boardKind: z.enum(BOARD_KINDS),
   genderChannel: z.enum(['male', 'female', 'both']),
-  periodType: z.enum(['month', 'day', 'rolling', 'unknown']),
+  periodType: z.enum(['month', 'day', 'week', 'rolling', 'unknown']),
   categoryScope: z.enum(['all']),
   sourceUrlTemplate: z.string().max(300).nullable(),
   notes: optionalText(300),

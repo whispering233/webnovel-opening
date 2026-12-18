@@ -551,11 +551,21 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
       issues.push(...describeZodIssues(join(root, 'platforms.json'), parsed.error));
     } else {
       for (const platform of parsed.data.platforms) platformIds.add(platform.id);
-      for (const board of parsed.data.boards) {
+      const boardKeys = new Set<string>();
+      for (const [index, board] of parsed.data.boards.entries()) {
+        const at = `${join(root, 'platforms.json')}#boards[${index}]`;
+        if (boardIds.has(board.id)) {
+          issues.push({ severity: 'error', path: at, message: `榜单 id 重复：${board.id}` });
+        }
         boardIds.add(board.id);
+        const uniqueKey = `${board.platformId}|${board.boardKind}|${board.genderChannel}|${board.categoryScope}`;
+        if (boardKeys.has(uniqueKey)) {
+          issues.push({ severity: 'error', path: at, message: `榜单唯一键重复：${board.platformId}/${board.boardKind}/${board.genderChannel}/${board.categoryScope}` });
+        }
+        boardKeys.add(uniqueKey);
         boardPlatform.set(board.id, board.platformId);
         if (!platformIds.has(board.platformId)) {
-          issues.push({ severity: 'error', path: `${join(root, 'platforms.json')}#boards`, message: `悬空平台：${board.platformId}` });
+          issues.push({ severity: 'error', path: at, message: `悬空平台：${board.platformId}` });
         }
       }
     }
