@@ -318,7 +318,6 @@ pre,
 .rank-history-chart-svg {
   display: block;
   width: 100%;
-  max-width: 720px;
   height: auto;
 }
 

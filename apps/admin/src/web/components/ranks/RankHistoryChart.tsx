@@ -6,7 +6,7 @@ type RankHistoryChartProps = {
   records: RankRecord[];
 };
 
-const WIDTH = 640;
+const WIDTH = 1000;
 const HEIGHT = 220;
 const PAD_LEFT = 44;
 const PAD_RIGHT = 16;
