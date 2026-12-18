@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Alert, App as AntdApp, Button, Card, Col, Input, Popconfirm, Row, Select, Table, Tooltip, type TableProps } from 'antd';
+import { Alert, App as AntdApp, Button, Card, Col, Input, Popconfirm, Row, Select, Table, Tag, Tooltip, type TableProps } from 'antd';
 import { DeleteOutlined, EditOutlined, FileTextOutlined, HighlightOutlined, ReloadOutlined } from '@ant-design/icons';
-import type { BookSummary } from '../api.ts';
+import type { BookSummary, SampleStatus } from '../api.ts';
 import { ApiError, deleteBook, listBooks } from '../api.ts';
+import { DIMENSIONS } from '../annotate/dimensions.ts';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
 import { IconLinkButton, LinkButton } from '../components/NavLink.tsx';
 import {
@@ -20,6 +21,29 @@ const TIERS = [
   { value: 'tail', label: '尾部' },
   { value: 'untiered', label: '未分层' },
 ];
+
+const STATUS_OPTIONS: Array<{ value: '' | SampleStatus; label: string }> = [
+  { value: '', label: '全部' },
+  { value: 'missing', label: '缺少状态' },
+  { value: 'unqualified', label: '不合格' },
+  { value: 'qualified', label: '合格' },
+];
+
+const DIMENSION_COUNT = DIMENSIONS.length;
+
+type CompletionFilter = '' | 'incomplete' | 'complete';
+
+const COMPLETION_OPTIONS = [
+  { value: '', label: '全部' },
+  { value: 'incomplete', label: `未完成（<${DIMENSION_COUNT}）` },
+  { value: 'complete', label: `已完成（=${DIMENSION_COUNT}）` },
+];
+
+const completionMatches = (count: number, completion: CompletionFilter): boolean => {
+  if (completion === 'incomplete') return count < DIMENSION_COUNT;
+  if (completion === 'complete') return count === DIMENSION_COUNT;
+  return true;
+};
 
 type PrimaryAction = 'edit' | 'novel' | 'annotate';
 
@@ -71,6 +95,12 @@ const buildColumns = (input: {
     key: 'sampleStatus',
     width: 110,
     render: (_, book) => <SampleStageBadge stage={book.sampleStage} reason={book.sampleReason} />,
+  },
+  {
+    title: '标注完成度',
+    key: 'completion',
+    width: 130,
+    render: (_, book) => <Tag>已完成 {book.assessedDimensionCount}/{DIMENSION_COUNT}</Tag>,
   },
   {
     title: '操作',
@@ -141,6 +171,8 @@ export const BooksPage = () => {
   const [q, setQ] = useState('');
   const [platform, setPlatform] = useState('');
   const [tier, setTier] = useState('');
+  const [status, setStatus] = useState<'' | SampleStatus>('');
+  const [completion, setCompletion] = useState<CompletionFilter>('');
   const [books, setBooks] = useState<BookSummary[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
@@ -153,7 +185,7 @@ export const BooksPage = () => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    listBooks({ q, platform, tier })
+    listBooks({ q: q.trim(), platform, tier })
       .then((data) => {
         if (!cancelled) setBooks(data);
       })
@@ -171,12 +203,22 @@ export const BooksPage = () => {
     };
   }, [q, platform, tier, refreshToken]);
 
-  const hasActiveFilters = q.trim() !== '' || platform !== '' || tier !== '';
+  const hasActiveFilters = q.trim() !== '' || platform !== '' || tier !== '' || status !== '' || completion !== '';
   const clearFilters = (): void => {
     setQ('');
     setPlatform('');
     setTier('');
+    setStatus('');
+    setCompletion('');
   };
+  const visibleBooks =
+    books === null
+      ? null
+      : books.filter(
+          (book) =>
+            (status === '' || book.sampleStatus === status) &&
+            completionMatches(book.assessedDimensionCount, completion),
+        );
 
   const handleDelete = async (book: BookSummary): Promise<void> => {
     setDeletingId(book.id);
@@ -206,7 +248,7 @@ export const BooksPage = () => {
     <section>
       <header className="page-head">
         <h1 className="page-title">书目列表</h1>
-        <p className="page-lede">浏览事实源书目与本机正文获取及样本状态，按状态突出下一步主操作。</p>
+        <p className="page-lede">浏览事实源书目、样本状态与标注完成度，按状态突出下一步主操作。</p>
       </header>
 
       <Card>
@@ -243,6 +285,24 @@ export const BooksPage = () => {
               </div>
             </Col>
           </Row>
+          <Row gutter={[16, 12]}>
+            <Col span={7}>
+              <div className="filter-field">
+                <span className="label-text">样本状态</span>
+                <Select value={status} onChange={(value) => setStatus(value as '' | SampleStatus)} options={STATUS_OPTIONS} />
+              </div>
+            </Col>
+            <Col span={7}>
+              <div className="filter-field">
+                <span className="label-text">标注完成度</span>
+                <Select
+                  value={completion}
+                  onChange={(value) => setCompletion(value as CompletionFilter)}
+                  options={COMPLETION_OPTIONS}
+                />
+              </div>
+            </Col>
+          </Row>
           <div className="row">
             <Button onClick={() => setRefreshToken((value) => value + 1)} loading={loading}>
               刷新
@@ -268,7 +328,7 @@ export const BooksPage = () => {
 
       {books === null && !error ? <Alert className="section-alert" type="info" showIcon title="正在读取书目…" /> : null}
 
-      {books !== null && books.length === 0 ? (
+      {visibleBooks !== null && visibleBooks.length === 0 ? (
         hasActiveFilters ? (
           <Alert
             className="section-alert"
@@ -283,23 +343,23 @@ export const BooksPage = () => {
             type="info"
             showIcon
             title="事实源尚无书目"
-            description="榜单是抽样框，需先在榜单页抓取榜单记录并生成书目；已有书目可在「正文获取」中上传或下载正文。"
+            description="榜单是抽样框，需先在榜单页抓取榜单记录并生成书目。"
             action={<LinkButton to="/ranks" kind="primary">去榜单页</LinkButton>}
           />
         )
       ) : null}
 
-      {books !== null && books.length > 0 ? (
+      {visibleBooks !== null && visibleBooks.length > 0 ? (
         <Card>
           <Table<BookSummary>
             className="list-table"
             rowKey="id"
             columns={columns}
-            dataSource={books}
+            dataSource={visibleBooks}
             pagination={false}
             size="small"
             loading={loading}
-            scroll={{ x: 1080 }}
+            scroll={{ x: 1240 }}
           />
         </Card>
       ) : null}

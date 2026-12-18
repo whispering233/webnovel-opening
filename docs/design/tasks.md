@@ -2,17 +2,6 @@
 
 任务卡片规则见根目录 [`AGENTS.md`](../../AGENTS.md)。以下为当前批次待执行卡片。
 
-### T01 后台书目列表统一与导航精简
-- **目标**：一级导航只保留「榜单 · 书目 · 数据体检」；移除 `/novels`、`/annotate` 两个列表页并回落到 `/books`；书目列表合并样本状态六态徽标、`标注完成度` 列与三态样本筛选/完成度筛选及五个图标操作；单书工作区五页与高亮保持不变，相关提示文案改为返回书目列表。
-- **改动范围**：`apps/admin/src/web/App.tsx`、`apps/admin/src/web/router.ts`、`apps/admin/src/web/pages/BooksPage.tsx`、`apps/admin/src/web/pages/NovelListPage.tsx`（删除）、`apps/admin/src/web/pages/AnnotateListPage.tsx`（删除）、`apps/admin/src/web/pages/AnnotatePage.tsx`、`apps/admin/src/web/components/StatusBadge.tsx`、`apps/admin/src/web/router.test.ts`（新增）、`apps/admin/package.json`（测试入口）；不改服务端接口、数据与榜单页。
-- **依赖**：无
-- **验收**：
-  1. `pnpm typecheck`、`pnpm --filter ./apps/admin test`、`pnpm --filter ./apps/admin build` 全绿；`router.test.ts` 断言 `/novels`、`/annotate` 回落到书目列表，`/books/{id}/edit`、`/novels/{id}`、`/novels/{id}/annotate`、`/books/{id}/commentary`、`/novels/{id}/drafts` 仍可路由。
-  2. `BooksPage.tsx` 同时包含样本状态徽标、`标注完成度` 列、关键词/平台/分层/样本状态/标注完成度五类筛选与编辑/正文获取与切章/标注工作台/重新抓取/删除五个操作按钮；`NovelListPage.tsx`、`AnnotateListPage.tsx` 已删除；`App.tsx` 导航项恰为 3 项。
-  3. 搜索确认页面无「返回批注列表」或指向已删除列表的旧文案。
-- **回滚**：`git revert <sha>`；仅前端页面与路由调整，无数据迁移。
-- **参考**：`docs/design/30-admin.md#全局导航与单书工作区`、`docs/design/30-admin.md#书目列表`、`docs/design/test.md#手工验收清单`
-
 ### T02 榜单周期模型、校验与静态站按榜拆分
 - **目标**：数据模型支持 `week` 周期与 `month/day/week` 三种期号格式、`rankFile.snapshotDate` 与无期号快照；`data:check` 校验真实日历日/ISO 周/快照键一致性；提供 Asia/Shanghai 共享日期/周期工具；静态站单书页名次曲线按榜单分节并由纯函数单测覆盖；既有 23 个快照文件零 diff 兼容。
 - **改动范围**：`packages/schema/src/common.ts`、`packages/schema/src/rank.ts`、`packages/schema/src/period.ts`（新建）、`packages/schema/src/check.ts`、`packages/schema/src/index.ts`、`scripts/collect/book-draft.ts`（仅可空期号/新文件字段的类型兼容，绑定逻辑归 T03）、`apps/admin/src/server/rank-service.ts`（仅读取快照文件新字段与可空期号的兼容适配，多周期查询归 T04）、`apps/web/src/lib/rank-chart.ts`（新建）、`apps/web/src/lib/rank-chart.test.ts`（新建）、`apps/web/src/pages/books/[id].astro`、`apps/web/src/components/chart/RankChart.astro`（如需）；不改 `data/library/ranks/*` 既有文件内容。

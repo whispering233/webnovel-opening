@@ -53,7 +53,7 @@ export const sampleReasonText = (reason: string): string => {
     return '下载失败，请重试下载或上传 TXT。';
   }
   if (/data\/raw-novel|meta\.json|本地无获取状态/i.test(trimmed)) {
-    return '本机尚无正文获取状态，可在「正文获取」上传或下载 TXT。';
+    return '本机尚无正文获取状态，可在书目中进入「正文获取与切章」上传或下载 TXT。';
   }
   if (/缺少本机切章样本/u.test(trimmed)) {
     return '尚未完成切章，请先上传或下载正文并切章。';

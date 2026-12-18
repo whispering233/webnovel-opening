@@ -355,8 +355,8 @@ export const AnnotatePage = ({ id }: { id: string }) => {
           description={
             saveSucceeded ? (
               <Space wrap size={8}>
-                <Button size="small" onClick={() => navigate('/annotate')}>
-                  返回批注列表
+                <Button size="small" onClick={() => navigate('/books')}>
+                  返回书目列表
                 </Button>
                 <Button size="small" onClick={() => navigate('/check')}>
                   去数据体检
