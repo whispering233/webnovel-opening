@@ -46,7 +46,11 @@ const main = (): number => {
   };
 
   const result = createBookFromRank({ ...args, libraryRoot }, deps);
-  process.stdout.write(`完成：${result.bookId}（作者 ${result.authorId}）\n`);
+  if (result.status === 'linked') {
+    process.stdout.write(`完成：已绑定已有书目 ${result.bookId}\n`);
+  } else {
+    process.stdout.write(`完成：${result.bookId}（作者 ${result.authorId ?? '—'}）\n`);
+  }
   return 0;
 };
 

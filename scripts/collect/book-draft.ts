@@ -26,8 +26,9 @@ export type BookDraftOptions = {
 };
 
 export type BookDraftResult = {
+  status: 'created' | 'linked';
   bookId: string;
-  authorId: string;
+  authorId: string | null;
   authorCreated: boolean;
   platformBookId: string;
   periodKey: string;
@@ -137,6 +138,36 @@ const prepareRankBackfills = (input: {
   return pending;
 };
 
+const linkExistingBook = (input: {
+  bookId: string;
+  platformId: string;
+  platformBookId: string;
+  periodKey: string;
+  platforms: ReturnType<typeof platformsFileSchema.parse>;
+  deps: BookDraftDeps;
+}): BookDraftResult => {
+  const backfilled = prepareRankBackfills({
+    platformId: input.platformId,
+    platformBookId: input.platformBookId,
+    bookId: input.bookId,
+    platforms: input.platforms,
+    deps: input.deps,
+  });
+  for (const pending of backfilled) {
+    input.deps.writeFile(pending.path, pending.content);
+  }
+  input.deps.log(`已绑定已有书目 ${input.bookId}（回填榜单 bookId：${backfilled.length} 个文件）`);
+  return {
+    status: 'linked',
+    bookId: input.bookId,
+    authorId: null,
+    authorCreated: false,
+    platformBookId: input.platformBookId,
+    periodKey: input.periodKey,
+    backfilledRankFiles: backfilled.map((entry) => entry.path),
+  };
+};
+
 export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDeps): BookDraftResult => {
   const { libraryRoot, slug } = options;
   if (!/^[a-z0-9-]{1,40}$/u.test(slug)) {
@@ -180,12 +211,44 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
   const platformId = board.platformId;
 
   const bookPath = join(libraryRoot, 'books', `${slug}.json`);
-  if (deps.readFile(bookPath) !== null) {
-    throw new BookDraftError('exists', `书目文件已存在：${slug}（不覆盖人工录入的书目）`);
+  const existingRaw = deps.readFile(bookPath);
+  if (existingRaw !== null) {
+    let existingId: string | null = null;
+    try {
+      const parsedExisting = bookFileSchema.safeParse(JSON.parse(existingRaw));
+      if (
+        parsedExisting.success &&
+        parsedExisting.data.book.id === slug &&
+        parsedExisting.data.book.platformId === platformId &&
+        parsedExisting.data.book.platformBookId === record.platformBookId
+      ) {
+        existingId = slug;
+      }
+    } catch {
+      existingId = null;
+    }
+    if (existingId === null) {
+      throw new BookDraftError('exists', `书目文件 ${slug} 已存在但平台书号不一致或无法解析，无法绑定`);
+    }
+    return linkExistingBook({
+      bookId: existingId,
+      platformId,
+      platformBookId: record.platformBookId,
+      periodKey: record.periodKey ?? '',
+      platforms,
+      deps,
+    });
   }
   const owner = findExistingBookOwner(platformId, record.platformBookId, deps);
   if (owner !== null) {
-    throw new BookDraftError('exists', `已有同平台书籍书目 ${owner}（${platformId}/${record.platformBookId}），不覆盖`);
+    return linkExistingBook({
+      bookId: owner,
+      platformId,
+      platformBookId: record.platformBookId,
+      periodKey: record.periodKey ?? '',
+      platforms,
+      deps,
+    });
   }
 
   const authorsPath = join(libraryRoot, 'authors.json');
@@ -270,6 +333,7 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
   }
 
   return {
+    status: 'created',
     bookId: slug,
     authorId: matched.author.id,
     authorCreated: matched.created,

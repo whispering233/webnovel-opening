@@ -24,7 +24,7 @@ const categoryOf = (issue: Issue): SectionName => {
   if (/累计坐标|坐标|偏移/.test(message)) return 'coordinates';
   if (/引文/.test(message)) return 'quotes';
   if (/sha256|指纹|字符数|charLength|charCount|cumulativeCharCount|本机章节|本机累计/.test(message)) return 'fingerprints';
-  if (/悬空|不存在|重复|单值维度|未声明/.test(message)) return 'references';
+  if (/悬空|不存在|重复|单值维度|未声明|可绑定但未绑定/.test(message)) return 'references';
   return 'schema';
 };
 

@@ -46,6 +46,7 @@ const SOURCE_ORDER: RankRecord['sourceKind'][] = ['api', 'crawl', 'manual'];
 
 const BatchDraftResults = ({ results, latestPeriod }: { results: BookDraftItemResult[]; latestPeriod: string | null }) => {
   const created = results.filter((item) => item.status === 'created');
+  const linked = results.filter((item) => item.status === 'linked');
   const skipped = results.filter((item) => item.status === 'skipped');
   const failed = results.filter((item) => item.status === 'failed');
   const detailItems = [];
@@ -87,13 +88,24 @@ const BatchDraftResults = ({ results, latestPeriod }: { results: BookDraftItemRe
         字段取自所有已采快照中的最新一期（{latestPeriod ?? '—'}）；不自动补齐元数据。
       </p>
       <p>
-        成功 {created.length} 条 / 跳过 {skipped.length} 条 / 失败 {failed.length} 条。
+        成功 {created.length} 条 / 已绑定 {linked.length} 条 / 跳过 {skipped.length} 条 / 失败 {failed.length} 条。
       </p>
       {created.length > 0 ? (
         <ul className="list-clean">
           {created.map((item, index) => (
             <li key={`${item.platformId}-${item.platformBookId}-${item.slug}-${index}`}>
               <strong>平台书号：{item.platformBookId}</strong>：已创建（来源期 {item.periodKey ?? latestPeriod ?? '—'}）
+              {' · '}
+              <LinkButton to={`/books/${encodeURIComponent(item.slug)}/edit`}>打开书目</LinkButton>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {linked.length > 0 ? (
+        <ul className="list-clean">
+          {linked.map((item, index) => (
+            <li key={`${item.platformId}-${item.platformBookId}-${item.slug}-${index}`}>
+              <strong>平台书号：{item.platformBookId}</strong>：已绑定已有书目（来源期 {item.periodKey ?? latestPeriod ?? '—'}）
               {' · '}
               <LinkButton to={`/books/${encodeURIComponent(item.slug)}/edit`}>打开书目</LinkButton>
             </li>
@@ -115,6 +127,18 @@ const SingleDraftResult = ({ item, latestPeriod }: { item: BookDraftItemResult; 
         title="已生成书目草稿"
         description={`字段取自最新已采快照期 ${item.periodKey ?? latestPeriod ?? '—'}。`}
         action={<LinkButton to={`/books/${encodeURIComponent(item.slug)}/edit`}>去补齐元数据</LinkButton>}
+      />
+    );
+  }
+  if (item.status === 'linked') {
+    return (
+      <Alert
+        className="section-alert"
+        type="success"
+        showIcon
+        title="已绑定已有书目"
+        description={`已为已有书目回填榜单绑定（字段取自最新已采快照期 ${item.periodKey ?? latestPeriod ?? '—'}）。`}
+        action={<LinkButton to={`/books/${encodeURIComponent(item.slug)}/edit`}>打开书目</LinkButton>}
       />
     );
   }
@@ -320,7 +344,7 @@ export const SnapshotView = () => {
       const item = data.results[0];
       if (!item) throw new Error('未返回生成结果，请重试');
       setSingleResult(item);
-      if (item.status === 'created') setReloadToken((value) => value + 1);
+      if (item.status === 'created' || item.status === 'linked') setReloadToken((value) => value + 1);
     } catch (requestError: unknown) {
       setSingleError(requestError);
     } finally {

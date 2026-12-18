@@ -304,7 +304,7 @@ export type GenerateBookResult = {
   platformBookId: string;
   platformId: string;
   slug: string;
-  status: 'created' | 'skipped' | 'failed';
+  status: 'created' | 'linked' | 'skipped' | 'failed';
   code?: string;
   reason?: string;
   periodKey?: string;
@@ -393,9 +393,9 @@ export const generateBooksFromRank = (input: {
         platformBookId: created.platformBookId,
         platformId,
         slug: created.bookId,
-        status: 'created',
+        status: created.status,
         periodKey: created.periodKey,
-        authorId: created.authorId,
+        ...(created.authorId === null ? {} : { authorId: created.authorId }),
       });
     } catch (error) {
       if (error instanceof BookDraftError && error.code === 'exists') {

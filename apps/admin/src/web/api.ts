@@ -237,7 +237,7 @@ export type BookDraftItemResult = {
   platformBookId: string;
   platformId: string;
   slug: string;
-  status: 'created' | 'skipped' | 'failed';
+  status: 'created' | 'linked' | 'skipped' | 'failed';
   code?: string;
   reason?: string;
   periodKey?: string;

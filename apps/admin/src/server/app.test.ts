@@ -1020,11 +1020,31 @@ test('从榜单生成书目 API 与 bookId 回填', async () => {
     assert.equal(nov.records.find((record) => record.platformBookId === '999')?.bookId, 'custom-book');
     assert.equal(nov.records.find((record) => record.platformBookId === '888')?.bookId, null);
 
-    const skipped = dataOf<{ results: Array<{ status: string; reason?: string }> }>(
+    const octUnlinked = JSON.parse(readFileSync(join(ranksDir, 'qidian-monthly-ticket-2026-10.json'), 'utf8')) as { records: RankRecord[] };
+    octUnlinked.records[0] = { ...octUnlinked.records[0]!, bookId: null };
+    writeFileSync(join(ranksDir, 'qidian-monthly-ticket-2026-10.json'), `${JSON.stringify(octUnlinked, null, 2)}\n`, 'utf8');
+    const checkBefore = dataOf<Record<string, { items: Array<{ message: string }> }>>(await jsonCall(app, '/api/check'));
+    assert.ok(checkBefore.references?.items.some((item) => item.message.includes('可绑定但未绑定')));
+    assert.equal(checkBefore.schema?.items.some((item) => item.message.includes('可绑定但未绑定')), false);
+
+    const linked = dataOf<{
+      results: Array<{ status: string; slug: string; periodKey?: string; authorId?: string; reason?: string }>;
+    }>(
       await jsonCall(app, '/api/books/from-rank', postJson({ items: [{ platformId: 'qidian', platformBookId: '1050460263', slug: 'another-slug' }] })),
     );
-    assert.equal(skipped.results[0]?.status, 'skipped');
-    assert.ok(skipped.results[0]?.reason?.includes('qidian-1050460263'));
+    assert.equal(linked.results[0]?.status, 'linked');
+    assert.equal(linked.results[0]?.slug, 'qidian-1050460263');
+    assert.equal(linked.results[0]?.periodKey, '2026-11');
+    assert.equal(linked.results[0]?.authorId, undefined);
+    assert.equal(existsSync(join(root, 'data/library/books/another-slug.json')), false);
+    const octAfter = JSON.parse(readFileSync(join(ranksDir, 'qidian-monthly-ticket-2026-10.json'), 'utf8')) as { records: RankRecord[] };
+    assert.equal(octAfter.records[0]?.bookId, 'qidian-1050460263');
+
+    const slugConflict = dataOf<{ results: Array<{ status: string; reason?: string }> }>(
+      await jsonCall(app, '/api/books/from-rank', postJson({ items: [{ platformId: 'qidian', platformBookId: '888', slug: 'custom-book' }] })),
+    );
+    assert.equal(slugConflict.results[0]?.status, 'skipped');
+    assert.ok(slugConflict.results[0]?.reason?.includes('custom-book'));
 
     const view = dataOf<{ records: RankRecord[]; books: Array<{ id: string; title: string; sourceUrl: string | null }> }>(
       await jsonCall(app, '/api/ranks?period=2026-11'),
