@@ -32,7 +32,7 @@
     "sourceKind": "api",
     "sourceUrl": "https://daosearch.io/qidian/book/1010868264/lord-of-mysteries",
     "createdAt": "2026-12-15",
-    "updatedAt": "2026-12-16",
+    "updatedAt": "2026-12-18",
     "notes": "由榜单快照生成，待人工确认"
   },
   "authors": [
@@ -42,35 +42,565 @@
       "order": 1
     }
   ],
-  "novelSource": null,
-  "chapters": [],
+  "novelSource": {
+    "acquiredFrom": "qishuxia",
+    "acquiredAt": "2026-12-18",
+    "rawFileName": "qidian-1010868264.txt",
+    "rawSha256": "15afb4a0587a04f01ea25975e6f142ec89bf9888d43a99c406b4031164744c24",
+    "encoding": "gb18030",
+    "chapterCount": 30,
+    "totalCharCount": 100931,
+    "sampledChapterCount": 30,
+    "sampledCharCount": 100925,
+    "droppedLineCount": 1102,
+    "rawCleanRuleVersion": "raw-clean-v1",
+    "splitRuleVersion": "split-v3",
+    "splitPolicy": {
+      "dropLeadingLines": 0,
+      "excludedLines": [],
+      "manualBoundaries": []
+    },
+    "notes": null
+  },
+  "chapters": [
+    {
+      "index": 1,
+      "title": "绯红",
+      "charCount": 2430,
+      "charLength": 2501,
+      "cumulativeCharCount": 2430,
+      "sha256": "f62e6b44432bebed930502d4016fe8686df6c9af8243acc5e304c5b84aa53faf",
+      "fileName": "01.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.021,
+        "paragraphCount": 69,
+        "avgSentenceLength": 27.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 2,
+      "title": "情况",
+      "charCount": 3168,
+      "charLength": 3246,
+      "cumulativeCharCount": 5598,
+      "sha256": "dc57961cac19a47a57b80aef3662c4b98b95ec789e59b74173a8b6ef6a245ced",
+      "fileName": "02.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.098,
+        "paragraphCount": 76,
+        "avgSentenceLength": 33.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 3,
+      "title": "梅丽莎",
+      "charCount": 3105,
+      "charLength": 3179,
+      "cumulativeCharCount": 8703,
+      "sha256": "93bd96aa7084d4773c3116980b8e60ce63d050f995b678251f1ef29457987ede",
+      "fileName": "03.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.09,
+        "paragraphCount": 72,
+        "avgSentenceLength": 37.1,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 4,
+      "title": "占卜",
+      "charCount": 3823,
+      "charLength": 3930,
+      "cumulativeCharCount": 12526,
+      "sha256": "0780c1f92df84231ca1cfa7e8064693a9fcdab61faddabcb4a3683fac0b3bda1",
+      "fileName": "04.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.117,
+        "paragraphCount": 105,
+        "avgSentenceLength": 32.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 5,
+      "title": "仪式",
+      "charCount": 3267,
+      "charLength": 3386,
+      "cumulativeCharCount": 15793,
+      "sha256": "a24956192c62df5f00097300373c42b89a126b667af37215f682bc351b0b1ee8",
+      "fileName": "05.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.149,
+        "paragraphCount": 117,
+        "avgSentenceLength": 24.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 6,
+      "title": "非凡者",
+      "charCount": 3363,
+      "charLength": 3456,
+      "cumulativeCharCount": 19156,
+      "sha256": "4d21f9b0afa68fb898995def9e75cc46a01e95c2d247bfab8c440beacd12818e",
+      "fileName": "06.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.36,
+        "paragraphCount": 91,
+        "avgSentenceLength": 35,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 7,
+      "title": "代号",
+      "charCount": 3263,
+      "charLength": 3357,
+      "cumulativeCharCount": 22419,
+      "sha256": "863bc2f941b3c26fed91b517a611e379d6b76bf71d058389a8ab030395957dfd",
+      "fileName": "07.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.371,
+        "paragraphCount": 92,
+        "avgSentenceLength": 31.8,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 8,
+      "title": "新的时代",
+      "charCount": 4412,
+      "charLength": 4554,
+      "cumulativeCharCount": 26831,
+      "sha256": "445b05510c328ac825c706c11073691a8bc9cb01737c8b327ce04ac60aed7d30",
+      "fileName": "08.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.214,
+        "paragraphCount": 139,
+        "avgSentenceLength": 27.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 9,
+      "title": "笔记",
+      "charCount": 3840,
+      "charLength": 3927,
+      "cumulativeCharCount": 30671,
+      "sha256": "b89a2bf4c1fec82548032df636bc1fe68319a765dd261056fb437b9e9774c599",
+      "fileName": "09.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.353,
+        "paragraphCount": 85,
+        "avgSentenceLength": 33.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 10,
+      "title": "常态",
+      "charCount": 3112,
+      "charLength": 3209,
+      "cumulativeCharCount": 33783,
+      "sha256": "9d43cb98b3650aa46c3cc3cba6d44c9777ebc76c91d5a3c147084777001b035a",
+      "fileName": "10.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.249,
+        "paragraphCount": 95,
+        "avgSentenceLength": 26.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 11,
+      "title": "真正的厨艺",
+      "charCount": 3068,
+      "charLength": 3155,
+      "cumulativeCharCount": 36851,
+      "sha256": "85658cefbd7d1d35cc5d4779234b6cadb33abe8565007e30a4dafe0773f8d09b",
+      "fileName": "11.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.156,
+        "paragraphCount": 85,
+        "avgSentenceLength": 26,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 12,
+      "title": "再次上门",
+      "charCount": 2793,
+      "charLength": 2887,
+      "cumulativeCharCount": 39644,
+      "sha256": "5950a6583845a7bec55a950d473bc92e76ab46c14f94b8bd12dfaedd1f9458ff",
+      "fileName": "12.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.26,
+        "paragraphCount": 92,
+        "avgSentenceLength": 25.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 13,
+      "title": "值夜者",
+      "charCount": 3076,
+      "charLength": 3170,
+      "cumulativeCharCount": 42720,
+      "sha256": "68b6206171abfb57635f2edc5839c2f2531af380666cfc529536d5bd08750337",
+      "fileName": "13.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.462,
+        "paragraphCount": 92,
+        "avgSentenceLength": 27.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 14,
+      "title": "通灵者",
+      "charCount": 3835,
+      "charLength": 3947,
+      "cumulativeCharCount": 46555,
+      "sha256": "4f9c027fc92c6c5a352f1671235674534650022d8ae96c8c739046b69d3f108b",
+      "fileName": "14.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.367,
+        "paragraphCount": 110,
+        "avgSentenceLength": 28.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 15,
+      "title": "邀请",
+      "charCount": 2744,
+      "charLength": 2817,
+      "cumulativeCharCount": 49299,
+      "sha256": "f72f0e7aacb9b9fb4df15cb1629083793aaf02aa2b81a246637039e454c60a43",
+      "fileName": "15.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.567,
+        "paragraphCount": 71,
+        "avgSentenceLength": 35.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 16,
+      "title": "狗拿耗子",
+      "charCount": 4453,
+      "charLength": 4591,
+      "cumulativeCharCount": 53752,
+      "sha256": "a7880da3292d112c142677f29eafaef65f7e025db18d2db06eb6c409c4233654",
+      "fileName": "16.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.198,
+        "paragraphCount": 136,
+        "avgSentenceLength": 29.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 17,
+      "title": "特殊行动部",
+      "charCount": 3392,
+      "charLength": 3479,
+      "cumulativeCharCount": 57144,
+      "sha256": "516904ebc9f1b4cbf631f27e938997e7afa662476381f77760824b329b8f4acd",
+      "fileName": "17.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.345,
+        "paragraphCount": 85,
+        "avgSentenceLength": 26.4,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 18,
+      "title": "起源和原因",
+      "charCount": 3348,
+      "charLength": 3414,
+      "cumulativeCharCount": 60492,
+      "sha256": "c50eb91cb24f8d3225027d94915e750de097ddbb349324a2d45f9854fef88e5b",
+      "fileName": "18.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.609,
+        "paragraphCount": 64,
+        "avgSentenceLength": 44.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 19,
+      "title": "封印物",
+      "charCount": 3504,
+      "charLength": 3567,
+      "cumulativeCharCount": 63996,
+      "sha256": "e15c1f20ea8eb76dcab299eb576d688f928cd79462dbe90234818aac6696a5b0",
+      "fileName": "19.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.623,
+        "paragraphCount": 61,
+        "avgSentenceLength": 44.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 20,
+      "title": "健忘的邓恩",
+      "charCount": 4136,
+      "charLength": 4264,
+      "cumulativeCharCount": 68132,
+      "sha256": "d76146462a4ac35661617dea673e860aba5ef88da3d9f089df24f522b78b2414",
+      "fileName": "20.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.399,
+        "paragraphCount": 126,
+        "avgSentenceLength": 24.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 21,
+      "title": "他乡遇故知",
+      "charCount": 3208,
+      "charLength": 3294,
+      "cumulativeCharCount": 71340,
+      "sha256": "b32197c0dbb48873146916a5b21560c3f5adc1c66774214eb757848c333bf290",
+      "fileName": "21.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.503,
+        "paragraphCount": 84,
+        "avgSentenceLength": 29.3,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 22,
+      "title": "序列起始",
+      "charCount": 2859,
+      "charLength": 2927,
+      "cumulativeCharCount": 74199,
+      "sha256": "445d77c948359f6b37684d0c389948b94debdf50b581525cd99d941f030900bc",
+      "fileName": "22.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.5,
+        "paragraphCount": 64,
+        "avgSentenceLength": 29.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 23,
+      "title": "副手武器",
+      "charCount": 3281,
+      "charLength": 3373,
+      "cumulativeCharCount": 77480,
+      "sha256": "c6e9da313f27ff8ec9444007f707de1228c60e2c54af1fa05c9dc83ffd2de9c4",
+      "fileName": "23.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.257,
+        "paragraphCount": 90,
+        "avgSentenceLength": 27.8,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 24,
+      "title": "节俭持家",
+      "charCount": 3380,
+      "charLength": 3460,
+      "cumulativeCharCount": 80860,
+      "sha256": "0c8972586c303ee2592daebd23cb82e6200d99cd2c07aa077999f6c8f8953644",
+      "fileName": "24.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.389,
+        "paragraphCount": 78,
+        "avgSentenceLength": 30.6,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 25,
+      "title": "教堂",
+      "charCount": 3473,
+      "charLength": 3582,
+      "cumulativeCharCount": 84333,
+      "sha256": "68792451671b40b272891cd50f6f4fa136154bc627227c9bc857d85ff7908739",
+      "fileName": "25.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.198,
+        "paragraphCount": 107,
+        "avgSentenceLength": 28.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 26,
+      "title": "练习",
+      "charCount": 3537,
+      "charLength": 3651,
+      "cumulativeCharCount": 87870,
+      "sha256": "52fc919ed4786c79b0d7a388d76d53ae6bbeb9ee1ad98a3e0f7d74d5a69c8ce9",
+      "fileName": "26.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.194,
+        "paragraphCount": 112,
+        "avgSentenceLength": 25.5,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 27,
+      "title": "兄妹三人的晚餐",
+      "charCount": 3089,
+      "charLength": 3175,
+      "cumulativeCharCount": 90959,
+      "sha256": "527bca90548249396f036a41a16eaaf8a531d9992d65c7da5f16d5a7ef7ae945",
+      "fileName": "27.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.243,
+        "paragraphCount": 84,
+        "avgSentenceLength": 29.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 28,
+      "title": "密修会",
+      "charCount": 2988,
+      "charLength": 3066,
+      "cumulativeCharCount": 93947,
+      "sha256": "3cb51c7f257c8e84e143222b51f941948033ba1016cb88fde71bf707d3ae055e",
+      "fileName": "28.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.414,
+        "paragraphCount": 75,
+        "avgSentenceLength": 39.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 29,
+      "title": "职业和住房都是严肃的事情",
+      "charCount": 3344,
+      "charLength": 3416,
+      "cumulativeCharCount": 97291,
+      "sha256": "af30da0ddca388c0b13b176a90d88621b19747bbd705e657e1c8d73b11454f63",
+      "fileName": "29.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.528,
+        "paragraphCount": 70,
+        "avgSentenceLength": 37.5,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 30,
+      "title": "新的开始",
+      "charCount": 3634,
+      "charLength": 3734,
+      "cumulativeCharCount": 100925,
+      "sha256": "0b891cf1e1869c32c3db07df1a4e365d70dbacd8c58acacc622b66f0ee4ce339",
+      "fileName": "30.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.31,
+        "paragraphCount": 98,
+        "avgSentenceLength": 32.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    }
+  ],
   "observations": [],
   "evidences": [],
   "metrics": [
     {
       "metricKey": "monthly_votes",
-      "value": 20518,
+      "value": 21945,
       "unit": null,
       "period": "month",
-      "observedAt": "2026-12-15T15:28:10Z",
+      "observedAt": "2026-12-16T21:20:36Z",
       "sourceKind": "api",
       "sourceUrl": "https://daosearch.io/qidian/book/1010868264/lord-of-mysteries"
     },
     {
       "metricKey": "recommendation_votes",
-      "value": 37643755,
+      "value": 37649679,
       "unit": null,
       "period": "all_time",
-      "observedAt": "2026-12-15T15:28:10Z",
+      "observedAt": "2026-12-16T21:20:36Z",
       "sourceKind": "api",
       "sourceUrl": "https://daosearch.io/qidian/book/1010868264/lord-of-mysteries"
     },
     {
       "metricKey": "fans",
-      "value": 38612280,
+      "value": 38636184,
       "unit": null,
       "period": "all_time",
-      "observedAt": "2026-12-15T15:28:10Z",
+      "observedAt": "2026-12-16T21:20:36Z",
       "sourceKind": "api",
       "sourceUrl": "https://daosearch.io/qidian/book/1010868264/lord-of-mysteries"
     }
