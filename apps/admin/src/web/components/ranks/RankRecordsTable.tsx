@@ -1,23 +1,23 @@
 import type { MouseEvent } from 'react';
 import { Button, Card, Table, Tag, type TableProps } from 'antd';
 import { BookOutlined, FileAddOutlined } from '@ant-design/icons';
-import type { RankRecord } from '@webnovel/schema';
-import type { RankSnapshotBook } from '../../api.ts';
+import type { RankRecordView, RankSnapshotBook } from '../../api.ts';
 import { navigate } from '../../router.ts';
 import { formatBusinessTime } from '../StatusBadge.tsx';
 import { bookPlatformKey, sourceAbbr, sourceLabel, statusLabel } from './rank-display.ts';
 
 type RankRecordsTableProps = {
-  periodKey: string;
+  snapshotKey: string;
+  snapshotDateMode?: boolean;
   totalCount: number;
-  records: RankRecord[];
+  records: RankRecordView[];
   books: RankSnapshotBook[];
   platformId: string;
   capturedAt: string | null;
   sourceSummary: string | null;
   multiSourceBookIds: Set<string>;
   generatingKey: string | null;
-  onGenerate: (record: RankRecord) => void;
+  onGenerate: (record: RankRecordView) => void;
 };
 
 const BookOpenLink = ({ to, label }: { to: string; label: string }) => {
@@ -39,7 +39,8 @@ const BookOpenLink = ({ to, label }: { to: string; label: string }) => {
 };
 
 export const RankRecordsTable = ({
-  periodKey,
+  snapshotKey,
+  snapshotDateMode = false,
   totalCount,
   records,
   books,
@@ -51,7 +52,7 @@ export const RankRecordsTable = ({
   onGenerate,
 }: RankRecordsTableProps) => {
   const bookMap = new Map(books.map((book) => [book.id, book]));
-  const columns: TableProps<RankRecord>['columns'] = [
+  const columns: TableProps<RankRecordView>['columns'] = [
     {
       title: '名次',
       key: 'rank',
@@ -149,7 +150,7 @@ export const RankRecordsTable = ({
   return (
     <Card
       className="ranks-table-card"
-      title={`${periodKey} 快照`}
+      title={`${snapshotKey} 快照${snapshotDateMode ? '（无固定周期）' : ''}`}
       extra={
         <span className="muted small">
           {records.length === totalCount ? `共 ${totalCount} 条` : `筛选 ${records.length} / ${totalCount} 条`}
@@ -158,8 +159,8 @@ export const RankRecordsTable = ({
       }
     >
       {sourceSummary ? <p className="small muted ranks-source-summary">{sourceSummary}</p> : null}
-      <Table<RankRecord>
-        rowKey={(record) => `${platformId}:${record.platformBookId}:${record.sourceKind}:${record.capturedAt}`}
+      <Table<RankRecordView>
+        rowKey={(record) => `${platformId}:${record.platformBookId}:${record.snapshotDate ?? ''}:${record.sourceKind}:${record.capturedAt}`}
         columns={columns}
         dataSource={records}
         pagination={false}

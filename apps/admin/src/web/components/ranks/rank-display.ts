@@ -36,9 +36,19 @@ export const periodTypeLabel = (periodType: string): string => PERIOD_TYPE_LABEL
 
 export const boardOptionLabel = (platformName: string, boardName: string): string => `${platformName} · ${boardName}`;
 
-export const previousMonthValue = (now: Date = new Date()): string => {
-  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  return `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}`;
+export const isoWeekToDateKey = (weekKey: string): string => {
+  const match = /^(\d{4})-W(\d{2})$/u.exec(weekKey);
+  if (!match) return '';
+  const year = Number(match[1]);
+  const week = Number(match[2]);
+  const jan4 = new Date(0);
+  jan4.setUTCHours(0, 0, 0, 0);
+  jan4.setUTCFullYear(year, 0, 4);
+  const weekday = jan4.getUTCDay() || 7;
+  const weekOneMonday = new Date(jan4.getTime());
+  weekOneMonday.setUTCDate(jan4.getUTCDate() - weekday + 1);
+  weekOneMonday.setUTCDate(weekOneMonday.getUTCDate() + (week - 1) * 7);
+  return `${String(weekOneMonday.getUTCFullYear()).padStart(4, '0')}-${String(weekOneMonday.getUTCMonth() + 1).padStart(2, '0')}-${String(weekOneMonday.getUTCDate()).padStart(2, '0')}`;
 };
 
 export const bookPlatformKey = (platformId: string, platformBookId: string): string => `${platformId}:${platformBookId}`;

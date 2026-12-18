@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Col, Collapse, Input, Row, Select, Table, Typography, type TableProps } from 'antd';
-import type { RankRecord } from '@webnovel/schema';
-import type { RankHistoryBoard, RankHistoryData } from '../../api.ts';
+import type { RankHistoryBoard, RankHistoryData, RankRecordView } from '../../api.ts';
 import { getRankHistory } from '../../api.ts';
 import { ErrorNotice } from '../ErrorNotice.tsx';
 import { LinkButton } from '../NavLink.tsx';
@@ -9,13 +8,13 @@ import { formatBusinessTime, platformLabel } from '../StatusBadge.tsx';
 import { boardOptionLabel, sourceLabel } from './rank-display.ts';
 import { RankHistoryChart } from './RankHistoryChart.tsx';
 
-const detailColumns: TableProps<RankRecord>['columns'] = [
+const detailColumns: TableProps<RankRecordView>['columns'] = [
   {
     title: '期号',
     dataIndex: 'periodKey',
     key: 'periodKey',
     width: 100,
-    render: (_, record) => record.periodKey ?? '—',
+    render: (_, record) => record.snapshotDate ?? record.periodKey ?? '—',
   },
   {
     title: '名次',
@@ -52,12 +51,12 @@ const buildBoardFilterOptions = (boards: RankHistoryBoard[]) => {
 };
 
 const groupRecordsByBoard = (
-  records: RankRecord[],
+  records: RankRecordView[],
   boards: RankHistoryBoard[],
-): Array<{ board: RankHistoryBoard; records: RankRecord[] }> => {
+): Array<{ board: RankHistoryBoard; records: RankRecordView[] }> => {
   const boardMap = new Map(boards.map((board) => [board.id, board]));
   const order = new Map(boards.map((board, index) => [board.id, index]));
-  const grouped = new Map<string, RankRecord[]>();
+  const grouped = new Map<string, RankRecordView[]>();
   for (const record of records) {
     const list = grouped.get(record.boardId) ?? [];
     list.push(record);
@@ -73,7 +72,11 @@ const groupRecordsByBoard = (
       const known = boardMap.get(boardId);
       if (known) return { board: known, records: boardRecords };
       const periods = [
-        ...new Set(boardRecords.map((record) => record.periodKey).filter((key): key is string => key !== null)),
+        ...new Set(
+          boardRecords
+            .map((record) => record.snapshotDate ?? record.periodKey)
+            .filter((key): key is string => key !== null),
+        ),
       ].sort();
       return {
         board: { id: boardId, platformId: '', platformName: '', name: boardId, periodType: 'unknown', periods },
@@ -82,10 +85,14 @@ const groupRecordsByBoard = (
     });
 };
 
-const BookBoardSection = ({ board, records }: { board: RankHistoryBoard; records: RankRecord[] }) => (
+const BookBoardSection = ({ board, records }: { board: RankHistoryBoard; records: RankRecordView[] }) => (
   <section className="rank-history-section">
     <Typography.Text strong>{boardOptionLabel(board.platformName, board.name)}</Typography.Text>
-    <RankHistoryChart periods={board.periods} records={records} />
+    <RankHistoryChart
+      periods={board.periods}
+      records={records}
+      snapshotDateMode={board.periodType === 'rolling' || board.periodType === 'unknown'}
+    />
     <Collapse
       ghost
       size="small"
@@ -95,9 +102,9 @@ const BookBoardSection = ({ board, records }: { board: RankHistoryBoard; records
           label: `数据明细（${records.length} 条）`,
           children: (
             <div className="table-wrap history-table">
-              <Table<RankRecord>
+              <Table<RankRecordView>
                 rowKey={(record) =>
-                  `${board.id}-${record.platformBookId}-${record.periodKey ?? ''}-${record.sourceKind}-${record.capturedAt}`
+                  `${board.id}-${record.platformBookId}-${record.snapshotDate ?? record.periodKey ?? ''}-${record.sourceKind}-${record.capturedAt}`
                 }
                 columns={detailColumns}
                 dataSource={records}

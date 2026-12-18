@@ -180,6 +180,8 @@ export type CheckData = {
   corpus: CheckSection;
 };
 
+export type RankRecordView = RankRecord & { snapshotDate: string | null };
+
 export type RankBoard = {
   id: string;
   platformId: string;
@@ -206,8 +208,9 @@ export type RanksData = {
   platforms: PlatformStatus[];
   boardId: string;
   periodKey: string | null;
+  snapshotDate: string | null;
   periods: string[];
-  records: RankRecord[];
+  records: RankRecordView[];
   books: RankSnapshotBook[];
 };
 
@@ -218,7 +221,7 @@ export type RankHistoryBookView = {
   platformTitle: string | null;
   platformAuthorName: string | null;
   sourceUrl: string | null;
-  records: RankRecord[];
+  records: RankRecordView[];
 };
 
 export type RankHistoryBoard = {
@@ -239,9 +242,29 @@ export type RankHistoryData = {
 
 export type RankCollectOutcome = {
   boardId: string;
-  periodKey: string;
+  periodKey: string | null;
+  snapshotDate: string | null;
   status: 'written' | 'unchanged';
   recordCount: number;
+};
+
+export type RankManualRecordInput = {
+  rank: number | null;
+  rankBucket: 'top10' | 'top100' | null;
+  platformBookId: string;
+  platformTitle?: string | null;
+  platformAuthorId?: string | null;
+  platformAuthorName?: string | null;
+  platformCategory?: string[];
+  platformStatus: 'serializing' | 'completed' | 'unknown';
+};
+
+export type RankManualResult = {
+  boardId: string;
+  periodKey: string | null;
+  snapshotDate: string | null;
+  manualRecordCount: number;
+  boundCount: number;
 };
 
 export type BookDraftItemResult = {
@@ -460,8 +483,15 @@ export const getRankHistory = (q: string, board?: string): Promise<RankHistoryDa
   return apiFetch<RankHistoryData>(`/ranks/history?${search.toString()}`);
 };
 
-export const collectRank = (payload: { boardId: string; period: string; confirmShrink?: boolean }): Promise<RankCollectOutcome> =>
+export const collectRank = (payload: { boardId: string; period?: string; confirmShrink?: boolean }): Promise<RankCollectOutcome> =>
   apiFetch<RankCollectOutcome>('/ranks/collect', jsonInit('POST', payload));
+
+export const saveManualRank = (payload: {
+  boardId: string;
+  period?: string;
+  records: RankManualRecordInput[];
+}): Promise<RankManualResult> =>
+  apiFetch<RankManualResult>('/ranks/manual', jsonInit('PUT', payload));
 
 export const createBookDraftsFromRank = (
   items: Array<{ platformId: string; platformBookId: string; slug?: string }>,

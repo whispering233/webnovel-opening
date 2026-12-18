@@ -52,6 +52,20 @@ test('名次曲线：多来源按 api > crawl > manual 取主记录', () => {
   assert.deepEqual(series.points, [{ periodKey: '2026-11', rank: 3, sourceKind: 'api' }]);
 });
 
+test('名次曲线：滚动/无周期记录使用 snapshotDate 作为快照键', () => {
+  const dated = (snapshotDate: string, over: Partial<RankRecord>) => ({ ...record(over), snapshotDate });
+  const series = buildRankChartSeries(
+    ['2026-12-14', '2026-12-15', '2026-12-16'],
+    [
+      dated('2026-12-14', { periodType: 'unknown', periodKey: null, rank: 1 }),
+      dated('2026-12-16', { periodType: 'unknown', periodKey: null, rank: 2 }),
+    ],
+  );
+  assert.deepEqual(series.points.map((point) => point.periodKey), ['2026-12-14', '2026-12-16']);
+  assert.equal(series.segments.length, 2);
+  assert.equal(series.segments.every((segment) => segment.length === 1), true);
+});
+
 test('名次曲线：主记录 rank=null 不画点且单点/空数据规则正确', () => {
   const nullSeries = buildRankChartSeries(['2026-11'], [
     record({ periodKey: '2026-11', rank: null, rankBucket: 'top10', sourceKind: 'api' }),

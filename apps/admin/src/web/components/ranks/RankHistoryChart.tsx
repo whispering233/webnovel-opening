@@ -1,9 +1,10 @@
-import type { RankRecord } from '@webnovel/schema';
+import type { RankRecordView } from '../../api.ts';
 import { buildRankChartSeries, type RankChartPoint } from './rank-history-chart.ts';
 
 type RankHistoryChartProps = {
   periods: string[];
-  records: RankRecord[];
+  records: RankRecordView[];
+  snapshotDateMode?: boolean;
 };
 
 const WIDTH = 1000;
@@ -18,7 +19,7 @@ const tickIndexesOf = (count: number): number[] => {
   return [...new Set([0, Math.floor((count - 1) / 2), count - 1])];
 };
 
-export const RankHistoryChart = ({ periods, records }: RankHistoryChartProps) => {
+export const RankHistoryChart = ({ periods, records, snapshotDateMode = false }: RankHistoryChartProps) => {
   const series = buildRankChartSeries(periods, records);
   if (series.points.length === 0) {
     return (
@@ -107,6 +108,7 @@ export const RankHistoryChart = ({ periods, records }: RankHistoryChartProps) =>
       </svg>
       <p className="small muted rank-history-chart-note">
         纵轴为名次，越靠上名次越好
+        {snapshotDateMode ? '；无固定周期，按采集日期排列' : ''}
         {series.nullRankCount > 0 ? `；另有 ${series.nullRankCount} 条无具体名次记录未绘制，见数据明细` : ''}。
       </p>
     </div>

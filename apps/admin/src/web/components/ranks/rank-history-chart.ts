@@ -1,5 +1,7 @@
 import type { RankRecord } from '@webnovel/schema';
 
+type RankRecordWithSnapshot = RankRecord & { snapshotDate?: string | null };
+
 export type RankChartPoint = {
   periodKey: string;
   rank: number;
@@ -19,22 +21,25 @@ const SOURCE_PRIORITY: Record<RankRecord['sourceKind'], number> = {
   manual: 2,
 };
 
-const comparePrimary = (left: RankRecord, right: RankRecord): number =>
+const comparePrimary = (left: RankRecordWithSnapshot, right: RankRecordWithSnapshot): number =>
   SOURCE_PRIORITY[left.sourceKind] - SOURCE_PRIORITY[right.sourceKind] ||
   left.capturedAt.localeCompare(right.capturedAt);
 
-export const pickPrimaryRecord = (records: RankRecord[]): RankRecord | undefined =>
+export const pickPrimaryRecord = (records: RankRecordWithSnapshot[]): RankRecordWithSnapshot | undefined =>
   records.slice().sort(comparePrimary)[0];
 
-export const buildRankChartSeries = (periods: string[], records: RankRecord[]): RankChartSeries => {
+const snapshotKeyOfRecord = (record: RankRecordWithSnapshot): string | null => record.snapshotDate ?? record.periodKey;
+
+export const buildRankChartSeries = (periods: string[], records: RankRecordWithSnapshot[]): RankChartSeries => {
   const axis = [...new Set(periods)].sort();
   const nullRankCount = records.filter((record) => record.rank === null).length;
-  const byPeriod = new Map<string, RankRecord[]>();
+  const byPeriod = new Map<string, RankRecordWithSnapshot[]>();
   for (const record of records) {
-    if (record.periodKey === null) continue;
-    const list = byPeriod.get(record.periodKey) ?? [];
+    const key = snapshotKeyOfRecord(record);
+    if (key === null) continue;
+    const list = byPeriod.get(key) ?? [];
     list.push(record);
-    byPeriod.set(record.periodKey, list);
+    byPeriod.set(key, list);
   }
   const points: RankChartPoint[] = [];
   for (const periodKey of axis) {

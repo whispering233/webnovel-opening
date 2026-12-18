@@ -1,24 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Collapse } from 'antd';
-import type { RankRecord } from '@webnovel/schema';
-import type { BookDraftItemResult, RanksData } from '../../api.ts';
+import type { BookDraftItemResult, RankManualResult, RanksData } from '../../api.ts';
 import { ApiError, collectRank, createBookDraftsFromRank, getRanks } from '../../api.ts';
 import { ErrorNotice } from '../ErrorNotice.tsx';
 import { LinkButton } from '../NavLink.tsx';
 import { CollectPanel } from './CollectPanel.tsx';
+import { ManualRankModal } from './ManualRankModal.tsx';
 import { RankRecordsTable } from './RankRecordsTable.tsx';
 import { SourceStatusCard } from './SourceStatusCard.tsx';
 import {
-  boardOptionLabel,
   bookPlatformKey,
   matchesRankKeyword,
   periodTypeLabel,
-  previousMonthValue,
   sourceLabel,
 } from './rank-display.ts';
 import {
   clearRankSelection,
-  isMonthlyCollectibleBoard,
+  isCollectibleRankBoard,
+  periodicTypeOfBoard,
   readRankSelection,
   resolveBoardSelectionPeriod,
   writeRankSelection,
@@ -35,9 +34,9 @@ const selectionStorage = (): SelectionStorage | null => {
   }
 };
 
-const readInitialFilters = (): RankFilters => {
+const readInitialFilters = (nowIso: string): RankFilters => {
   const storage = selectionStorage();
-  const stored = readRankSelection(storage, previousMonthValue());
+  const stored = readRankSelection(storage, nowIso);
   if (stored === null) {
     clearRankSelection(storage);
     return { boardId: null, period: null };
@@ -45,7 +44,7 @@ const readInitialFilters = (): RankFilters => {
   return { boardId: stored.boardId, period: stored.period };
 };
 
-const SOURCE_ORDER: RankRecord['sourceKind'][] = ['api', 'crawl', 'manual'];
+const SOURCE_ORDER = ['api', 'crawl', 'manual'] as const;
 
 const BatchDraftResults = ({ results, latestPeriod }: { results: BookDraftItemResult[]; latestPeriod: string | null }) => {
   const created = results.filter((item) => item.status === 'created');
@@ -168,7 +167,8 @@ const SingleDraftResult = ({ item, latestPeriod }: { item: BookDraftItemResult; 
 };
 
 export const SnapshotView = () => {
-  const [filters, setFilters] = useState<RankFilters>(readInitialFilters);
+  const [nowIso] = useState(() => new Date().toISOString());
+  const [filters, setFilters] = useState<RankFilters>(() => readInitialFilters(nowIso));
   const [qInput, setQInput] = useState('');
   const [view, setView] = useState<RanksData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -184,35 +184,34 @@ export const SnapshotView = () => {
   const [batchGenerating, setBatchGenerating] = useState(false);
   const [batchResults, setBatchResults] = useState<BookDraftItemResult[] | null>(null);
   const [batchError, setBatchError] = useState<unknown>(null);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualMessage, setManualMessage] = useState<string | null>(null);
   const pendingBoardSave = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    const requestedPeriod = filters.period === '' ? undefined : (filters.period ?? undefined);
     getRanks({
       board: filters.boardId ?? undefined,
-      period: requestedPeriod,
+      ...(filters.period === null ? {} : { period: filters.period }),
     })
       .then((data) => {
         if (cancelled) return;
         setView(data);
         const selectedBoard = data.boards.find((board) => board.id === data.boardId);
-        const maxPeriod = previousMonthValue();
         const normalizedPeriod = resolveBoardSelectionPeriod({
           board: selectedBoard,
-          requestedPeriod: data.periodKey,
+          requestedPeriod: filters.period ?? data.periodKey,
           latestPeriod: data.periods.at(-1) ?? null,
-          maxPeriod,
+          nowIso,
         });
-        if (pendingBoardSave.current === data.boardId) {
-          pendingBoardSave.current = null;
-          writeRankSelection(selectionStorage(), { boardId: data.boardId, period: normalizedPeriod });
-        }
-        if (selectedBoard && !isMonthlyCollectibleBoard(selectedBoard) && filters.period !== null) {
-          writeRankSelection(selectionStorage(), { boardId: data.boardId, period: null });
-          setFilters({ boardId: data.boardId, period: null });
+        if (selectedBoard) {
+          writeRankSelection(selectionStorage(), { boardId: data.boardId, period: normalizedPeriod }, nowIso);
+          if (data.boardId !== filters.boardId || normalizedPeriod !== filters.period) {
+            setFilters({ boardId: data.boardId, period: normalizedPeriod });
+          }
+          if (pendingBoardSave.current === data.boardId) pendingBoardSave.current = null;
         }
       })
       .catch((requestError: unknown) => {
@@ -232,24 +231,22 @@ export const SnapshotView = () => {
     return () => {
       cancelled = true;
     };
-  }, [filters.boardId, filters.period, reloadToken]);
+  }, [filters.boardId, filters.period, reloadToken, nowIso]);
 
   const boards = view?.boards ?? [];
   const activeBoardId = filters.boardId ?? view?.boardId ?? '';
   const activeBoard = boards.find((board) => board.id === activeBoardId);
-  const canCollect = isMonthlyCollectibleBoard(activeBoard);
+  const periodicType = periodicTypeOfBoard(activeBoard);
+  const periodic = periodicType !== null;
+  const canCollect = isCollectibleRankBoard(activeBoard);
   const periods = view?.periods ?? [];
   const latestPeriod = periods.at(-1) ?? null;
-  const activePeriod = canCollect
-    ? filters.period !== null
-      ? filters.period
-      : (view?.periodKey ?? (view ? previousMonthValue() : ''))
-    : '';
+  const activePeriod = periodic ? (filters.period ?? view?.periodKey ?? '') : (view?.snapshotDate ?? '');
   const hasSnapshot = activePeriod !== '' && periods.includes(activePeriod);
   const viewPlatformId = activeBoard?.platformId ?? '';
   const platformName = view?.platforms.find((platform) => platform.id === activeBoard?.platformId)?.name ?? activeBoard?.platformId ?? '';
   const singleBoardLabel =
-    boards.length === 1 && activeBoard
+    boards.length === 1 && activeBoard && periodicType !== null
       ? `榜单：${activeBoard.name}（${platformName} · ${periodTypeLabel(activeBoard.periodType)}）`
       : null;
   const filteredRecords = view && hasSnapshot ? view.records.filter((record) => matchesRankKeyword(record, qInput)) : [];
@@ -259,9 +256,9 @@ export const SnapshotView = () => {
   );
   const sourceSummary = sourceKinds.length > 1 ? `多来源并列：${sourceKinds.map(sourceLabel).join(' / ')}` : null;
   const multiSourceBookIds = new Set<string>();
-  const sourceKindsByBook = new Map<string, Set<RankRecord['sourceKind']>>();
+  const sourceKindsByBook = new Map<string, Set<(typeof SOURCE_ORDER)[number]>>();
   for (const record of view?.records ?? []) {
-    const kinds = sourceKindsByBook.get(record.platformBookId) ?? new Set<RankRecord['sourceKind']>();
+    const kinds = sourceKindsByBook.get(record.platformBookId) ?? new Set<(typeof SOURCE_ORDER)[number]>();
     kinds.add(record.sourceKind);
     sourceKindsByBook.set(record.platformBookId, kinds);
   }
@@ -283,15 +280,13 @@ export const SnapshotView = () => {
   const batchDisabledReason =
     activeBoardId === ''
       ? '请先选择榜单。'
-      : activeBoard !== undefined && !canCollect
-        ? '该榜暂不支持后台采集。'
-        : activePeriod === ''
-          ? '请先选择榜单与期号。'
-          : !hasSnapshot
-            ? '所选期尚无快照，无法抓取书目数据。'
-            : batchItems.length === 0
-              ? '本期记录均已有书目，无需抓取。'
-              : null;
+      : activePeriod === ''
+        ? '请先选择榜单与期号。'
+        : !hasSnapshot
+          ? '所选快照尚无记录，无法抓取书目数据。'
+          : batchItems.length === 0
+            ? '本期记录均已有书目，无需抓取。'
+            : null;
   const batchNote = `本期 ${batchItems.length} 条无书目记录可抓取；字段取自所有已采快照的最新一期（${latestPeriod ?? '—'}），不自动补齐元数据。`;
 
   const clearCollectNotice = (): void => {
@@ -306,18 +301,18 @@ export const SnapshotView = () => {
 
   const handleBoardChange = (value: string): void => {
     clearCollectNotice();
+    setManualMessage(null);
     pendingBoardSave.current = value;
     setFilters({ boardId: value, period: null });
   };
 
   const handlePeriodChange = (value: string): void => {
-    if (!canCollect) return;
+    if (!periodic) return;
     clearCollectNotice();
+    if (value === '') return;
     setFilters((previous) => ({ ...previous, period: value }));
     const boardId = activeBoardId !== '' ? activeBoardId : (view?.boardId ?? '');
-    if (value !== '' && boardId !== '') {
-      writeRankSelection(selectionStorage(), { boardId, period: value });
-    }
+    if (boardId !== '') writeRankSelection(selectionStorage(), { boardId, period: value }, nowIso);
   };
 
   const runCollect = async (confirmShrink: boolean): Promise<void> => {
@@ -329,18 +324,20 @@ export const SnapshotView = () => {
     try {
       const result = await collectRank({
         boardId: activeBoardId,
-        period: activePeriod,
+        ...(periodic ? { period: activePeriod } : {}),
         ...(confirmShrink ? { confirmShrink: true } : {}),
       });
+      const resultKey = result.periodKey ?? result.snapshotDate ?? activePeriod;
       setShrinkReasons(null);
       setCollectMessage(
         result.status === 'written'
-          ? `已写入 ${result.periodKey} 快照（${result.recordCount} 条）。`
-          : `与既有快照一致（${result.periodKey}，${result.recordCount} 条），未写盘。`,
+          ? `已写入 ${resultKey} 快照（${result.recordCount} 条）。`
+          : `与既有快照一致（${resultKey}，${result.recordCount} 条），未写盘。`,
       );
-      setFilters({ boardId: activeBoardId, period: result.periodKey });
+      const nextPeriod = periodic ? (result.periodKey ?? activePeriod) : null;
+      setFilters({ boardId: activeBoardId, period: nextPeriod });
       pendingBoardSave.current = null;
-      writeRankSelection(selectionStorage(), { boardId: activeBoardId, period: result.periodKey });
+      writeRankSelection(selectionStorage(), { boardId: activeBoardId, period: nextPeriod }, nowIso);
       setReloadToken((value) => value + 1);
     } catch (requestError: unknown) {
       if (requestError instanceof ApiError && requestError.code === '1006' && requestError.data?.kind === 'shrink-refusal') {
@@ -354,7 +351,7 @@ export const SnapshotView = () => {
     }
   };
 
-  const handleGenerateOne = async (record: RankRecord): Promise<void> => {
+  const handleGenerateOne = async (record: (NonNullable<RanksData['records']>)[number]): Promise<void> => {
     if (viewPlatformId === '' || record.platformBookId === '') return;
     const key = bookPlatformKey(viewPlatformId, record.platformBookId);
     setGeneratingKey(key);
@@ -391,6 +388,14 @@ export const SnapshotView = () => {
     }
   };
 
+  const handleManualSaved = (result: RankManualResult): void => {
+    setManualOpen(false);
+    setManualMessage(
+      `已保存手动录入榜单：${result.manualRecordCount} 条记录${result.boundCount > 0 ? `，自动绑定 ${result.boundCount} 条书目` : ''}。`,
+    );
+    setReloadToken((value) => value + 1);
+  };
+
   return (
     <div className="ranks-layout">
       <aside className="ranks-side">
@@ -399,9 +404,9 @@ export const SnapshotView = () => {
           platforms={view?.platforms ?? []}
           boardId={activeBoardId}
           singleBoardLabel={singleBoardLabel}
+          nowIso={nowIso}
           onBoardChange={handleBoardChange}
           period={activePeriod}
-          periodMax={previousMonthValue()}
           existingPeriods={periods}
           onPeriodChange={handlePeriodChange}
           q={qInput}
@@ -419,6 +424,7 @@ export const SnapshotView = () => {
             void runCollect(true);
           }}
           onCancelShrink={() => setShrinkReasons(null)}
+          onManualEntry={() => setManualOpen(true)}
           batchNote={batchNote}
           batchDisabledReason={batchDisabledReason}
           batchGenerating={batchGenerating}
@@ -430,6 +436,7 @@ export const SnapshotView = () => {
       </aside>
 
       <section className="ranks-main">
+        {manualMessage ? <Alert className="section-alert" type="success" showIcon title={manualMessage} /> : null}
         {batchError ? <ErrorNotice title="抓取本期书目数据失败" error={batchError} /> : null}
         {batchResults ? <BatchDraftResults results={batchResults} latestPeriod={latestPeriod} /> : null}
         {singleError ? <ErrorNotice title="抓取书目数据失败" error={singleError} /> : null}
@@ -444,15 +451,17 @@ export const SnapshotView = () => {
           </Card>
         ) : null}
         {!loading && !error && view && !hasSnapshot ? (
-          canCollect ? (
-            <Card title={activePeriod !== '' ? `${activePeriod} 尚无快照` : '尚无快照'}>
-              <div className="stack">
-                <p className="page-lede">
-                  {activePeriod !== ''
-                    ? '当前榜单在该期没有已采集快照；固定采集 top100，采集约 40–55 秒。'
-                    : '请先选择已结束月份期号，再采集该期榜单。'}
-                </p>
-                <div className="row">
+          <Card title={activePeriod !== '' ? `${activePeriod} 尚无快照` : '尚无快照'}>
+            <div className="stack">
+              <p className="page-lede">
+                {activePeriod === ''
+                  ? '请先选择榜单与期号。'
+                  : canCollect
+                    ? '当前榜单在该快照尚无记录；可采集该期榜单或手动录入榜单。'
+                    : '该榜暂不支持后台采集，尚无快照；可手动录入榜单。'}
+              </p>
+              <div className="row">
+                {canCollect ? (
                   <Button
                     type="primary"
                     onClick={() => {
@@ -461,16 +470,18 @@ export const SnapshotView = () => {
                     loading={collecting}
                     disabled={collecting || activeBoardId === '' || activePeriod === ''}
                   >
-                    {collecting ? '采集中，约 40–55 秒…' : '采集该期榜单'}
+                    {collecting ? '采集中…' : periodic ? '采集该期榜单' : '采集当前榜单'}
                   </Button>
-                </div>
+                ) : null}
+                <Button
+                  onClick={() => setManualOpen(true)}
+                  disabled={activeBoard === undefined || activePeriod === ''}
+                >
+                  手动录入榜单
+                </Button>
               </div>
-            </Card>
-          ) : (
-            <Card title={activeBoard ? boardOptionLabel(platformName, activeBoard.name) : '尚无快照'}>
-              <p className="page-lede">该榜暂不支持后台采集，尚无快照。</p>
-            </Card>
-          )
+            </div>
+          </Card>
         ) : null}
         {!loading && !error && view && hasSnapshot && filteredRecords.length === 0 ? (
           <Alert
@@ -482,7 +493,8 @@ export const SnapshotView = () => {
         ) : null}
         {!loading && !error && view && hasSnapshot && filteredRecords.length > 0 ? (
           <RankRecordsTable
-            periodKey={view.periodKey ?? activePeriod}
+            snapshotKey={activePeriod}
+            snapshotDateMode={!periodic}
             totalCount={view.records.length}
             records={filteredRecords}
             books={view.books}
@@ -497,6 +509,18 @@ export const SnapshotView = () => {
           />
         ) : null}
       </section>
+      <ManualRankModal
+        open={manualOpen}
+        board={activeBoard}
+        platformName={platformName}
+        periodKey={periodic ? activePeriod : null}
+        snapshotDate={periodic ? null : (view?.snapshotDate ?? null)}
+        periodic={periodic}
+        initialRecords={view?.records ?? []}
+        loading={loading}
+        onCancel={() => setManualOpen(false)}
+        onSaved={handleManualSaved}
+      />
     </div>
   );
 };
