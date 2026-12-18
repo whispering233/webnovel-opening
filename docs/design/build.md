@@ -71,7 +71,7 @@ Release 是研究快照的版本节点，不附构建产物：站点由 Pages �
 | 3 | Zod schema 拒绝 `content` / `body` / `text` / `raw` 等字段与未知键 | `check` | 原文被写进事实源 |
 | 4 | 引文上限：单条 ≤100 字；单本累计 ≤3000 字且 ≤正文 3% | `check` | 引用过量 |
 | 5 | 指纹完备：`book_chapter` 章号连续、`sha256` 齐全 | `check` | 数据不完整 |
-| 6 | 引用完整性：无悬空 `bookId` / `dimensionId` / `paradigmId` / `refTable` 指向 | `check` | 数据腐化 |
+| 6 | 引用完整性：无悬空 `bookId` / `dimensionId` / `paradigmId` / `refTable` 指向；榜单「可绑定但未绑定」仅 warning 不阻断 | `check` | 数据腐化 |
 | 7 | 体积 ratchet：入口 chunk / 单页 HTML / 单书 chunk / 字体切片 / dist 总量 | **延后** | 体积失控 |
 | 8 | `dist` 完整性：无未解析的 `{{...}}`；无未加 `base` 的根绝对链接（`href="/books/`、`/matrix/`、`/review/`） | `build` | 引用解析漏了，或子路径部署下链接 404 |
 | 9 | Markdown 启发式：`review/*.md` 与 `books/*.md` 中不得出现 ≥40 字的连续引号内文本 | `build` | 绕过引用语法直接粘贴正文 |

@@ -251,12 +251,12 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 
 ### 8.3 由榜单快照生成书目草稿
 
-`pnpm data:books --from-rank <书名>` 在已采快照中按书名精确匹配，后台从榜单行生成按 `(platformId, platformBookId)` 精确匹配；两者都取最新一期记录，生成书目与作者草稿；不覆盖已有书目（同 slug 文件或已有同 `(platformId, platformBookId)` 书目均视为已存在）。
+`pnpm data:books --from-rank <书名>` 在已采快照中按书名精确匹配，后台从榜单行生成按 `(platformId, platformBookId)` 精确匹配；两者都取最新一期记录，生成书目与作者草稿；已有同 `(platformId, platformBookId)` 书目时不覆盖也不新建，改为回填榜单 `bookId` 并返回已绑定（`linked`）；仅同 slug 文件被其他平台书号占用时跳过。CLI 与后台共用 `createBookFromRank`：命中已有同平台书目时 CLI 输出「已绑定已有书目 <id>」并以退出码 0 结束，不新建、不报错；同 slug 被其他平台书号占用时按错误退出。
 
 - 字段来源：`book.title`、`platformId`、`platformBookId`、`platformCategory`、`status` 取自快照；`platformTags`/`wordCount`/`publishStartYear`/`synopsis`/`sourceUrl` 后续由 DaoSearch/官方页补齐；`importanceTier=untiered`；`includedReason=["由榜单快照生成，待确认"]`；`notes` 标注待人工确认；作者按 §9 规则匹配。
 - `slug`：CLI 的 `--slug` 必填；后台生成默认 `{platformId}-{platformBookId}`，可逐行修改，须满足 `fileId`（小写字母/数字/连字符，1–40）；不自动音译书名。
 - 批量生成：逐本独立校验与写入，单本失败不影响其他本，逐行返回结果；不做批事务。
-- 生成后回填：所有期、所有来源中同 `(platformId, platformBookId)` 榜单记录的 `bookId` 写为新书目 id，名次等其他字段不改。
+- 生成或命中已有同平台书目后回填：所有期、所有来源中同 `(platformId, platformBookId)` 榜单记录的 `bookId` 写为对应书目 id（新建 slug 或已有 owner id），名次等其他字段不改。
 - `data:check` 约束：`authors.json` 内 `name` 唯一；`platformAuthorIds` 值反转后全库唯一；悬空 authorId/bookId 报错。
 - 选期与选源：先按 `periodKey` 最大值（非 `capturedAt`），同期的按 `sourceKind` 优先级（`api > crawl > manual`）去重；CLI 按书名匹配（命中 0 条或多条不同 `platformBookId` 报错退出，不猜）；后台按 `(platformId, platformBookId)` 直接定位。
 - 生成结果先通过 `bookFileSchema` 与 `authorsFileSchema`，两个文件要么都写、要么都不写。
@@ -462,7 +462,7 @@ pnpm data:annotate:import --book <slug> --file <draft.json>
 | `pnpm data:split --book <id>` | 切章并产出 `_report.json` + 样本 + 写回事实源（仅判据通过） | 已实现（前缀判据、OR 判据、112000、派生指标与本地 meta） |
 | `pnpm data:check` | 全量校验事实源 | 已实现（`--strict` 本机语料复核 / `--ci` 无原文档） |
 | `pnpm data:ranks ...` | 采起点历史月榜 | 已实现 |
-| `pnpm data:books --from-rank <书名> --slug <id>` | 由榜快照生成书目草稿 | 已实现（作者归属规则） |
+| `pnpm data:books --from-rank <书名> --slug <id>` | 由榜快照生成书目草稿 | 已实现（作者归属规则；已有同平台书目返回 `linked` 并回填绑定） |
 | `pnpm data:sources` / `data:enrich` | DaoSearch 平台字典/核心元数据 | 已实现 |
 | `pnpm data:download ...` | 非官方来源整本 TXT 获取/人工导入/raw 清洗与状态记录 | 已实现 |
 | `pnpm data:clean --book <id>` | 用 `.source` 原件重跑 raw 清洗并回写 `.txt`/meta | 已实现 |

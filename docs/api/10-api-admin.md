@@ -37,6 +37,18 @@
 
 冲突检测：`PUT` 请求可带 `If-Match: "<mtimeMs>"`、`X-Expected-Mtime: <mtimeMs>` 或查询参数 `expectedMtime`；与当前 mtime 不一致时返回 1006，`data` 含 `expectedMtime` 与 `currentMtime`。写入成功后返回 `data`：`{ path, updatedAt, mtimeMs }`；服务端不执行 `git add`。人工确认的标注草稿内容也通过本接口落盘；`annotation-drafts` 本身不自动写入事实源。`state∈{absent,na}` 时六个位置字段必须全空；保存/导入时累计坐标由服务端结合本机正文复核（缺语料时返回 1003 或拒绝无法校验的坐标）。
 
+## DELETE /books/{id}
+
+删除书目及其本机产物，并解除榜单绑定。请求体为空。
+
+- 书目不存在返回 1002。
+- 引用阻断：除随删除移除的 `data/library/books/{id}.md` 外，扫描 `data/library/` 下所有 Markdown（`review/*.md`、其他书的评述）；按与单书评述校验相同的引用语法识别 `{{ book : id }}` / `{{ obs : id }}`（允许花括号内空白、忽略行内代码与围栏代码块，无法解析的 token 不参与阻断）。若仍存在 `{{book:id}}` 或属于该书 `observations[].id` 的 `{{obs:...}}`，返回 1005，`data.references` 为 `[{ path, line, reference }]`（`path` 为可读文件路径、`line` 从 1 起、`reference` 为原样 token）；此时不删除任何文件。
+- 删除范围：`data/library/books/{id}.json`、`data/library/books/{id}.md`（若存在）；本机产物 `data/raw-novel/{id}.source` / `.txt` / `.meta.json`、`data/preprocess-novel/{id}/` 目录、`.data/split-policies/{id}.json`、`.data/annotation-drafts/` 中 `bookId` 为该 id 的草稿。
+- 榜单记录保留历史名次，仅将所有 `bookId=id` 的记录置为 `null`；不改 `platformBookId` 等其他字段，`authors.json` 不删。
+- 执行顺序：引用校验并准备全部榜单文件内容 → 清理本机产物 → 原子写入榜单解绑 → 删除评述 → 删除书目 JSON（提交点）。提交点前失败可重试 `DELETE /books/{id}` 继续清理（解绑幂等）；书目 JSON 已不存在时返回 1002。若本机产物清理失败则不进入榜单解绑与书目删除。
+
+成功 `data`：`{ bookId, unboundRankRecords: number, commentaryRemoved: boolean }`；服务端不执行 `git add`。
+
 ## GET /books/{id}/commentary
 
 读取单书评述 Markdown，来源 `data/library/books/{id}.md`。
@@ -75,12 +87,14 @@
 规则：
 
 - 按 `(platformId, platformBookId)` 在所有已采快照中取最新一期记录（`periodKey` 最大；同期按 `sourceKind` 优先级 `api > crawl > manual`）；不存在则该行失败（1002）。
-- 生成字段与 `data:books` 一致：`title`/`platformCategory`/`status` 取快照记录，`importanceTier=untiered`、`includedReason=["由榜单快照生成，待确认"]`、`notes` 标注待确认；其余分析字段为空；作者按作者匹配规则处理；不覆盖已有书目（同 slug 文件或已有同 `(platformId, platformBookId)` 书目时跳过）。
+- 生成字段与 `data:books` 一致：`title`/`platformCategory`/`status` 取快照记录，`importanceTier=untiered`、`includedReason=["由榜单快照生成，待确认"]`、`notes` 标注待确认；其余分析字段为空；作者按作者匹配规则处理。
+- slug 判定顺序：先检查请求 slug 对应文件是否存在——存在且 `(platformId, platformBookId)` 与请求一致 → `linked`；存在但归属其他平台书号或无法解析 → 冲突，返回 `status: "skipped"`，不自动改名也不回填。请求 slug 未被占用时，再按 `(platformId, platformBookId)` 扫描已有书目，命中则 `linked` 到已有 owner id，未命中才新建。
+- `linked` 不覆盖也不新建书目、不写 `authors.json`，回填所有期、所有来源中同平台书号记录的 `bookId`；`slug` 返回已有书目 id，`periodKey` 返回所取最新已采期，不返回 `authorId`，不自动 enrich。
 - 批内 slug 重复、slug 非法、作者无法匹配等以逐行失败/跳过返回。
-- 成功生成后回填所有期、所有来源中同 `(platformId, platformBookId)` 记录的 `bookId`；榜单名次等其他字段不改。
+- 新建成功或命中已有同平台书目（`linked`）后，均回填所有期、所有来源中同 `(platformId, platformBookId)` 记录的 `bookId`；榜单名次等其他字段不改。
 - 逐本独立校验与写入，单本失败不影响其他本；请求体非法（空数组、超 100 项、缺字段）返回 1001。
 
-`data`：`{ results: [{ platformBookId, platformId, slug, status: "created" | "skipped" | "failed", code?, reason?, periodKey?, authorId? }] }`。顶层 `code` 为 `"0"` 表示批处理完成，逐项结果以 `results` 为准。
+`data`：`{ results: [{ platformBookId, platformId, slug, status: "created" | "linked" | "skipped" | "failed", code?, reason?, periodKey?, authorId? }] }`。顶层 `code` 为 `"0"` 表示批处理完成，逐项结果以 `results` 为准。
 
 ## POST /books/{id}/enrich
 

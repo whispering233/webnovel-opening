@@ -10,8 +10,8 @@
 | 监听 | `127.0.0.1`，不绑定 `0.0.0.0` |
 | 鉴权 | 无。信任边界由"仅本机"承担，不提供跨机访问能力 |
 | 传输 | JSON（`Content-Type: application/json`）；章节正文接口返回 `text/plain; charset=utf-8` |
-| 方法 | `GET` 只读；`PUT` 覆盖写；`POST` 触发动作 |
-| 写入落点 | 事实源写 `data/library/**`；本机语料/状态写 `data/raw-novel/**`、`data/preprocess-novel/**`；来源缓存写 `.data/daosearch/sources.json`；标注草稿写 `.data/annotation-drafts/**`、切分规则暂存写 `.data/split-policies/**`（均不入库）；全部采用 atomic write（临时文件 + rename） |
+| 方法 | `GET` 只读；`PUT` 覆盖写；`POST` 触发动作；`DELETE` 删除 |
+| 写入落点 | 事实源写/删 `data/library/**`；本机语料/状态写/删 `data/raw-novel/**`、`data/preprocess-novel/**`；来源缓存写 `.data/daosearch/sources.json`；标注草稿写/删 `.data/annotation-drafts/**`、切分规则暂存写/删 `.data/split-policies/**`（均不入库）；全部采用 atomic write（临时文件 + rename） |
 
 ## 公共响应体
 
@@ -54,6 +54,7 @@
 | GET | `/books` | 书目列表 | 10-api-admin | 已实现 |
 | GET | `/books/{id}` | 单书详情 | 10-api-admin | 已实现 |
 | PUT | `/books/{id}` | 覆盖写单书 | 10-api-admin | 已实现 |
+| DELETE | `/books/{id}` | 删除书目与本机产物，解除榜单绑定 | 10-api-admin | 未实现 |
 | GET | `/books/{id}/commentary` | 读单书评述 Markdown | 10-api-admin | 已实现 |
 | PUT | `/books/{id}/commentary` | 写单书评述 Markdown | 10-api-admin | 已实现 |
 | POST | `/books/from-rank` | 从榜单生成书目草稿（单本/批量） | 10-api-admin | 已实现 |

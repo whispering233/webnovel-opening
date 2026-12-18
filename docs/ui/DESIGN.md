@@ -60,7 +60,7 @@
 | `--color-warn-ink` / `surface` | `#fcd34d` / `#2a2110` | 警告状态文字与浅底 |
 | `--color-scale-1..4` | `#7fb2e5` / `#5c8fb8` / `#40687f` / `#2a3b45` | 数据表色阶的暗色版本 |
 
-按 WCAG 2.x 相对亮度计算，暗色下正文对 `paper`/`ground` 对比度约 15:1，`muted` 约 7:1，链接蓝约 7.7:1，语义文字对各自 surface 9–11:1；暗色 `--color-scale-*` 尚未用真实数据校验对比度（同浅色声明）。AntD 组件暗色映射通过 `createAdminTheme('dark')` 的 `darkAlgorithm` 与暗色语义 token 完成，主色反转 ink 并显式设置主按钮文字色；浅色映射保持不变。
+按 WCAG 2.x 相对亮度计算，暗色下正文对 `paper`/`ground` 对比度约 15:1，`muted` 约 7:1，链接蓝约 7.7:1，语义文字对各自 surface 9–11:1；暗色 `--color-scale-*` 尚未用真实数据校验对比度（同浅色声明）。AntD 组件暗色映射通过 `createAdminTheme('dark')` 的 `darkAlgorithm` 与暗色语义 token 完成，主色反转 ink 并显式设置主按钮文字色；两侧均通过 `colorPrimaryBg` / `colorPrimaryBgHover` 映射 ink 轻量叠加底作为选中/激活浅底（AntD 专用叠加色，基准对齐 `--color-ink-hover`，hover 略增；不新增项目 token），保证选中行文字对比度；浅色映射保持 ink 主色。
 
 ## 字体
 
@@ -116,7 +116,7 @@ Latin 正文可保持 1.55，中文 1.8 —— 同一个风格的两种文字各
 
 ### 后台组件库
 
-后台使用 Ant Design v6 组件；主题由 `ConfigProvider` 映射本文件的语义 token（8px 圆角、无阴影、语义色、中文语言包）；后台浅/暗双主题通过 `createAdminTheme(mode)` 的 `defaultAlgorithm` / `darkAlgorithm` 切换，暗色主色反转 ink 并显式设置主按钮文字色，浅色映射保持不变。Ant Design v6 默认注入纯 CSS Variables（`--ant-*` 命名空间）；项目 token 仍在 `packages/ui/tokens.css`（`--color-*` / `--font-*` 等），不手写或覆盖 `--ant-*`。全局样式声明 `@layer theme, base, antd, components, utilities;` 后再导入 Tailwind 4，并用 `StyleProvider layer` 包裹 `ConfigProvider` 使 antd 样式降权到 `antd` 层；不引入 `antd/dist/reset.css`。
+后台使用 Ant Design v6 组件；主题由 `ConfigProvider` 映射本文件的语义 token（8px 圆角、无阴影、语义色、中文语言包）；后台浅/暗双主题通过 `createAdminTheme(mode)` 的 `defaultAlgorithm` / `darkAlgorithm` 切换，暗色主色反转 ink 并显式设置主按钮文字色，两侧以 ink 轻量叠加色覆盖 `colorPrimaryBg` / `colorPrimaryBgHover` 作为选中/激活浅底（AntD 专用叠加色，不新增 `tokens.css` 变量），保证选中行对比度。Ant Design v6 默认注入纯 CSS Variables（`--ant-*` 命名空间）；项目 token 仍在 `packages/ui/tokens.css`（`--color-*` / `--font-*` 等），不手写或覆盖 `--ant-*`。全局样式声明 `@layer theme, base, antd, components, utilities;` 后再导入 Tailwind 4，并用 `StyleProvider layer` 包裹 `ConfigProvider` 使 antd 样式降权到 `antd` 层；不引入 `antd/dist/reset.css`。
 
 后台页面只展示业务语言；程序侧技术字段不进入页面（需要排查时看文件、日志或数据体检页）。
 
