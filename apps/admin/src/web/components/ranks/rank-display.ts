@@ -21,6 +21,8 @@ const SOURCE_ABBR: Record<RankRecord['sourceKind'], string> = {
 const PERIOD_TYPE_LABELS: Record<string, string> = {
   day: '日度',
   month: '月度',
+  week: '周度',
+  rolling: '滚动',
   unknown: '未知周期',
 };
 
@@ -31,6 +33,8 @@ export const sourceLabel = (sourceKind: RankRecord['sourceKind']): string => SOU
 export const sourceAbbr = (sourceKind: RankRecord['sourceKind']): string => SOURCE_ABBR[sourceKind];
 
 export const periodTypeLabel = (periodType: string): string => PERIOD_TYPE_LABELS[periodType] ?? periodType;
+
+export const boardOptionLabel = (platformName: string, boardName: string): string => `${platformName} · ${boardName}`;
 
 export const previousMonthValue = (now: Date = new Date()): string => {
   const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);

@@ -186,6 +186,7 @@ export type RankBoard = {
   name: string;
   periodType: string;
   notes: string | null;
+  collectible: boolean;
 };
 
 export type PlatformStatus = {
@@ -220,9 +221,19 @@ export type RankHistoryBookView = {
   records: RankRecord[];
 };
 
+export type RankHistoryBoard = {
+  id: string;
+  platformId: string;
+  platformName: string;
+  name: string;
+  periodType: string;
+  periods: string[];
+};
+
 export type RankHistoryData = {
   matchedBooks: number;
   truncated: boolean;
+  boards: RankHistoryBoard[];
   books: RankHistoryBookView[];
 };
 
@@ -443,8 +454,11 @@ export const getRanks = (params: { board?: string; period?: string; q?: string }
   return apiFetch<RanksData>(`/ranks${query ? `?${query}` : ''}`);
 };
 
-export const getRankHistory = (q: string): Promise<RankHistoryData> =>
-  apiFetch<RankHistoryData>(`/ranks/history?q=${encodeURIComponent(q)}`);
+export const getRankHistory = (q: string, board?: string): Promise<RankHistoryData> => {
+  const search = new URLSearchParams({ q });
+  if (board) search.set('board', board);
+  return apiFetch<RankHistoryData>(`/ranks/history?${search.toString()}`);
+};
 
 export const collectRank = (payload: { boardId: string; period: string; confirmShrink?: boolean }): Promise<RankCollectOutcome> =>
   apiFetch<RankCollectOutcome>('/ranks/collect', jsonInit('POST', payload));
