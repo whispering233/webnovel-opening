@@ -802,6 +802,28 @@ test('榜单查询与采集 API', async () => {
     const firstBody = (await (await first).json()) as Envelope;
     assert.equal(firstBody.code, '0');
     rmSync(busyRoot, { recursive: true, force: true });
+
+    const salesData = dataOf<{ boardId: string; periodKey: string | null; snapshotDate: string | null; status: string; recordCount: number }>(
+      await jsonCall(app, '/api/ranks/collect', postJson({ boardId: 'qidian-sales' })),
+    );
+    assert.deepEqual(salesData, {
+      boardId: 'qidian-sales',
+      periodKey: null,
+      snapshotDate: '2026-12-15',
+      status: 'written',
+      recordCount: 2,
+    });
+    const salesRankPath = join(root, 'data/library/ranks/qidian-sales-2026-12-15.json');
+    const salesStored = JSON.parse(readFileSync(salesRankPath, 'utf8')) as {
+      boardId: string;
+      periodKey: string | null;
+      snapshotDate: string | null;
+      records: RankRecord[];
+    };
+    assert.equal(salesStored.periodKey, null);
+    assert.equal(salesStored.snapshotDate, '2026-12-15');
+    assert.equal(salesStored.records.every((record) => record.periodType === 'unknown' && record.periodKey === null), true);
+    expectCode(await jsonCall(app, '/api/ranks/collect', postJson({ boardId: 'qidian-sales', period: '2026-12-15' })), '1001');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -1001,8 +1023,9 @@ test('多榜读侧能力与按书历史榜单筛选', async () => {
       await jsonCall(app, '/api/ranks?board=qidian-monthly-ticket'),
     );
     assert.equal(ranks.boards.find((board) => board.id === 'qidian-monthly-ticket')?.collectible, true);
-    assert.equal(ranks.boards.find((board) => board.id === 'qidian-new-book')?.periodType, 'week');
-    assert.equal(ranks.boards.find((board) => board.id === 'qidian-new-book')?.collectible, false);
+    assert.equal(ranks.boards.find((board) => board.id === 'qidian-new-book')?.periodType, 'rolling');
+    assert.equal(ranks.boards.find((board) => board.id === 'qidian-new-book')?.collectible, true);
+    assert.equal(ranks.boards.find((board) => board.id === 'qidian-sales')?.collectible, true);
     assert.equal(ranks.boards.find((board) => board.id === 'faloo-monthly-tickets')?.collectible, false);
     expectCode(await jsonCall(app, '/api/ranks/collect', postJson({ boardId: 'faloo-monthly-tickets', period: '2026-11' })), '1001');
     assert.equal(fetchCalls, 0);
@@ -1909,6 +1932,17 @@ test('榜单多周期查询与手动录入 API', async () => {
     const platformsPath = join(library, 'platforms.json');
     const platforms = JSON.parse(readFileSync(platformsPath, 'utf8')) as { boards: Array<Record<string, unknown>> };
     platforms.boards.push({
+      id: 'qidian-week-test',
+      platformId: 'qidian',
+      name: '周榜测试',
+      boardKind: 'update',
+      genderChannel: 'both',
+      periodType: 'week',
+      categoryScope: 'all',
+      sourceUrlTemplate: null,
+      notes: null,
+    });
+    platforms.boards.push({
       id: 'qidian-day-test',
       platformId: 'qidian',
       name: '日榜测试',
@@ -1953,7 +1987,7 @@ test('榜单多周期查询与手动录入 API', async () => {
         'utf8',
       );
     };
-    writeSnapshot({ boardId: 'qidian-new-book', periodKey: '2026-W50', snapshotDate: null, records: [rec({ boardId: 'qidian-new-book', platformBookId: 'W1', periodType: 'week', periodKey: '2026-W50', platformTitle: '周榜书' })] });
+    writeSnapshot({ boardId: 'qidian-week-test', periodKey: '2026-W50', snapshotDate: null, records: [rec({ boardId: 'qidian-week-test', platformBookId: 'W1', periodType: 'week', periodKey: '2026-W50', platformTitle: '周榜书' })] });
     writeSnapshot({ boardId: 'qidian-day-test', periodKey: '2026-12-14', snapshotDate: null, records: [rec({ boardId: 'qidian-day-test', platformBookId: 'D1', periodType: 'day', periodKey: '2026-12-14', platformTitle: '日榜书' })] });
     writeSnapshot({ boardId: 'fanqie-reading', periodKey: null, snapshotDate: '2026-12-15', records: [rec({ boardId: 'fanqie-reading', platformBookId: 'R1', periodType: 'unknown', periodKey: null, platformTitle: '滚动书' })] });
     writeSnapshot({
@@ -1969,16 +2003,16 @@ test('榜单多周期查询与手动录入 API', async () => {
     const now = '2026-12-15T00:00:00Z';
     const app = createApp({ root, now: () => now });
     const week = dataOf<{ periodKey: string | null; snapshotDate: string | null; periods: string[]; records: Array<{ snapshotDate: string | null }> }>(
-      await jsonCall(app, '/api/ranks?board=qidian-new-book'),
+      await jsonCall(app, '/api/ranks?board=qidian-week-test'),
     );
     assert.equal(week.periodKey, '2026-W50');
     assert.equal(week.snapshotDate, null);
     assert.deepEqual(week.periods, ['2026-W50']);
     assert.equal(week.records[0]?.snapshotDate, null);
-    expectCode(await jsonCall(app, '/api/ranks?board=qidian-new-book&period=2026-W51'), '1001');
-    expectCode(await jsonCall(app, '/api/ranks?board=qidian-new-book&period=2025-W53'), '1001');
-    expectCode(await jsonCall(app, '/api/ranks?board=qidian-new-book&period=2026-W54'), '1001');
-    expectCode(await jsonCall(app, '/api/ranks?board=qidian-new-book&period=2026-11'), '1001');
+    expectCode(await jsonCall(app, '/api/ranks?board=qidian-week-test&period=2026-W51'), '1001');
+    expectCode(await jsonCall(app, '/api/ranks?board=qidian-week-test&period=2025-W53'), '1001');
+    expectCode(await jsonCall(app, '/api/ranks?board=qidian-week-test&period=2026-W54'), '1001');
+    expectCode(await jsonCall(app, '/api/ranks?board=qidian-week-test&period=2026-11'), '1001');
 
     const day = dataOf<{ periodKey: string | null; periods: string[] }>(await jsonCall(app, '/api/ranks?board=qidian-day-test'));
     assert.equal(day.periodKey, '2026-12-14');

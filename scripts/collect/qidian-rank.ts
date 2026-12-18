@@ -52,12 +52,20 @@ export const expandPeriods = (spec: string): string[] => {
   return periods;
 };
 
-export const buildRankUrl = (template: string, periodKey: string, page: number): string => {
-  const { year, month } = parsePeriod(periodKey);
-  const filled = template.replace('{YYYY}', year).replace('{MM}', month);
+export const buildRankUrl = (template: string, periodKey: string | null, page: number): string => {
+  let filled = template;
+  if (periodKey !== null) {
+    const month = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(periodKey);
+    const day = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(periodKey);
+    const week = /^(\d{4})-W(0[1-9]|[1-4]\d|5[0-3])$/.exec(periodKey);
+    if (month) filled = filled.replace('{YYYY}', month[1] ?? '').replace('{MM}', month[2] ?? '');
+    else if (day) filled = filled.replace('{YYYY}', day[1] ?? '').replace('{MM}', day[2] ?? '').replace('{DD}', day[3] ?? '');
+    else if (week) filled = filled.replace('{YYYY}', week[1] ?? '').replace('{WW}', week[2] ?? '');
+    else throw new Error(`期号不合法：${periodKey}`);
+  }
   const base = filled.endsWith('/') ? filled.slice(0, -1) : filled;
-  // 模板末尾的 `-` 就是分页分隔符：…-month11-/ 与 …-month11-page2/
-  return page <= 1 ? `${base}/` : `${base}page${page}/`;
+  if (page <= 1) return `${base}/`;
+  return base.endsWith('-') ? `${base}page${page}/` : `${base}/page${page}/`;
 };
 
 const ENTITIES: Record<string, string> = {
@@ -114,10 +122,13 @@ const parseItem = (block: string, rank: number): RankRecordDraft => {
   };
 };
 
-export const parseRankPage = (html: string, options: { periodKey: string; page: number; pageSize?: number }): ParsedPage => {
+export const parseRankPage = (html: string, options: { periodKey: string | null; page: number; pageSize?: number; verifyPeriodTitle?: boolean }): ParsedPage => {
   const pageSize = options.pageSize ?? 20;
   const title = textOf(html.match(/<title>([\s\S]*?)<\/title>/)?.[1]);
-  assertPeriodTitle(title, options.periodKey);
+  if (options.verifyPeriodTitle !== false) {
+    if (options.periodKey === null) throw new PageStructureError('缺少用于校验的期号');
+    assertPeriodTitle(title, options.periodKey);
+  }
 
   const raw = [...html.matchAll(ITEM_PATTERN)];
   if (raw.length === 0) {

@@ -482,14 +482,14 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     if (typeof record.boardId !== 'string' || record.boardId.trim() === '') {
       return c.json(fail('1001', { path: 'boardId', message: 'boardId 必须是非空字符串' }));
     }
-    if (typeof record.period !== 'string') {
-      return c.json(fail('1001', { path: 'period', message: 'period 必须是 YYYY-MM' }));
+    if (record.period !== undefined && typeof record.period !== 'string') {
+      return c.json(fail('1001', { path: 'period', message: 'period 必须是字符串' }));
     }
     if (record.confirmShrink !== undefined && typeof record.confirmShrink !== 'boolean') {
       return c.json(fail('1001', { path: 'confirmShrink', message: 'confirmShrink 必须是布尔值' }));
     }
     if (collectInFlight) {
-      return c.json(fail('1006', { boardId: record.boardId, periodKey: record.period, kind: 'collect-busy' }));
+      return c.json(fail('1006', { boardId: record.boardId, periodKey: record.period ?? null, kind: 'collect-busy' }));
     }
     collectInFlight = true;
     try {
@@ -500,7 +500,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         sleep: deps.sleep,
         browserPath: deps.browserPath,
         boardId: record.boardId,
-        period: record.period,
+        ...(typeof record.period === 'string' ? { period: record.period } : {}),
         confirmShrink: record.confirmShrink === true,
       });
       return c.json(ok(data));

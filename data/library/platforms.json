@@ -198,8 +198,8 @@
       "genderChannel": "male",
       "periodType": "unknown",
       "categoryScope": "all",
-      "sourceUrlTemplate": null,
-      "notes": null
+      "sourceUrlTemplate": "https://www.qidian.com/rank/hotsales/",
+      "notes": "当前榜，无历史期寻址，按采集日期快照。"
     },
     {
       "id": "qidian-new-book",
@@ -207,10 +207,10 @@
       "name": "签约新书榜",
       "boardKind": "new_book",
       "genderChannel": "male",
-      "periodType": "week",
+      "periodType": "rolling",
       "categoryScope": "all",
-      "sourceUrlTemplate": null,
-      "notes": "官方页面为签约新作本周阅读指数排行。"
+      "sourceUrlTemplate": "https://www.qidian.com/rank/signNewBkAll/",
+      "notes": "当前榜为签约新作本周阅读指数排行，无历史期寻址，按采集日期快照。"
     },
     {
       "id": "qidian-read-index",
@@ -220,8 +220,8 @@
       "genderChannel": "male",
       "periodType": "unknown",
       "categoryScope": "all",
-      "sourceUrlTemplate": null,
-      "notes": null
+      "sourceUrlTemplate": "https://www.qidian.com/rank/readindex/",
+      "notes": "当前榜，无历史期寻址，按采集日期快照。"
     },
     {
       "id": "fanqie-reading",

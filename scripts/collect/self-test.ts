@@ -80,6 +80,15 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
   check('月份补零', buildRankUrl(template, '2026-06', 1).includes('month06'), buildRankUrl(template, '2026-06', 1));
 }
 
+// 2.5) 当前榜 URL 与无期号解析
+{
+  const currentTemplate = 'https://www.qidian.com/rank/hotsales/';
+  check('当前榜 page1 无分页后缀', buildRankUrl(currentTemplate, null, 1) === 'https://www.qidian.com/rank/hotsales/', buildRankUrl(currentTemplate, null, 1));
+  check('当前榜 page2 带 /page2/', buildRankUrl(currentTemplate, null, 2) === 'https://www.qidian.com/rank/hotsales/page2/', buildRankUrl(currentTemplate, null, 2));
+  const parsed = parseRankPage(fixture, { periodKey: null, page: 1, verifyPeriodTitle: false });
+  check('当前榜跳过月份标题自证但校验条目结构', parsed.records.length === 2, String(parsed.records.length));
+}
+
 // 3) 期号不符
 {
   const wrong = fixture.replace('2026年11月', '2026年10月');
@@ -316,6 +325,17 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
         sourceUrlTemplate: 'https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/',
         notes: null,
       },
+      {
+        id: 'qidian-sales',
+        platformId: 'qidian',
+        name: '畅销榜',
+        boardKind: 'sales',
+        genderChannel: 'male',
+        periodType: 'rolling',
+        categoryScope: 'all',
+        sourceUrlTemplate: 'https://www.qidian.com/rank/hotsales/',
+        notes: null,
+      },
     ],
   });
 
@@ -477,8 +497,19 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
   );
   check('全流程：未知榜单被拒', unknownBoard === 'ok', unknownBoard);
   check(
-    '全流程：仅起点月票榜可采集',
+    '全流程：可采集榜由来源适配器与模板派生',
     isCollectibleBoard({
+      id: 'qidian-sales',
+      platformId: 'qidian',
+      name: '畅销榜',
+      boardKind: 'sales',
+      genderChannel: 'male',
+      periodType: 'rolling',
+      categoryScope: 'all',
+      sourceUrlTemplate: 'https://www.qidian.com/rank/hotsales/',
+      notes: null,
+    }) &&
+      isCollectibleBoard({
       id: 'qidian-monthly-ticket',
       platformId: 'qidian',
       name: '月票榜',
@@ -511,6 +542,27 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
         sourceUrlTemplate: null,
         notes: null,
       }),
+  );
+
+  const currentWorld = makeWorld([fixture]);
+  const current = await collectBoard({ ...options, boardId: 'qidian-sales', periodSpec: '' }, currentWorld.deps);
+  const currentTarget = join(libRoot, 'ranks', 'qidian-sales-2026-12-14.json');
+  const currentDoc = JSON.parse(currentWorld.files.get(currentTarget) ?? '{}') as {
+    boardId?: string;
+    periodKey?: string | null;
+    snapshotDate?: string | null;
+    records?: RankRecord[];
+  };
+  check(
+    '全流程：当前榜按采集日期落快照且记录无期号',
+    current.written.length === 1 &&
+      current.periods[0]?.periodKey === '2026-12-14' &&
+      currentDoc.boardId === 'qidian-sales' &&
+      currentDoc.periodKey === null &&
+      currentDoc.snapshotDate === '2026-12-14' &&
+      currentDoc.records?.every((record) => record.periodType === 'unknown' && record.periodKey === null) === true &&
+      currentDoc.records?.[0]?.sourceUrl?.startsWith('https://www.qidian.com/rank/hotsales/') === true,
+    JSON.stringify({ current, currentDoc }),
   );
 
   const tooLong = await collectBoard({ ...options, periodSpec: '2025-01..2026-12' }, makeWorld([fixture]).deps).then(

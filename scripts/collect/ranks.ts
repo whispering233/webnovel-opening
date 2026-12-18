@@ -17,9 +17,8 @@ const parseArgs = (argv: string[]): CliArgs => {
     return index >= 0 ? argv[index + 1] : undefined;
   };
   const boardId = get('--board');
-  const periodSpec = get('--period');
+  const periodSpec = get('--period') ?? '';
   if (!boardId) throw new Error('缺少 --board <boardId>');
-  if (!periodSpec) throw new Error('缺少 --period <YYYY-MM 或 YYYY-MM..YYYY-MM>');
   const topRaw = get('--top');
   const top = topRaw === undefined ? COLLECT.topN : Number(topRaw);
   return { boardId, periodSpec, top, dryRun: argv.includes('--dry-run'), forceShrink: argv.includes('--force-shrink') };
