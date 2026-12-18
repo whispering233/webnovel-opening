@@ -40,7 +40,7 @@ pnpm --filter ./apps/admin dev                # 后台 Vite，仅 127.0.0.1:5173
 - 榜单绑定与删除：`rank_record.bookId` 可由 `(platformId, platformBookId)` 恢复；`from-rank` 命中已有同平台书目时回填所有期/来源绑定并返回 `linked`，不覆盖书目；删除书目需清理该书本机语料/切章产物/规则暂存/标注草稿，榜单历史保留且仅置空 `bookId`，`authors.json` 保留；其他 Markdown 引用该书或所属观测时拒绝删除（1005）。
 - 采集只经真实无头浏览器（整本 TXT 也经浏览器下载取得），不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright。默认限速 20 次/分，手动单次运行。
 - 后台正文获取可经来源适配器搜索候选（当前 qishuxia 站内搜索，真实无头浏览器填表提交；两次搜索至少间隔 30 秒，服务端全局冷却与单飞），候选须人工选择并确认后才复用下载/清洗；保留手动 URL 与上传 TXT 兜底。
-- 榜单页在 `localStorage` 键 `wn-ranks-selection-v1` 记忆 `{ boardId, period }`；期号仅接受不超过上一已结束月份的 `YYYY-MM`，非法值/读取异常/未知榜单回退默认规则；切换榜单按新榜单默认期号重置后保存。
+- 榜单页在 `localStorage` 键 `wn-ranks-selection-v1` 记忆 `{ boardId, period }`；可采集月度榜期号仅接受不超过上一已结束月份的 `YYYY-MM`，非采集榜或非 `month` 榜 `period` 为 `null`；非法值/读取异常/未知榜单回退默认规则；切换榜单按新榜单默认期号重置后保存。
 - 后台删除书目使用 `/books` 行内危险图标 + Popconfirm 二次确认；成功刷新列表，被 Markdown 引用时页面给出引用阻断提示。
 - 浏览器 stdout/stderr 按完整 UTF-8 字节流解码，禁止逐 chunk 解码；多字节字符被切断会写入 `U+FFFD` 污染事实源。
 - 榜单历史回填按批离线执行（每批 ≤12 期，只采已结束月份）；后台只支持已结束月份的单期 top100 采集，收缩/换人/缺号默认拒绝写盘，页内二次确认仅对本次有效。

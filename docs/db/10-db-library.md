@@ -83,18 +83,18 @@
 
 | 字段 | 数据类型 | 是否必选 | 默认值 | 说明 |
 | :--- | :------- | :------- | :----- | :--- |
-| id | string | 是 | 无 | 主键，`{platformId}-{boardKind}`，如 `qidian-monthly-ticket`；只用连字符 |
+| id | string | 是 | 无 | 主键，平台内语义 slug（建议 `{platformId}-{boardKind}`，如 `qidian-monthly-ticket`）；只用小写字母、数字与连字符，1–40 字符 |
 | platformId | string | 是 | 无 | 引用 `platform.id` |
 | name | string | 是 | 无 | 榜单名，如「月票榜」 |
 | boardKind | enum | 是 | 无 | `monthly_ticket` / `sales` / `new_book` / `read_index` / `friend` / `recommend` / `follow` / `collect` / `update` / `vip_collect` / `unknown` |
 | genderChannel | enum | 是 | both | `male` / `female` / `both` |
-| periodType | enum | 是 | unknown | `month` / `day` / `rolling` / `unknown`；普通榜按期号寻址，滚动榜（如按字数窗口的新书榜）无期号 |
+| periodType | enum | 是 | unknown | `month` / `day` / `week` / `rolling` / `unknown`；普通榜按期号寻址，`week` 表示周度榜（如起点签约新书榜），本期只作榜单元数据展示，滚动榜（如按字数窗口的新书榜）无期号 |
 | categoryScope | enum | 是 | all | v1 固定为 `all`，只采全部总榜 |
 | sourceUrlTemplate | string | 否 | null | 该榜的历史寻址模板，如 `https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/` |
 | notes | string | 否 | null | ≤300 字 |
 
 - 索引/约束：`id` 唯一；`(platformId, boardKind, genderChannel, categoryScope)` 唯一
-- 关系：`platform_board` 1─N `rank_record`
+- 关系：`platform_board` 1─N `rank_record`；`boards` 由维护者手工维护（`/sources/sync` 只更新平台名称与指标定义、保留 `boards` 不变）；综合/销售/新人新书等榜单维度仅作为选榜参考，不落 schema 字段
 - 待下线：`categoryScope` 的分类子榜取值 —— 保留字段，但 v1 不采集分类榜
 
 ### `rank_record` 排行榜记录
@@ -126,6 +126,8 @@
 榜单快照里绝大多数是**未入库的书**：它们仍必须入表，因为「某期 top100 里有谁」是不可再生的历史事实（页面会漂移，重抓补不回来）。绑定关系靠 `platformBookId`，书目入库后重跑即可回填 `bookId`，不改动历史名次。
 
 同一 `(boardId, periodType, periodKey, platformBookId)` 允许来自不同 `sourceKind` 的多条记录（如抓页面与调接口各一份），**跨源全部保留不覆盖**，读取方按 `sourceKind` 优先级（`api` > `crawl` > `manual`）选取。同一来源重采时只替换该来源的记录，不碰其他来源；变更由 git diff 承载。
+
+周度榜单本期只在 `platform_board.periodType` 中登记（`week`）；`rank_record.periodType` 仍为 `day` / `month` / `unknown`，周度 `periodKey` 格式与记录类型待周度数据接入时再扩展。
 
 `capturedAt` 在同一期的同一来源内是**一个常量**（本期本次运行的采集时刻），不是逐条取时。由此得到一条硬性幂等规则：若重采得到的记录集合除 `capturedAt` 外与既有集合逐字段相同，则沿用旧的 `capturedAt`、**不写盘**，重跑零 diff。
 

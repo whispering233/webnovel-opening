@@ -287,12 +287,12 @@
 | 参数 | 必选 | 说明 |
 | :--- | :--- | :--- |
 | board | 否 | 榜单 id；缺省取 `platforms.json` 中第一个榜单；未知榜单返回 1001 |
-| period | 否 | 期号 `YYYY-MM`；缺省取该榜已采期号的最大值；没有快照时期号为 null、`records` 为空数组 |
+| period | 否 | 期号 `YYYY-MM`；仅对可采集月度榜传值；缺省取该榜已采期号的最大值；没有快照时期号为 null、`records` 为空数组 |
 | q | 否 | 在 `platformTitle` / `platformAuthorName` / `platformBookId` 中做关键字过滤（不区分大小写） |
 
 `data`：`{ boards, platforms, boardId, periodKey, periods, records, books }`
 
-- `boards`：`platforms.json.boards` 的榜单定义（`id`、`platformId`、`name`、`periodType`、`notes`）；
+- `boards`：`platforms.json.boards` 的榜单定义（`id`、`platformId`、`name`、`periodType`、`notes`），每项另含服务端派生的 `collectible` 布尔值（是否支持后台采集，不落事实源；当前仅 `qidian-monthly-ticket` 为 `true`）；`periodType` 支持 `month` / `day` / `week` / `rolling` / `unknown`，其中 `week` 本期只作榜单元数据展示；
 - `platforms`：`[{ id, name, syncedAt }]`，供榜单页左栏「平台来源」折叠区展示；
 - `periods`：该榜已有快照的期号数组（升序）；
 - `records`：选中期的 `RankRecord` 数组；按 `rank` 升序，同一键多源记录全部并列返回，不自动取舍；不提供分页；
@@ -305,26 +305,29 @@
 | 参数 | 必选 | 说明 |
 | :--- | :--- | :--- |
 | q | 是 | 书名 / 作者名 / 平台书号子串，不区分大小写；空白返回 1001 |
+| board | 否 | 榜单 id；缺省为全部榜单；未知榜单返回 1001 |
 
-`data`：`{ matchedBooks, truncated, books: [{ platformId, platformBookId, bookId, platformTitle, platformAuthorName, sourceUrl, records }] }`
+`data`：`{ matchedBooks, truncated, boards, books: [{ platformId, platformBookId, bookId, platformTitle, platformAuthorName, sourceUrl, records }] }`
 
-- 按 `(platformId, platformBookId)` 聚合；单次最多返回 50 本，`matchedBooks` 为命中总数，超出时 `truncated=true`；
-- 每本的 `records` 含该书在所有期、所有来源的记录（同键多源并列，不自动取舍），按 `periodKey` 降序、`rank` 升序排列，元素为 `RankRecord`；
-- 顶层 `platformTitle` / `platformAuthorName` 取最新一期记录；`bookId` 为空或已绑定书目 id；`sourceUrl` 为已绑定书目的 DaoSearch 归因链接（无则 null；榜单页不展示该链接）；
+- `boards`：全部 `platforms.json.boards` 的元数据 `[{ id, platformId, platformName, name, periodType, periods }]`；`periods` 为该榜全部有效快照文件的期号数组（升序，独立于 `q`/`board` 过滤），供榜单筛选与名次曲线期号轴使用；
+- 先按 `q` 与可选 `board` 过滤，再按 `(platformId, platformBookId)` 聚合；单次最多返回 50 本，`matchedBooks` 为筛选后命中总数，超出时 `truncated=true`；
+- 每本的 `records` 仅含筛选后榜单的跨期、跨来源记录（同键多源并列，不自动取舍），按 `periodKey` 降序、`rank` 升序、`sourceKind` 升序排列，元素为 `RankRecord`；页面按 `boardId` 分组时使用 `boards` 元数据解析平台名、榜单名与期号轴；
+- 顶层 `platformTitle` / `platformAuthorName` 取筛选后最新一期记录；`bookId` 为空或已绑定书目 id；`sourceUrl` 为已绑定书目的 DaoSearch 归因链接（无则 null；榜单页不展示该链接）；
 - 无匹配返回 `books: []`，不视为错误。
 
 ## POST /ranks/collect
 
-后台单期同步采集（top100、已结束月份）。只支持月度榜的起点页面采集；不提供当前月、区间批量、top 可选、分类榜，也不接入 DaoSearch `rank-history`/`/history`。
+后台单期同步采集（top100、已结束月份）。当前仅支持 `qidian-monthly-ticket`（起点月票榜）的起点页面采集；其他已登记榜不开放采集；不提供当前月、区间批量、top 可选、分类榜，也不接入 DaoSearch `rank-history`/`/history`。
 
 | 字段 | 必选 | 说明 |
 | :--- | :--- | :--- |
-| boardId | 是 | 榜单 id，须存在且 `periodType=month` |
+| boardId | 是 | 榜单 id，须存在、`collectible=true`（当前仅 `qidian-monthly-ticket`）且 `periodType=month`；否则返回 1001 |
 | period | 是 | 期号 `YYYY-MM`，须早于服务端当前月份（当前月进行中，不作历史快照） |
 | confirmShrink | 否 | 仅在拒绝后用户显式二次确认时传 `true`，等价本次 `force-shrink`；不保存开关 |
 
 约束与行为：
 
+- `collectible` 由服务端单一判定函数派生（当前为 `qidian-monthly-ticket` 显式白名单，并同时校验 `periodType=month` 与来源模板就绪）；`/ranks` 的 `boards[].collectible`、`/ranks/collect` 校验与采集器共用该判定，非 collectible 榜拒绝采集返回 1001；
 - 复用 CLI 采集逻辑与参数：top 固定 100（`COLLECT.topN`）、限速 20 次/分、单页失败重试 1 次、`capturedAt` 期级常量、同源替换、零 diff 不写盘、schema 校验后原子写；
 - 同步执行；同一时间仅允许一个采集请求（并发请求返回 1006，`data.kind: "collect-busy"`）；服务端请求超时须覆盖正常抓取与单页重试的最坏时长；
 - 成功写盘或无变化返回 `code: "0"`，`data`：`{ boardId, periodKey, status: "written" | "unchanged", recordCount }`；
