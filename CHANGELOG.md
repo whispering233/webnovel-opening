@@ -5,6 +5,34 @@
 
 ## [Unreleased]
 
+## [v0.0.10] - 2026-12-18
+
+### Highlights
+
+- 后台榜单页扩展为多平台多榜单读侧浏览：手工登记 11 平台 43 个榜单并按平台分组选择；仅起点月票榜支持后台采集，其余已登记榜展示中性空态。
+- 按书历史新增按平台分组的榜单筛选与书内按榜分节，名次列表改为手写 SVG 名次折线图 + 默认收起的「数据明细」折叠表。
+- 名次曲线使用完整期号轴，缺期断开，单点只画点，`rank` 为空不画点并注明；同期多来源按 `api > crawl > manual` 取主记录显示，明细表保留全部来源。
+
+### Added
+
+- `data/library/platforms.json` 手工登记 11 个平台首批 43 个榜单（每平台 2–4 个）；`platformBoardSchema.periodType` 新增 `week`（用于起点签约新书榜）；`data:check` 新增重复 `board.id` 与 `(platformId, boardKind, genderChannel, categoryScope)` 唯一键校验。
+- `GET /ranks` 的 `boards` 增加服务端派生 `collectible`（当前仅 `qidian-monthly-ticket` 为真）；`POST /ranks/collect` 拒绝非 `collectible` 榜单；`GET /ranks/history` 新增可选 `board` 筛选，返回含 `platformName`、`periods` 的 `boards` 元数据，先过滤后聚合/截断。
+- 后台榜单页按平台分组选择榜单；非采集榜/非 `month` 榜隐藏期号选择器与采集按钮并显示「该榜暂不支持后台采集，尚无快照」中性空态；`wn-ranks-selection-v1` 支持非采集或非 `month` 榜保存 `period: null`。
+- 按书历史新增按平台分组的榜单筛选（仅列出有快照的榜）、书内按榜单分节、手写 SVG 名次折线图（完整期号轴、缺期与主记录 `rank=null` 断线、单点只画点、多来源优先级取主记录、暗色 token）与默认收起的「数据明细」折叠表（期号 / 名次 / 来源 / 采集时间，保留全部多来源与 `rank=null` 记录）。
+- 新增 `week` / `rolling` 周期中文标签、榜单选择规范化纯函数与名次曲线数据映射纯函数测试。
+
+### Changed
+
+- `platforms.json` 保持 `qidian-monthly-ticket` 首位；`/sources/sync` 仍保留手工维护的 `boards` 不变；其他已登记榜本期只登记与空态展示，多榜快照导入延后至静态站书页曲线按榜拆分完成。
+- 按书历史的书卡片与明细表 `rowKey` 纳入 `boardId`，避免跨榜单重复键。
+- 名次曲线移除 720px 最大宽度限制并调整 SVG 视口宽度，占满卡片内容区。
+- 同步更新后台、数据库、接口、管线、渲染、测试与仓库规则文档。
+
+### Fixed
+
+- 修复按书历史名次曲线未铺满卡片宽度、右侧留白的问题。
+- 修复按书历史明细表 `rowKey` 缺少 `boardId` 的潜在重复键问题。
+
 ## [v0.0.9] - 2026-12-18
 
 ### Highlights

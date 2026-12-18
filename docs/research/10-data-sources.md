@@ -93,11 +93,12 @@
 - 分类 `chn{N}` 编号不连续；页面分类是展示分类。
 - 月票数在榜单页字体混淆，不采。
 - 官方页只读元数据；章节页不访问，不抓取正文。
+- 新书方向按签约/未签约/新人作者拆分：`/rank/newbook/` 无效；`/rank/signNewBkAll/` 为签约新书榜、`/rank/pubnewbook/` 为未签约新书榜（DaoSearch 称公众作者新书榜）、`/rank/newauthor/` 为新人作者新书榜，页面均为本周阅读指数口径。
 
 #### 未验证项
 
 - 历史月份页面未来是否稳定不变。
-- 其他榜单（畅销/留存/阅读指数等）是否支持 `year{YYYY}-month{MM}-` 历史模板。
+- 其他榜单历史模板：实测 hotsales/readindex/recom/collect 的 `year{YYYY}-month{MM}-` 不按月份返回（返回当前榜/周榜），仅 `yuepiao` 支持历史月榜；其他平台官方榜单模板未逐一验证。
 - 反爬策略未来变化。
 - 番茄/起点其他账号登录态与付费内容（明确不采）。
 
@@ -125,8 +126,8 @@
 | `GET /search` | 5 点 / 6 小时 | `q` 或 `author`，`source`，`limit` 1–25 |
 | `GET /{source}/books` | 5 点 / 15 分钟 | 书库筛选与排序，50/页；深页计费规则见文档 |
 | `GET /{source}/genres` / `/{source}/tags` | 1 点 / 9 小时 | 分类/子分类、标签及作品数 |
-| `GET /{source}/rankings` | 1 点 / 30 分钟 | 平台榜单列表（起点 21 个榜：含分类频道、女频、深度等） |
-| `GET /{source}/rankings/{board}` | 5 点 / 30 分钟 | 最近一期榜单的一页（50 条），含 `position/previous_position/movement/change`、`metrics` |
+| `GET /{source}/rankings` | 1 点 / 30 分钟 | 平台榜单列表（实测 11 平台共 255 项，其中起点 16 个榜；含分类频道、女频等） |
+| `GET /{source}/rankings/{board}` | 5 点 / 30 分钟 | 最近一期榜单的一页（50 条），含 `position/previous_position/movement/change`、`metrics`；当前快照只有 `refreshed_at`，无 `periodKey` 或历史期 |
 | `GET /books/{source}/{id}/history` | 1 点 / 1 小时 | 每日指标（2026-10-15 起；days 取整 7/30/90/365） |
 | `GET /books/{source}/{id}/rank-history` | 1 点 / 1 小时 | 每日名次，按 `charts[].board/channel`，只含有记录的日期 |
 | `GET /books/{source}/{id}/details` | 1 点 / 6 小时 | `author_card`、`honours`、`hall_of_fame`、`breakout`、`milestones`、`characters`、`adaptations`、`dates`、`circle`、`figures` 等 |
@@ -289,7 +290,7 @@ pnpm data:annotate:import --book <slug> --file <draft.json>   # 外部草稿校�
 | # | 未验证项 | 影响 | 解除条件 |
 | --- | --- | --- | --- |
 | 1 | 起点历史月份页面长期稳定性 | 历史月榜存档可信度 | 隔期复抓同一 URL 比对 |
-| 2 | 起点其他榜单历史模板 | 可采榜单种类 | 实测其他 board 的 year-month 模板 |
+| 2 | 其他平台官方榜单历史模板 | 可采榜单种类 | 逐平台实测；起点除月票榜外已实测 year-month 不按月份返回 |
 | 3 | 番茄官方网页登录后的正文可读性 | 制定官方正文红线边界 | 需登录实测；当前不绕过锁定；匿名仅有前 10 章；本项目不抓取官方正文 |
 | 4 | qishuxia 非官方热门书整本 TXT 覆盖率与质量 | H3 番茄样本可得性 | 对样本候选逐本验证书页链接、下载、清洗与开头前缀切章 |
 | 5 | DaoSearch 长期额度（7/14 天后的实际点数） | 长期采集容量 | 账号到期后查 `/limits/me` |
@@ -304,4 +305,4 @@ pnpm data:annotate:import --book <slug> --file <draft.json>   # 外部草稿校�
 | 9 | 起点反爬策略升级 | 页面结构或访问方式变化时采集器需更新 |
 | 10 | GB18030 探测实际命中率 | 编码链是否需扩展；qishuxia 整本 TXT 已实测 GBK 可被 gb18030 解码 |
 
-已解除的旧阻塞项：DaoSearch 密钥已获取并实跑核心接口；`/sources` 已返回 11 平台；`rank-history` 覆盖榜单/频道已实跑；榜单列表/单个榜单已实跑确认只给最近一期快照；`year{YYYY}-month{MM}-` 模板通用性已实测成立（2020-06、2026-11、2026-12）。
+已解除的旧阻塞项：DaoSearch 密钥已获取并实跑核心接口；`/sources` 已返回 11 平台；`rank-history` 覆盖榜单/频道已实跑；榜单列表/单个榜单已实跑确认只给最近一期快照；`year{YYYY}-month{MM}-` 模板通用性已实测成立（2020-06、2026-11、2026-12）；起点其他榜单 year-month 模板已排除（仅月票榜支持历史）。
