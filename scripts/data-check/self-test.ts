@@ -51,6 +51,22 @@ const patchPlatforms = (dir: string, fn: (data: Record<string, JsonValue>) => vo
   writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
 };
 
+const writeRankSnapshot = (input: {
+  dir: string;
+  fileName: string;
+  boardId: string;
+  periodKey: string | null;
+  snapshotDate: string | null;
+  recordOverrides: Record<string, JsonValue>;
+}) => {
+  const baseData = JSON.parse(readFileSync(rankFile(input.dir), 'utf8')) as Record<string, JsonValue>;
+  const records = baseData.records as Array<Record<string, JsonValue>>;
+  const baseRecord = records[0] ?? {};
+  const record: Record<string, JsonValue> = { ...baseRecord, boardId: input.boardId, ...input.recordOverrides };
+  const doc = { boardId: input.boardId, periodKey: input.periodKey, snapshotDate: input.snapshotDate, records: [record] };
+  writeFileSync(join(input.dir, 'ranks', input.fileName), `${JSON.stringify(doc, null, 2)}\n`);
+};
+
 const boardEntry = (over: Record<string, JsonValue>): Record<string, JsonValue> => ({
   id: 'qidian-sales',
   platformId: 'qidian',
@@ -125,6 +141,114 @@ const cases: Case[] = [
       boards.push(boardEntry({ id: 'qidian-new-book', name: '签约新书榜', boardKind: 'new_book', periodType: 'week' }));
     }),
     expect: /结论：通过/,
+  },
+  {
+    name: 'week 合法 ISO 周 2026-W53',
+    expectOk: true,
+    mutate: (dir) => {
+      patchPlatforms(dir, (data) => {
+        const boards = data.boards as Array<Record<string, JsonValue>>;
+        boards.push(boardEntry({ id: 'qidian-new-book', name: '签约新书榜', boardKind: 'new_book', periodType: 'week' }));
+      });
+      writeRankSnapshot({ dir, fileName: 'qidian-new-book-2026-W53.json', boardId: 'qidian-new-book', periodKey: '2026-W53', snapshotDate: null, recordOverrides: {
+        periodType: 'week',
+        periodKey: '2026-W53',
+        sourceKind: 'crawl',
+      } });
+    },
+    expect: /结论：通过/,
+  },
+  {
+    name: 'week 非法 ISO 周 2025-W53',
+    mutate: (dir) => {
+      patchPlatforms(dir, (data) => {
+        const boards = data.boards as Array<Record<string, JsonValue>>;
+        boards.push(boardEntry({ id: 'qidian-new-book', name: '签约新书榜', boardKind: 'new_book', periodType: 'week' }));
+      });
+      writeRankSnapshot({ dir, fileName: 'qidian-new-book-2025-W53.json', boardId: 'qidian-new-book', periodKey: '2025-W53', snapshotDate: null, recordOverrides: {
+        periodType: 'week',
+        periodKey: '2025-W53',
+        sourceKind: 'crawl',
+      } });
+    },
+    expect: /期号格式或日历不合法/,
+  },
+  {
+    name: 'month 期号非法月份',
+    mutate: (dir) => patchRank(dir, (data) => {
+      data.periodKey = '2026-13';
+      const records = data.records as Array<Record<string, JsonValue>>;
+      if (records[0]) records[0].periodKey = '2026-13';
+    }),
+    expect: /期号格式或日历不合法/,
+  },
+  {
+    name: 'day 期号非法日历日',
+    mutate: (dir) => {
+      patchPlatforms(dir, (data) => {
+        const boards = data.boards as Array<Record<string, JsonValue>>;
+        boards.push(boardEntry({ id: 'qidian-sales', name: '畅销榜', boardKind: 'sales', periodType: 'day' }));
+      });
+      writeRankSnapshot({ dir, fileName: 'qidian-sales-2026-02-30.json', boardId: 'qidian-sales', periodKey: '2026-02-30', snapshotDate: null, recordOverrides: {
+        periodType: 'day',
+        periodKey: '2026-02-30',
+        sourceKind: 'crawl',
+      } });
+    },
+    expect: /期号格式或日历不合法/,
+  },
+  {
+    name: '滚动榜无期号快照合法',
+    expectOk: true,
+    mutate: (dir) => {
+      patchPlatforms(dir, (data) => {
+        const boards = data.boards as Array<Record<string, JsonValue>>;
+        boards.push(boardEntry({ id: 'qidian-new-book', name: '签约新书榜', boardKind: 'new_book', periodType: 'rolling' }));
+      });
+      writeRankSnapshot({ dir, fileName: 'qidian-new-book-2026-12-15.json', boardId: 'qidian-new-book', periodKey: null, snapshotDate: '2026-12-15', recordOverrides: {
+        periodType: 'unknown',
+        periodKey: null,
+        sourceKind: 'crawl',
+      } });
+    },
+    expect: /结论：通过/,
+  },
+  {
+    name: '滚动榜快照日期与文件键不一致',
+    mutate: (dir) => {
+      patchPlatforms(dir, (data) => {
+        const boards = data.boards as Array<Record<string, JsonValue>>;
+        boards.push(boardEntry({ id: 'qidian-new-book', name: '签约新书榜', boardKind: 'new_book', periodType: 'rolling' }));
+      });
+      writeRankSnapshot({ dir, fileName: 'qidian-new-book-2026-12-16.json', boardId: 'qidian-new-book', periodKey: null, snapshotDate: '2026-12-15', recordOverrides: {
+        periodType: 'unknown',
+        periodKey: null,
+        sourceKind: 'crawl',
+      } });
+    },
+    expect: /快照文件名与内容不一致/,
+  },
+  {
+    name: '无期号快照记录周期非法',
+    mutate: (dir) => {
+      patchPlatforms(dir, (data) => {
+        const boards = data.boards as Array<Record<string, JsonValue>>;
+        boards.push(boardEntry({ id: 'qidian-new-book', name: '签约新书榜', boardKind: 'new_book', periodType: 'rolling' }));
+      });
+      writeRankSnapshot({ dir, fileName: 'qidian-new-book-2026-12-15.json', boardId: 'qidian-new-book', periodKey: null, snapshotDate: '2026-12-15', recordOverrides: {
+        periodType: 'month',
+        periodKey: '2026-11',
+        sourceKind: 'crawl',
+      } });
+    },
+    expect: /无期号快照的记录周期必须为 unknown/,
+  },
+  {
+    name: 'periodKey 与 snapshotDate 必须恰好一个非空',
+    mutate: (dir) => patchRank(dir, (data) => {
+      data.snapshotDate = '2026-12-15';
+    }),
+    expect: /periodKey 与 snapshotDate 必须恰好一个非空/,
   },
   {
     name: '榜单 id 重复',

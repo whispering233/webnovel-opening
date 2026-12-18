@@ -12,6 +12,7 @@ import {
   type Dimension,
 } from './dictionaries.ts';
 import { authorsFileSchema } from './library.ts';
+import { isValidSnapshotKeyPair, periodTypeOfKey, snapshotKeyOf } from './period.ts';
 import { rankFileSchema } from './rank.ts';
 
 export type Severity = 'error' | 'warning';
@@ -545,6 +546,7 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
   const platformIds = new Set<string>();
   const boardIds = new Set<string>();
   const boardPlatform = new Map<string, string>();
+  const boardPeriodType = new Map<string, 'month' | 'day' | 'week' | 'rolling' | 'unknown'>();
   if (platformsRaw !== null) {
     const parsed = platformsFileSchema.safeParse(platformsRaw);
     if (!parsed.success) {
@@ -564,6 +566,7 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
         }
         boardKeys.add(uniqueKey);
         boardPlatform.set(board.id, board.platformId);
+        boardPeriodType.set(board.id, board.periodType);
         if (!platformIds.has(board.platformId)) {
           issues.push({ severity: 'error', path: at, message: `悬空平台：${board.platformId}` });
         }
@@ -749,12 +752,31 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
       issues.push({ severity: 'error', path: `${file}#boardId`, message: `悬空榜单：${parsed.data.boardId}` });
     }
     const boardPlatformId = boardPlatform.get(parsed.data.boardId);
+    const expectedKey = snapshotKeyOf(parsed.data);
+    const expectedFileName = `${parsed.data.boardId}-${expectedKey}.json`;
+    if (basename(file) !== expectedFileName) {
+      issues.push({ severity: 'error', path: `${file}#periodKey`, message: `快照文件名与内容不一致：应为 ${expectedFileName}` });
+    }
+    const boardPeriod = boardPeriodType.get(parsed.data.boardId);
+    if (
+      boardPeriod !== undefined &&
+      !isValidSnapshotKeyPair({ boardPeriodType: boardPeriod, periodKey: parsed.data.periodKey, snapshotDate: parsed.data.snapshotDate })
+    ) {
+      issues.push({
+        severity: 'error',
+        path: `${file}#periodKey`,
+        message: `快照周期与榜单周期类型不一致：榜单 ${boardPeriod}`,
+      });
+    }
+    if (parsed.data.periodKey !== null && periodTypeOfKey(parsed.data.periodKey) === null) {
+      issues.push({ severity: 'error', path: `${file}#periodKey`, message: '期号格式或日历不合法' });
+    }
     const seenRecords = new Set<string>();
     for (const [i, record] of parsed.data.records.entries()) {
       const at = (suffix: string) => `${file}#records[${i}].${suffix}`;
-      const identity = `${record.platformBookId}|${record.capturedAt}|${record.sourceKind}`;
+      const identity = `${record.platformBookId}|${record.sourceKind}`;
       if (seenRecords.has(identity)) {
-        issues.push({ severity: 'error', path: at('platformBookId'), message: `重复记录：同一本书在同一采集时刻已出现（${identity}）` });
+        issues.push({ severity: 'error', path: at('platformBookId'), message: `重复记录：同一本书在同一来源重复（${identity}）` });
       } else {
         seenRecords.add(identity);
       }
@@ -766,6 +788,9 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
       }
       if (record.rank === null && record.rankBucket === null) {
         issues.push({ severity: 'error', path: at('rank'), message: 'rank 与 rankBucket 至少一个非空' });
+      }
+      if (record.rank !== null && record.rankBucket !== null) {
+        issues.push({ severity: 'error', path: at('rankBucket'), message: 'rank 非空时 rankBucket 必须为 null' });
       }
       if (record.bookId !== null) {
         const book = bookPlatform.get(record.bookId);

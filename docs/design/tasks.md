@@ -2,21 +2,10 @@
 
 任务卡片规则见根目录 [`AGENTS.md`](../../AGENTS.md)。以下为当前批次待执行卡片。
 
-### T02 榜单周期模型、校验与静态站按榜拆分
-- **目标**：数据模型支持 `week` 周期与 `month/day/week` 三种期号格式、`rankFile.snapshotDate` 与无期号快照；`data:check` 校验真实日历日/ISO 周/快照键一致性；提供 Asia/Shanghai 共享日期/周期工具；静态站单书页名次曲线按榜单分节并由纯函数单测覆盖；既有 23 个快照文件零 diff 兼容。
-- **改动范围**：`packages/schema/src/common.ts`、`packages/schema/src/rank.ts`、`packages/schema/src/period.ts`（新建）、`packages/schema/src/check.ts`、`packages/schema/src/index.ts`、`scripts/collect/book-draft.ts`（仅可空期号/新文件字段的类型兼容，绑定逻辑归 T03）、`apps/admin/src/server/rank-service.ts`（仅读取快照文件新字段与可空期号的兼容适配，多周期查询归 T04）、`apps/web/src/lib/rank-chart.ts`（新建）、`apps/web/src/lib/rank-chart.test.ts`（新建）、`apps/web/src/pages/books/[id].astro`、`apps/web/src/components/chart/RankChart.astro`（如需）；不改 `data/library/ranks/*` 既有文件内容。
-- **依赖**：无
-- **验收**：
-  1. `pnpm typecheck`、`pnpm data:check --ci`、`pnpm data:check:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/web build` 全绿；`git diff --exit-code data/library/ranks` 通过（既有 23 个快照零改动）。
-  2. `data:check:test` 新增用例覆盖：`month`/`day`/`week`/`rolling`/`unknown` 期号与文件键规则；合法 ISO 周 `2026-W53` 通过；`2026-W00`、`2026-W54`、`2026-02-30` 等非法格式失败；`rank_record` 中 `week` 与 `rolling/unknown → unknown/null` 校验；`snapshotDate` 缺失按 null 兼容、周期榜必须为 null、滚动/无周期必须为 `YYYY-MM-DD` 且与文件键一致。
-  3. `rank-chart.test.ts` 覆盖按榜分组、完整快照键轴、缺期与主记录 `rank=null` 断线、单点只画点、来源优先级 `api > crawl > manual`、滚动/无周期以快照日期为轴；`[id].astro` 按榜分节渲染并在单榜数据下输出对应榜单标题与曲线。
-- **回滚**：`git revert <sha>`；兼容读取既有快照文件，无数据迁移。
-- **参考**：`docs/db/10-db-library.md#platform_board-榜单类型`、`docs/db/10-db-library.md#rank_record-排行榜记录`、`docs/design/20-rendering.md#图表`、`docs/design/10-pipeline.md` §8.2、`docs/design/test.md#数据校验`
-
 ### T03 统一自动绑定与回填命令
 - **目标**：抽出统一自动绑定函数，书目保存/新建与榜单采集/手动录入写入后只补空 `bookId`、不覆盖非空、冲突跳过并交体检、书目换平台/书号时只清除保存前旧键且指向本书记录的旧绑定；`PUT /books/{id}` 返回绑定/解绑数量并明确先榜单后书目的写盘顺序；提供 `pnpm data:ranks:bind` 一次性回填命令。
 - **改动范围**：`scripts/collect/rank-binding.ts`（新建）、`scripts/collect/books.ts`、`scripts/collect/book-draft.ts`、`scripts/collect/collect.ts`、`scripts/collect/merge.ts`（如需）、`scripts/collect/ranks-bind.ts`（新建）、`scripts/collect/self-test.ts`、`package.json`（新增 `data:ranks:bind` 脚本）、`apps/admin/src/server/app.ts`（仅 `PUT /books/{id}` 自动绑定、响应数量与写盘顺序）、`apps/admin/src/server/app.test.ts`；不改前端页面与榜单服务多周期接口。
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. `pnpm typecheck`、`pnpm data:collect:test`、`pnpm --filter ./apps/admin test` 全绿；新增用例覆盖只补 `bookId === null`、不覆盖非空、多书目/绑定不一致/悬空跳过、换平台/书号仅清保存前旧键且指向本书的绑定、校验失败 1004 不写任何文件、写盘失败 1006 后可幂等重试并最终清掉旧绑定。
   2. `PUT /books/{id}` 成功响应包含数字型 `boundRankRecords` 与 `unboundRankRecords`；测试断言写入顺序为先榜单文件、后书目 JSON 提交点。

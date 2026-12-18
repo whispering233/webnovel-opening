@@ -9,7 +9,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "typecheck": "astro sync && tsc --noEmit",
-    "test": "node --test src/lib/observation.test.ts src/lib/hypotheses.test.ts src/lib/remark-references/index.test.ts"
+    "test": "node --test src/lib/observation.test.ts src/lib/hypotheses.test.ts src/lib/rank-chart.test.ts src/lib/remark-references/index.test.ts"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.10",

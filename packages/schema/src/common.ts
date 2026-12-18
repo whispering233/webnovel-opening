@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const ID_PATTERN = /^[A-Za-z0-9-]{1,40}$/;
 export const FILE_ID_PATTERN = /^[a-z0-9-]{1,40}$/;
-export const PERIOD_KEY_PATTERN = /^\d{4}-\d{2}(-\d{2})?$/;
+export const PERIOD_KEY_PATTERN = /^(?:\d{4}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?|\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3]))$/;
 export const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 
 export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '期望 YYYY-MM-DD');

@@ -5,6 +5,7 @@ import RankChart from '../../components/chart/RankChart.astro';
 import DataLayout from '../../layouts/DataLayout.astro';
 import { LAYER_LABELS, LAYER_ORDER, TIER_LABELS } from '../../lib/dimensions.ts';
 import { formatObservation, observationStateLabel, type Lookups } from '../../lib/observation.ts';
+import { buildRankBoardSections } from '../../lib/rank-chart.ts';
 import { matrixUrl } from '../../lib/urls';
 
 type Props = {
@@ -18,10 +19,11 @@ export async function getStaticPaths() {
 
 const { book } = Astro.props;
 
-const [dimensionEntry, paradigmEntry, motifEntry, rankFiles, commentaries] = await Promise.all([
+const [dimensionEntry, paradigmEntry, motifEntry, platformEntry, rankFiles, commentaries] = await Promise.all([
   getEntry('dimensions', 'dimensions'),
   getEntry('paradigms', 'paradigms'),
   getEntry('motifs', 'motifs'),
+  getEntry('platforms', 'platforms'),
   getCollection('ranks'),
   getCollection('commentaries'),
 ]);
@@ -105,11 +107,12 @@ const groups = LAYER_ORDER.map((layer) => ({
 })).filter((group) => group.items.length > 0);
 
 const bookId = book.book.id;
-const rankPoints = rankFiles
-  .flatMap((file) => file.data.records)
-  .filter((record) => record.bookId === bookId && record.rank !== null && record.periodKey !== null)
-  .sort((left, right) => (left.periodKey ?? '').localeCompare(right.periodKey ?? ''))
-  .map((record) => ({ label: record.periodKey ?? '', rank: record.rank as number }));
+const rankSections = buildRankBoardSections({
+  bookId,
+  rankFiles: rankFiles.map((entry) => entry.data),
+  boards: platformEntry?.data.boards ?? [],
+  platforms: platformEntry?.data.platforms ?? [],
+});
 
 const meta = book.book;
 const metadataRows: Array<[string, string]> = [
@@ -190,10 +193,19 @@ const sourceRows: Array<[string, string]> = source
 
   <section class="block">
     <h2 class="block-title">3 名次曲线</h2>
-    {rankPoints.length === 0 ? (
+    {rankSections.length === 0 ? (
       <p class="empty-state">无榜单数据。</p>
     ) : (
-      <RankChart points={rankPoints} />
+      rankSections.map((section) => (
+        <section class="rank-board-section" data-board={section.boardId}>
+          <h3 class="layer-title">{section.title}</h3>
+          {section.series.points.length === 0 ? (
+            <p class="empty-state">{section.note}</p>
+          ) : (
+            <RankChart series={section.series} note={section.note} />
+          )}
+        </section>
+      ))
     )}
   </section>
 
@@ -271,7 +283,8 @@ const sourceRows: Array<[string, string]> = source
     font-weight: 700;
   }
 
-  .layer-group {
+  .layer-group,
+  .rank-board-section {
     margin-block-end: 24px;
   }
 

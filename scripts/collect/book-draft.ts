@@ -4,6 +4,7 @@ import {
   bookFileSchema,
   platformsFileSchema,
   rankFileSchema,
+  snapshotKeyOf,
   type RankRecord,
 } from '../../packages/schema/src/index.ts';
 import { matchAuthor } from './author-match.ts';
@@ -199,7 +200,7 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
       } else if (record.platformTitle !== options.title) {
         continue;
       }
-      matches.push({ record, periodKey: parsed.periodKey });
+      matches.push({ record, periodKey: snapshotKeyOf(parsed) });
     }
   }
 

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bookFileSchema, platformsFileSchema, rankFileSchema, type RankRecord } from '@webnovel/schema';
+import { bookFileSchema, platformsFileSchema, rankFileSchema, snapshotKeyOf, type RankRecord } from '@webnovel/schema';
 import { BookDraftError, createBookFromRank, type BookDraftDeps } from '../../../../scripts/collect/book-draft.ts';
 import { fetchDomWithRetry, resolveBrowser } from '../../../../scripts/collect/browser.ts';
 import { collectBoard, isCollectibleBoard, type CollectDeps } from '../../../../scripts/collect/collect.ts';
@@ -38,8 +38,8 @@ const loadPlatforms = (root: string): ReturnType<typeof platformsFileSchema.pars
   return parsed.data;
 };
 
-const readRankFiles = (root: string): Array<{ path: string; boardId: string; periodKey: string; records: RankRecord[] }> => {
-  const docs: Array<{ path: string; boardId: string; periodKey: string; records: RankRecord[] }> = [];
+const readRankFiles = (root: string): Array<{ path: string; boardId: string; periodKey: string | null; snapshotDate: string | null; records: RankRecord[] }> => {
+  const docs: Array<{ path: string; boardId: string; periodKey: string | null; snapshotDate: string | null; records: RankRecord[] }> = [];
   for (const path of listRankFiles(root)) {
     let raw: unknown;
     try {
@@ -49,7 +49,13 @@ const readRankFiles = (root: string): Array<{ path: string; boardId: string; per
     }
     const parsed = rankFileSchema.safeParse(raw);
     if (!parsed.success) continue;
-    docs.push({ path, boardId: parsed.data.boardId, periodKey: parsed.data.periodKey, records: parsed.data.records });
+    docs.push({
+      path,
+      boardId: parsed.data.boardId,
+      periodKey: parsed.data.periodKey,
+      snapshotDate: parsed.data.snapshotDate,
+      records: parsed.data.records,
+    });
   }
   return docs;
 };
@@ -125,7 +131,7 @@ export const getRanksView = (input: { root: string; board?: string; period?: str
 
   const docs = readRankFiles(input.root).filter((doc) => doc.boardId === board.id);
   const periodRecords = new Map<string, RankRecord[]>();
-  for (const doc of docs) periodRecords.set(doc.periodKey, doc.records);
+  for (const doc of docs) periodRecords.set(snapshotKeyOf(doc), doc.records);
   const periods = [...periodRecords.keys()].sort();
   const periodKey = input.period ?? periods.at(-1) ?? null;
   const needle = (input.q ?? '').trim().toLowerCase();
@@ -194,7 +200,7 @@ export const getRankHistoryView = (input: { root: string; q: string; board?: str
   for (const doc of rankDocs) {
     if (!boardById.has(doc.boardId)) continue;
     const set = periodSets.get(doc.boardId) ?? new Set<string>();
-    set.add(doc.periodKey);
+    set.add(snapshotKeyOf(doc));
     periodSets.set(doc.boardId, set);
   }
   const platformNames = new Map(platforms.platforms.map((platform) => [platform.id, platform.name]));

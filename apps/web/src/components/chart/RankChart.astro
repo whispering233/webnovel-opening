@@ -1,14 +1,13 @@
 ---
-type Point = {
-  label: string;
-  rank: number;
-};
+import type { RankChartSeries } from '../../lib/rank-chart.ts';
 
 type Props = {
-  points: Point[];
+  series: RankChartSeries;
+  note?: string;
 };
 
-const { points } = Astro.props;
+const { series, note } = Astro.props;
+const { periods, points, segments } = series;
 
 const WIDTH = 640;
 const HEIGHT = 200;
@@ -25,21 +24,28 @@ const topRank = Math.min(...ranks);
 const bottomRank = Math.max(...ranks);
 const rankSpan = Math.max(1, bottomRank - topRank);
 
-const xAt = (index: number): number =>
-  points.length === 1 ? PAD_LEFT + innerWidth / 2 : PAD_LEFT + (index / (points.length - 1)) * innerWidth;
+const indexByLabel = new Map(periods.map((label, index) => [label, index]));
+const xAtLabel = (label: string): number => {
+  const index = indexByLabel.get(label) ?? 0;
+  return periods.length <= 1 ? PAD_LEFT + innerWidth / 2 : PAD_LEFT + (index / (periods.length - 1)) * innerWidth;
+};
+const yAt = (rank: number): number =>
+  topRank === bottomRank ? PAD_TOP + innerHeight / 2 : PAD_TOP + ((rank - topRank) / rankSpan) * innerHeight;
+const pathOf = (segment: RankChartSeries['points']): string =>
+  segment
+    .map((point, index) => `${index === 0 ? 'M' : 'L'}${xAtLabel(point.label).toFixed(1)},${yAt(point.rank).toFixed(1)}`)
+    .join(' ');
 
-const yAt = (rank: number): number => PAD_TOP + ((rank - topRank) / rankSpan) * innerHeight;
-
-const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${xAt(index).toFixed(1)},${yAt(point.rank).toFixed(1)}`).join(' ');
-
-const firstLabel = points[0]?.label ?? '';
-const lastLabel = points[points.length - 1]?.label ?? '';
-const description = `名次曲线：${points.length} 个榜单周期，名次从第 ${topRank} 名到第 ${bottomRank} 名`;
+const tickIndexes =
+  periods.length <= 3
+    ? periods.map((_, index) => index)
+    : [...new Set([0, Math.floor((periods.length - 1) / 2), periods.length - 1])];
+const description = `名次折线图：${periods.length} 个快照键，${points.length} 个名次点，名次从第 ${topRank} 名到第 ${bottomRank} 名`;
 ---
 
 <figure class="rank-chart">
   <figcaption class="rank-chart-caption">
-    名次曲线（{points.length} 个周期，纵轴为名次，越靠上名次越好）
+    名次曲线（{points.length} 个名次点 / {periods.length} 个快照键，纵轴为名次，越靠上名次越好）
   </figcaption>
 
   <svg class="rank-chart-svg" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={description}>
@@ -49,17 +55,31 @@ const description = `名次曲线：${points.length} 个榜单周期，名次从
     <text class="chart-tick" x={PAD_LEFT - 8} y={PAD_TOP + 4} text-anchor="end">{topRank}</text>
     <text class="chart-tick" x={PAD_LEFT - 8} y={PAD_TOP + innerHeight + 4} text-anchor="end">{bottomRank}</text>
 
-    <path class="chart-line" d={path} />
+    {segments
+      .filter((segment) => segment.length > 1)
+      .map((segment, index) => (
+        <path class="chart-line" d={pathOf(segment)} data-segment={index} />
+      ))}
 
-    {points.map((point, index) => (
-      <circle class="chart-dot" cx={xAt(index)} cy={yAt(point.rank)} r="3">
+    {points.map((point) => (
+      <circle class="chart-dot" cx={xAtLabel(point.label)} cy={yAt(point.rank)} r="3">
         <title>{`${point.label} · 第 ${point.rank} 名`}</title>
       </circle>
     ))}
 
-    <text class="chart-tick" x={PAD_LEFT} y={HEIGHT - 8} text-anchor="start">{firstLabel}</text>
-    <text class="chart-tick" x={PAD_LEFT + innerWidth} y={HEIGHT - 8} text-anchor="end">{lastLabel}</text>
+    {tickIndexes.map((index) => (
+      <text
+        class="chart-tick"
+        x={periods.length <= 1 ? PAD_LEFT + innerWidth / 2 : PAD_LEFT + (index / (periods.length - 1)) * innerWidth}
+        y={HEIGHT - 8}
+        text-anchor={index === 0 ? 'start' : index === periods.length - 1 ? 'end' : 'middle'}
+      >
+        {periods[index] ?? ''}
+      </text>
+    ))}
   </svg>
+
+  {note ? <p class="chart-note">{note}</p> : null}
 </figure>
 
 <style>
@@ -104,5 +124,11 @@ const description = `名次曲线：${points.length} 个榜单周期，名次从
     font-family: var(--font-mono);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
+  }
+
+  .chart-note {
+    margin: 4px 0 0;
+    font-size: var(--text-label);
+    color: var(--color-muted);
   }
 </style>
