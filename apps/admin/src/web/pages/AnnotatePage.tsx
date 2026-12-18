@@ -141,9 +141,9 @@ export const AnnotatePage = ({ id }: { id: string }) => {
         setChapterSha(result.sha256);
         const fact = book.chapters.find((chapter) => chapter.index === chapterNo);
         if (!fact) {
-          setStaleMessage(`本书缺少第 ${chapterNo} 章记录；请重新切章后刷新页面。`);
+          setStaleMessage(`本书缺少第 ${chapterNo} 章记录；请切章后刷新页面。`);
         } else if (result.sha256 !== fact.sha256) {
-          setStaleMessage(`本机第 ${chapterNo} 章正文与事实源记录不一致；请重新切章后刷新页面，当前禁止保存。`);
+          setStaleMessage(`本机第 ${chapterNo} 章正文与事实源记录不一致；请切章后刷新页面，当前禁止保存。`);
         }
       })
       .catch((requestError: unknown) => {

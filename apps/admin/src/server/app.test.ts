@@ -1316,7 +1316,10 @@ test('后台空态与提示文案不含命令行指令', () => {
   assert.equal(booksPage.toLowerCase().includes(cliToken), false);
   const novelPage = readFileSync(join(repoRoot, 'apps/admin/src/web/pages/NovelPage.tsx'), 'utf8');
   assert.ok(novelPage.includes("code === '1003'"));
-  assert.ok(novelPage.includes('尚无本机获取状态'));
+  const removedNoticeTexts = [['尚无', '本机获取状态'].join(''), ['尚无', '切章报告'].join(''), ['重新', '切章'].join('')];
+  for (const text of removedNoticeTexts) {
+    assert.equal(novelPage.includes(text), false);
+  }
   assert.equal(novelPage.toLowerCase().includes(cliToken), false);
   for (const relative of [
     'apps/admin/src/server/app.ts',

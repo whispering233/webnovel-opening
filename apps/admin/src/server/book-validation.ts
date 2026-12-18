@@ -379,7 +379,7 @@ const validateCorpus = (input: {
         issues: [
           {
             path,
-            message: `第 ${chapterNo} 章本机切章样本与事实源不一致；请重新切章`,
+            message: `第 ${chapterNo} 章本机切章样本与事实源不一致；请切章`,
             kind: 'corpus',
           },
         ],

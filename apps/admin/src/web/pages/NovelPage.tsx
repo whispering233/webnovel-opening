@@ -177,16 +177,7 @@ const AcquisitionPanel = ({
   sources: DownloadSourceInfo[];
 }) => {
   if (error) {
-    if (isMissingCorpus(error)) {
-      return (
-        <Alert
-          type="info"
-          showIcon
-          title="尚无本机获取状态"
-          description="可在下方上传原始 txt 或下载整本 TXT，完成后点击「重新切章」。"
-        />
-      );
-    }
+    if (isMissingCorpus(error)) return null;
     return <ErrorNotice title="读取本地获取状态失败" error={error} />;
   }
   if (!meta) return <Alert type="info" showIcon title="正在读取获取状态…" />;
@@ -263,14 +254,10 @@ const candidateColumns: TableProps<SplitCandidate>['columns'] = [
 
 const ReportPanel = ({ report, reportError }: { report: SplitReportData | null; reportError: unknown }) => {
   if (reportError) {
-    if (isMissingCorpus(reportError)) {
-      return <Alert type="info" showIcon title="尚无切章报告" description="上传或下载原始文本后点击「重新切章」。" />;
-    }
+    if (isMissingCorpus(reportError)) return null;
     return <ErrorNotice title="读取切章报告失败" error={reportError} />;
   }
-  if (!report) {
-    return <Alert type="info" showIcon title="尚无切章报告" description="上传或下载原始文本后点击「重新切章」。" />;
-  }
+  if (!report) return null;
   const judgments: SplitJudgment[] = report.metrics.judgments ?? [];
   const counts = report.metrics.counts ?? {};
   const sample = report.metrics.sample ?? {};
@@ -583,7 +570,7 @@ export const NovelPage = ({ id }: { id: string }) => {
       const excludedLines = parseLineNumbers(excludedLinesInput);
       const manualBoundaries = parseBoundaries(boundariesInput);
       await saveExclusions(id, { excludedLines, manualBoundaries });
-      setActionMessage('排除清单已保存；点击「重新切章」后生效并刷新报告。');
+      setActionMessage('排除清单已保存；点击「切章」后生效并刷新报告。');
     } catch (requestError: unknown) {
       setActionError(requestError);
     } finally {
@@ -635,9 +622,11 @@ export const NovelPage = ({ id }: { id: string }) => {
         />
       ) : null}
 
-      <Card title="获取与样本状态">
-        <AcquisitionPanel meta={meta} error={metaError} sources={downloadSources} />
-      </Card>
+      {!(meta === null && isMissingCorpus(metaError)) ? (
+        <Card title="获取与样本状态">
+          <AcquisitionPanel meta={meta} error={metaError} sources={downloadSources} />
+        </Card>
+      ) : null}
 
       <div id="download-section" className="stack">
         <Card title={downloadLabel}>
@@ -666,12 +655,6 @@ export const NovelPage = ({ id }: { id: string }) => {
               disabled={busy !== null}
               downloadLabel={downloadLabel}
               onDownload={handleDownload}
-            />
-            <Alert
-              type="info"
-              showIcon
-              title="说明"
-              description="起点官方页只读元数据，不抓取章节正文；整本 TXT 只保存在本机（不入库、不进静态产物），不提供绕过登录或付费墙的抓取；样本只取开头连续前缀。"
             />
             {busy === 'download' ? (
               <div className="download-progress" role="status" aria-live="polite">
@@ -738,7 +721,7 @@ export const NovelPage = ({ id }: { id: string }) => {
                 onChange={(value) => setDropLeadingLines(value === null || value === undefined ? '' : String(value))}
               />
               <Button type="primary" onClick={() => void handleSplit()} loading={busy === 'split'} disabled={busy !== null}>
-                重新切章
+                切章
               </Button>
             </Space>
           }
@@ -752,7 +735,7 @@ export const NovelPage = ({ id }: { id: string }) => {
 
       <Card title="人工排除清单">
         <Typography.Paragraph type="secondary">
-          保存后由下一次「重新切章」生效；不提供手工合并或拆分章节。
+          保存后由下一次「切章」生效；不提供手工合并或拆分章节。
         </Typography.Paragraph>
         <div className="stack">
           <div className="stack">

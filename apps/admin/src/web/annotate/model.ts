@@ -139,7 +139,7 @@ const validateDraftEvidence = (input: { book: BookFile; evidence: DraftEvidence 
     throw new Error(`引文偏移越界：结束偏移 ${evidence.locatorCharEnd} 超出第 ${chapter.index} 章长度 ${chapter.charLength}`);
   }
   if (evidence.chapterSha256 !== chapter.sha256) {
-    throw new Error(`冻结章节指纹不匹配（第 ${chapter.index} 章）；切章产物已变化，请重新切章后重新导入或载入草稿`);
+    throw new Error(`冻结章节指纹不匹配（第 ${chapter.index} 章）；切章产物已变化，请切章后重新导入或载入草稿`);
   }
   if (evidence.sourceRef.trim() === '') {
     throw new Error('引文 sourceRef 不得为空');

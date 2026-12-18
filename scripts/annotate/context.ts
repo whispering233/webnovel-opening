@@ -148,7 +148,7 @@ export const loadValidationContext = (input: {
         [
           {
             path: chapterPath,
-            message: `第 ${chapter.index} 章本机切章样本与事实源不一致；请重新切章`,
+            message: `第 ${chapter.index} 章本机切章样本与事实源不一致；请切章`,
             code: 'stale-corpus',
           },
         ],
