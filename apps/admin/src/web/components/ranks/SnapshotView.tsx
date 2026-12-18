@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Collapse } from 'antd';
 import type { RankRecord } from '@webnovel/schema';
 import type { BookDraftItemResult, RanksData } from '../../api.ts';
@@ -15,8 +15,32 @@ import {
   previousMonthValue,
   sourceLabel,
 } from './rank-display.ts';
+import {
+  clearRankSelection,
+  readRankSelection,
+  writeRankSelection,
+  type SelectionStorage,
+} from './rank-selection.ts';
 
 type RankFilters = { boardId: string | null; period: string | null };
+
+const selectionStorage = (): SelectionStorage | null => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+const readInitialFilters = (): RankFilters => {
+  const storage = selectionStorage();
+  const stored = readRankSelection(storage, previousMonthValue());
+  if (stored === null) {
+    clearRankSelection(storage);
+    return { boardId: null, period: null };
+  }
+  return { boardId: stored.boardId, period: stored.period };
+};
 
 const SOURCE_ORDER: RankRecord['sourceKind'][] = ['api', 'crawl', 'manual'];
 
@@ -117,7 +141,7 @@ const SingleDraftResult = ({ item, latestPeriod }: { item: BookDraftItemResult; 
 };
 
 export const SnapshotView = () => {
-  const [filters, setFilters] = useState<RankFilters>({ boardId: null, period: null });
+  const [filters, setFilters] = useState<RankFilters>(readInitialFilters);
   const [qInput, setQInput] = useState('');
   const [view, setView] = useState<RanksData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -133,6 +157,7 @@ export const SnapshotView = () => {
   const [batchGenerating, setBatchGenerating] = useState(false);
   const [batchResults, setBatchResults] = useState<BookDraftItemResult[] | null>(null);
   const [batchError, setBatchError] = useState<unknown>(null);
+  const pendingBoardSave = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -144,13 +169,24 @@ export const SnapshotView = () => {
       period: requestedPeriod,
     })
       .then((data) => {
-        if (!cancelled) setView(data);
+        if (cancelled) return;
+        setView(data);
+        if (pendingBoardSave.current === data.boardId) {
+          pendingBoardSave.current = null;
+          const period = data.periodKey ?? (data.periods.at(-1) ?? previousMonthValue());
+          writeRankSelection(selectionStorage(), { boardId: data.boardId, period });
+        }
       })
       .catch((requestError: unknown) => {
-        if (!cancelled) {
-          setView(null);
-          setError(requestError);
+        if (cancelled) return;
+        if (requestError instanceof ApiError && requestError.code === '1001' && filters.boardId !== null) {
+          pendingBoardSave.current = null;
+          clearRankSelection(selectionStorage());
+          setFilters({ boardId: null, period: null });
+          return;
         }
+        setView(null);
+        setError(requestError);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -224,12 +260,17 @@ export const SnapshotView = () => {
 
   const handleBoardChange = (value: string): void => {
     clearCollectNotice();
+    pendingBoardSave.current = value;
     setFilters({ boardId: value, period: null });
   };
 
   const handlePeriodChange = (value: string): void => {
     clearCollectNotice();
     setFilters((previous) => ({ ...previous, period: value }));
+    const boardId = activeBoardId !== '' ? activeBoardId : (view?.boardId ?? '');
+    if (value !== '' && boardId !== '') {
+      writeRankSelection(selectionStorage(), { boardId, period: value });
+    }
   };
 
   const runCollect = async (confirmShrink: boolean): Promise<void> => {
@@ -251,6 +292,8 @@ export const SnapshotView = () => {
           : `与既有快照一致（${result.periodKey}，${result.recordCount} 条），未写盘。`,
       );
       setFilters({ boardId: activeBoardId, period: result.periodKey });
+      pendingBoardSave.current = null;
+      writeRankSelection(selectionStorage(), { boardId: activeBoardId, period: result.periodKey });
       setReloadToken((value) => value + 1);
     } catch (requestError: unknown) {
       if (requestError instanceof ApiError && requestError.code === '1006' && requestError.data?.kind === 'shrink-refusal') {
