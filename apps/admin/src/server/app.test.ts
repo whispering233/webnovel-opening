@@ -698,6 +698,41 @@ test('GET /novels/:id/download/progress 返回下载/清洗阶段', async () => 
   }
 });
 
+test('下载接口在书籍页打开失败时重试一次', async () => {
+  const root = makeRoot();
+  try {
+    writeFileSync(join(root, 'data/library/books/retry-book.json'), `${JSON.stringify(baseBook('retry-book'), null, 2)}\n`, 'utf8');
+    const bookPage = '<html><body><a href="/modules/article/txtarticle.php?id=346186">TXT下载</a></body></html>';
+    let pageCalls = 0;
+    let alwaysFail = false;
+    const app = createApp({
+      root,
+      now: () => '2026-12-15T00:00:00Z',
+      fetchPage: async () => {
+        pageCalls += 1;
+        if (alwaysFail || pageCalls === 1) throw new Error('浏览器超时（30000 ms）');
+        return bookPage;
+      },
+      fetchBytes: async () => ({ bytes: new TextEncoder().encode('第1章 测试\n正文\n'), fileName: '重试书.txt' }),
+    });
+    const success = await jsonCall(app, '/api/novels/retry-book/download', postJson({ url: 'https://www.qishuxia.com/book/346186/' }));
+    expectCode(success, '0');
+    assert.equal(dataOf<{ source: string }>(success).source, 'qishuxia');
+    assert.equal(pageCalls, 2);
+
+    alwaysFail = true;
+    pageCalls = 0;
+    const failed = await jsonCall(app, '/api/novels/retry-book/download', postJson({ url: 'https://www.qishuxia.com/book/346186/' }));
+    expectCode(failed, '1007');
+    assert.equal(pageCalls, 2);
+    const reason = String((failed.body.data as { reason?: string }).reason);
+    assert.equal(reason, '打开书籍页超时，请稍后重试');
+    assert.ok(!/qishuxia|奇书网|https?:/iu.test(reason));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('榜单查询与采集 API', async () => {
   const root = makeRoot();
   const fixture = readFileSync(join(repoRoot, 'scripts', 'collect', 'fixtures', 'qidian-rank-page.html'), 'utf8');

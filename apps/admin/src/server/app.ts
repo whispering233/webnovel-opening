@@ -96,7 +96,7 @@ const commentaryPathFor = (root: string, id: string): string => join(root, 'data
 const makeDownloadNetwork = (deps: AdminAppDeps): DownloadNetwork => ({
   fetchPage:
     deps.fetchPage ??
-    ((target: string) => fetchDom(target, { browserPath: deps.browserPath ?? resolveBrowser() })),
+    ((target: string) => fetchDom(target, { browserPath: deps.browserPath ?? resolveBrowser(), timeoutMs: 45_000 })),
   fetchBytes:
     deps.fetchBytes ??
     ((target: { url: string; pageUrl?: string }) =>

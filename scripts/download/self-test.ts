@@ -512,6 +512,86 @@ const bookBytes = encode(utf8Book);
   check('meta：非法结构被拒绝', throwsWith(() => parseAcquisitionMeta('{"bookId":1}'), /bookId/) === 'ok', '');
 }
 
+{
+  const world = makeFiles();
+  let pageCalls = 0;
+  const network: DownloadNetwork = {
+    fetchPage: async () => {
+      pageCalls += 1;
+      if (pageCalls === 1) throw new Error('浏览器超时（30000 ms）');
+      return bookPage;
+    },
+    fetchBytes: async () => ({ bytes: bookBytes, fileName: '重试.txt' }),
+  };
+  const outcome = await runWebDownload({
+    bookId: 'demo',
+    source: 'qishuxia',
+    sourceUrl: 'https://www.qishuxia.com/book/346186/',
+    files: world.files,
+    network,
+  });
+  check(
+    '书籍页打开失败重试一次后成功',
+    outcome.ok &&
+      pageCalls === 2 &&
+      outcome.meta.source === 'qishuxia' &&
+      outcome.meta.sourceUrl === 'https://www.qishuxia.com/book/346186/',
+    JSON.stringify({ ok: outcome.ok, pageCalls }),
+  );
+}
+
+{
+  const world = makeFiles();
+  let pageCalls = 0;
+  const network: DownloadNetwork = {
+    fetchPage: async () => {
+      pageCalls += 1;
+      throw new Error('浏览器超时（30000 ms）');
+    },
+    fetchBytes: async () => ({ bytes: bookBytes, fileName: null }),
+  };
+  const outcome = await runWebDownload({
+    bookId: 'demo',
+    source: 'qishuxia',
+    sourceUrl: 'https://www.qishuxia.com/book/346186/',
+    files: world.files,
+    network,
+  });
+  check(
+    '书籍页连续两次超时失败并区分超时文案',
+    !outcome.ok &&
+      pageCalls === 2 &&
+      outcome.error === '打开书籍页超时，请稍后重试' &&
+      !/奇书网|qishuxia|http/iu.test(outcome.error ?? '') &&
+      !/奇书网|qishuxia|http/iu.test(outcome.meta.attempts[0]?.reason ?? ''),
+    JSON.stringify({ error: outcome.error, pageCalls, meta: outcome.meta.attempts }),
+  );
+}
+
+{
+  const world = makeFiles();
+  let pageCalls = 0;
+  const network: DownloadNetwork = {
+    fetchPage: async () => {
+      pageCalls += 1;
+      throw new Error('browser exited https://www.qishuxia.com/book/346186/');
+    },
+    fetchBytes: async () => ({ bytes: bookBytes, fileName: null }),
+  };
+  const outcome = await runWebDownload({
+    bookId: 'demo',
+    source: 'qishuxia',
+    sourceUrl: 'https://www.qishuxia.com/book/346186/',
+    files: world.files,
+    network,
+  });
+  check(
+    '书籍页连续两次非超时失败中性化',
+    !outcome.ok && pageCalls === 2 && outcome.error === '打开书籍页失败' && !/奇书网|qishuxia|http/iu.test(outcome.error ?? ''),
+    JSON.stringify({ error: outcome.error, pageCalls }),
+  );
+}
+
 const failed = results.filter((item) => !item.ok);
 for (const item of results) {
   console.log(`${item.ok ? 'PASS' : 'FAIL'}  ${item.name}${item.ok ? '' : `  ${item.detail}`}`);

@@ -5,6 +5,7 @@ const QISHUXIA_SEARCH_FIELD = 'searchkey';
 const QISHUXIA_SEARCH_COOLDOWN_MS = 30_000;
 const QISHUXIA_RATE_LIMIT = /两次搜索的间隔时间不得少于\s*30\s*秒|间隔时间不得少于\s*30\s*秒/u;
 const NETWORK_RATE_LIMIT = /429|too many|rate limit|限流|速率|额度|quota/iu;
+const TIMEOUT_PATTERN = /超时|timeout/iu;
 
 const decodeHtml = (text: string): string =>
   text
@@ -129,6 +130,17 @@ const networkError = (error: unknown, fallback: string): DownloadAdapterError =>
   return new DownloadAdapterError('unavailable', fallback);
 };
 
+const pageOpenError = (error: unknown): DownloadAdapterError => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (NETWORK_RATE_LIMIT.test(message)) {
+    return new DownloadAdapterError('rate-limit', '请求触发限流，请稍后重试', { retryAfterSeconds: 60 });
+  }
+  if (TIMEOUT_PATTERN.test(message)) {
+    return new DownloadAdapterError('unavailable', '打开书籍页超时，请稍后重试');
+  }
+  return new DownloadAdapterError('unavailable', '打开书籍页失败');
+};
+
 export const qishuxiaAdapter: DownloadSourceAdapter = {
   id: 'qishuxia',
   label: '奇书网',
@@ -172,8 +184,14 @@ export const qishuxiaAdapter: DownloadSourceAdapter = {
     let html: string;
     try {
       html = await network.fetchPage(bookUrl);
-    } catch (error) {
-      throw networkError(error, '打开书籍页失败');
+    } catch (firstError) {
+      const firstMessage = firstError instanceof Error ? firstError.message : String(firstError);
+      if (NETWORK_RATE_LIMIT.test(firstMessage)) throw pageOpenError(firstError);
+      try {
+        html = await network.fetchPage(bookUrl);
+      } catch (secondError) {
+        throw pageOpenError(secondError);
+      }
     }
     let txtUrl: string;
     try {

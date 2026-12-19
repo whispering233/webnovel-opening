@@ -182,7 +182,7 @@
 - 起点官方页不抓取章节正文；不提供起点官方章节抓取来源。适配器通过真实无头浏览器打开书籍页、识别下载链接（当前 qishuxia 经浏览器下载整本 TXT），失败返回 1007。
 - 红线：非官方整本 TXT 只落本机 `data/raw-novel/`（不入库、不进静态产物）；不提供绕过登录/付费墙的抓取能力；样本只取从第 1 章起连续覆盖样本的前缀。
 - 成功返回 `data`：与 `GET /novels/{id}/acquisition` 相同结构（此时 `status` 可能仍为 `unqualified`，需再切章判定样本）。
-- 外部站点不可用/结构变化返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间；`data.reason` 给出具体失败原因但不含站点名。
+- 外部站点不可用/结构变化返回 1007（书籍页打开失败自动重试一次，仍失败时 `data.reason` 区分超时与失败，不含站点名）；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间。
 
 ## POST /novels/{id}/download/search
 
