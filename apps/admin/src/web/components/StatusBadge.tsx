@@ -50,13 +50,13 @@ export const sampleReasonText = (reason: string): string => {
   const trimmed = reason.trim();
   if (trimmed === '') return '—';
   if (/EPERM|Permission denied|collect-profile/i.test(trimmed)) {
-    return '下载失败，请重试下载或上传 TXT。';
+    return '获取失败，请重试获取正文或上传原文。';
   }
   if (/data\/raw-novel|meta\.json|本地无获取状态/i.test(trimmed)) {
-    return '本机尚无正文获取状态，可在书目中进入「正文获取与切章」上传或下载 TXT。';
+    return '本机尚无正文获取状态，可在书目中进入「正文获取与切章」上传或获取正文。';
   }
   if (/缺少本机切章样本/u.test(trimmed)) {
-    return '尚未完成切章，请先上传或下载正文并切章。';
+    return '尚未完成切章，请先上传原文或获取正文并切章。';
   }
   if (/^本地获取状态解析失败/u.test(trimmed)) {
     return '本机获取状态无法读取，请重新获取正文。';

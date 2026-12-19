@@ -29,7 +29,7 @@ const readableMessage = (message: string): string => {
     .replace(/sampleStatus=qualified/gu, '获取状态合格')
     .replace(/（novelSource\/chapters）/gu, '');
   if (/EPERM|Permission denied|collect-profile/i.test(text)) {
-    return text.replace(/下载失败：.*$/u, '下载失败，请重试下载或上传 TXT。');
+    return text.replace(/(?:下载|获取)失败：.*$/u, '获取失败，请重试获取正文或上传原文。');
   }
   text = text
     .replace(/\\\\\?\\[^\s'"]+/gu, '本机临时目录')

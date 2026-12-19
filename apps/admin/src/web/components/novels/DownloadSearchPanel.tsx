@@ -204,7 +204,7 @@ export const DownloadSearchPanel = ({
               loading={searching}
               disabled={disabled || searching || cooldownSeconds > 0 || query.trim() === ''}
             >
-              搜索可下载版本
+              搜索可获取版本
             </Button>
             {cooldownSeconds > 0 ? (
               <Typography.Text type="secondary">搜索冷却中：{cooldownSeconds} 秒后可再次搜索</Typography.Text>
@@ -251,7 +251,7 @@ export const DownloadSearchPanel = ({
                   onClick={() => setConfirmCandidate(selectedCandidate)}
                   disabled={disabled || selectedCandidate === null}
                 >
-                  下载所选版本
+                  获取所选版本
                 </Button>
               </div>
             </div>
@@ -261,8 +261,8 @@ export const DownloadSearchPanel = ({
       {manualPanel}
       <Modal
         open={confirmCandidate !== null}
-        title="确认下载所选版本"
-        okText="确认下载并清洗"
+        title="确认获取所选版本"
+        okText="确认获取并清洗"
         cancelText="取消"
         onOk={confirmDownload}
         onCancel={() => setConfirmCandidate(null)}
@@ -292,7 +292,7 @@ export const DownloadSearchPanel = ({
                 type="warning"
                 showIcon
                 title="本机已有语料"
-                description="确认下载成功后将替换本机已有的原始文件与清洗底稿；失败会保留上一版可用文件。"
+                description="确认获取成功后将替换本机已有的原始文件与清洗底稿；失败会保留上一版可用文件。"
               />
             ) : null}
           </div>

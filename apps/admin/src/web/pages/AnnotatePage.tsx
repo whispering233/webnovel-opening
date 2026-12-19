@@ -167,14 +167,14 @@ export const AnnotatePage = ({ id }: { id: string }) => {
 
   const missingMessage =
     book !== null && book.chapters.length === 0
-      ? '该书尚未完成切章；请先上传原文并完成切章后再标注。'
+      ? '该书尚未完成切章；请先上传原文或获取正文并完成切章后再标注。'
       : null;
   const blockedReason = !book
     ? '书目尚未加载'
     : book.chapters.length === 0
       ? missingMessage
       : chapterError !== null
-        ? '本机缺少切章样本，当前无法保存；请先上传原文并完成切章。'
+        ? '本机缺少切章样本，当前无法保存；请先上传原文或获取正文并完成切章。'
         : staleMessage
           ? staleMessage
           : chapterText === ''

@@ -105,6 +105,12 @@ const makeDownloadNetwork = (deps: AdminAppDeps): DownloadNetwork => ({
     deps.searchForm ??
     ((input: DownloadSearchFormInput) =>
       searchFormViaBrowser({ ...input, browserPath: deps.browserPath ?? resolveBrowser() })),
+  sleep:
+    deps.sleep ??
+    ((ms: number) =>
+      new Promise<void>((resolveSleep) => {
+        setTimeout(resolveSleep, ms);
+      })),
 });
 
 const listBookFiles = (root: string): string[] => {
@@ -140,6 +146,7 @@ const loadAuthorNames = (root: string): Map<string, string> => {
 type SampleStage = 'qualified' | 'pending_split' | 'split_failed' | 'failed' | 'missing' | 'invalid';
 
 const PENDING_SPLIT_REASONS = new Set([
+  '已获取并清洗，待切章',
   '已下载并清洗，待切章',
   '已上传，待切章',
   '已导入，待切章',
@@ -227,7 +234,7 @@ type DownloadProgressState = {
 const IDLE_DOWNLOAD_PROGRESS: DownloadProgressState = {
   active: false,
   phase: 'idle',
-  message: '当前没有进行中的下载。',
+  message: '当前没有进行中的获取。',
   startedAt: null,
   updatedAt: null,
 };
@@ -679,7 +686,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     if (!existsSync(metaPath)) {
       return c.json(
         fail('1003', {
-          hint: '先下载或上传正文并完成切章。',
+          hint: '先上传原文或获取正文，并完成切章后再试。',
         }),
       );
     }
@@ -730,7 +737,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         ...patch,
       });
     };
-    reportProgress({ phase: 'preparing', message: '正在准备下载…' });
+    reportProgress({ phase: 'preparing', message: '正在准备获取正文…' });
     let outcome: DownloadOutcome;
     try {
       outcome = await runWebDownload({
@@ -747,7 +754,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       reportProgress({
         active: false,
         phase: 'failed',
-        message: `下载失败：${sanitizeUserFacingReason(rawMessage, { adapters })}`,
+        message: `获取失败：${sanitizeUserFacingReason(rawMessage, { adapters })}`,
       });
       throw error;
     }
@@ -761,7 +768,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       ...previous,
       active: false,
       phase: outcome.ok ? 'done' : 'failed',
-      message: outcome.ok ? '下载并清洗完成' : `下载失败：${failureMessage}`,
+      message: outcome.ok ? '获取并清洗完成' : `获取失败：${failureMessage}`,
       updatedAt: now(),
     });
     if (!outcome.ok) {
@@ -830,7 +837,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     }
     const chapterPath = join(root, 'data', 'preprocess-novel', id, `${String(chapterNo).padStart(2, '0')}.txt`);
     if (!existsSync(chapterPath)) {
-      return c.json(fail('1003', { hint: `先上传原文并完成切章（缺少 ${chapterPath}）` }));
+      return c.json(fail('1003', { hint: `先上传原文或获取正文，并完成切章后再试（缺少 ${chapterPath}）` }));
     }
     const text = readFileSync(chapterPath, 'utf8');
     return new Response(text, {
