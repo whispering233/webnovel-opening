@@ -5,9 +5,39 @@
 
 ## [Unreleased]
 
+## [v0.0.12] - 2026-12-19
+
+### Highlights
+
+- 后台正文获取隐藏来源并统一入口：多来源搜索候选聚合、同源去重且不跨源合并，来源标签只在候选列表展示；手动 URL 按适配器自动路由，进度、错误与确认文案不再暴露来源名称。
+- 番茄小说总榜接入 DaoSearch：阅读榜、新书榜、追更榜、完本榜四个总榜当前快照与书目草稿可用；起点畅销榜、签约新书榜当前快照及榜单数据同步更新。
+- 修复静态站页头导航与奇书网书籍页偶发失败：首页/综述页页头补齐导航，首页品牌不再指向自身；书籍页打开失败自动重试一次并区分超时提示。
+
+### Added
+
+- 来源适配器搜索契约：适配器声明 `search`、`searchCooldownMs`、`matchUrl`；服务端并行聚合所有可搜索来源，按来源维护独立冷却与单飞；候选保留全部来源、同源按书号去重、按书名/作者匹配排序；部分来源不可用时返回可用候选并展示中性提示。
+- 新增 `POST /novels/{id}/download/search` 与 `GET /download-capabilities`（替换 `/download-sources`）；`POST /novels/{id}/download` 按 URL 自动匹配来源适配器，手动 URL 与上传 TXT 兜底保留。
+- 番茄总榜：`platforms.json` 仅保留 `fanqie-reading`/`fanqie-new-book`/`fanqie-following`/`fanqie-completed` 四个总榜，经 DaoSearch `/fanqie/rankings/{board}` 分页抓取（50 条/页、同源 next_url、最多 10 页、30 分钟缓存、429 限流不重试、网络/5xx 重试一次），统一 rolling/unknown 当前日期快照，`sourceKind=api`、`platformBookId=book.source_book_id`、`platformAuthorId=null`。
+- 书目草稿：缺平台作者 ID 且作者名未命中时生成 `authors: []` 并标注「作者待补」；榜单生成书目携带 `sourceKind` 与 `snapshotDate`；`pnpm data:books` 支持 `--platform-id` 与 `--platform-book-id`（与 `--from-rank` 互斥）。
+- 数据：新增 2026-12-19 番茄四总榜与起点畅销榜/签约新书榜当前快照，补充 3 本书目及作者、月票榜单绑定数据（事实源差异由 `data/library/` 承载）。
+
+### Changed
+
+- 后台书目列表与单书页隐藏下载来源：不展示来源下拉、来源名称或示例站点；候选来源标签仅出现在候选列表；错误、进度、确认弹窗与手动 URL 区域不出现站点名，历史 meta 原因展示层兜底脱敏。
+- 奇书网下载失败处理：书籍页打开失败自动重试一次，连续失败区分超时与普通失败文案；失败保留上一版 `.source`/`.txt`/meta 并追加失败尝试。
+- 后台单书页恢复「下载整本 TXT」口径；待切章兼容历史 `已获取并清洗，待切章` 原因。
+- README、AGENTS、设计/API/测试文档同步当前来源、榜单采集与数据结构。
+
 ### Fixed
 
 - 静态站首页与综述页的页头补齐「研究说明 / 综述 / 矩阵」导航；首页品牌不再是指向自身的链接。
+- 修复下载书籍页偶发超时/失败直接终止的问题，打开失败重试一次后再报错。
+- 修复番茄总榜采集字段与绑定口径：`platformTitle` 随改名更新、平台身份始终按 `platformBookId`，缺平台作者 ID 不再猜测作者。
+
+### Removed
+
+- 移除旧 `GET /download-sources` 接口与来源下拉展示。
+- 移除番茄礼物榜、推荐榜两个未接入的榜单配置。
 
 ## [v0.0.11] - 2026-12-19
 

@@ -82,8 +82,6 @@
 
 | 键 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `download.rateLimitPerMinute` | `20` | 书页/来源页面请求限速（3 秒一笔） |
-| `download.retry` | `1` | 页面请求失败重试次数；仍失败则记录并停止该来源尝试 |
 | `download.browserPath` | 空（复用 `collect.browserPath` / `COLLECT_BROWSER_PATH`） | 真实无头浏览器路径，不自动下载浏览器 |
 | `rawClean.encodings` | `["utf-8","gb18030","utf-16le"]` | 解码探测顺序，BOM 优先于试探；清洗入口支持 `--encoding` 覆盖 |
 | `raw.maxBytes` | `50MB` | 单本上传/导入/下载原始 TXT 的大小上限 |
@@ -102,7 +100,7 @@
 | `DAO_SEARCH_API_KEY` | 采集时需要 | DaoSearch API 密钥，放在 `Authorization: Bearer <key>`。只在本地 `.env.local`（或 `.env`），不进 git、不进 CI、不进 URL |
 | `DAO_SEARCH_USER_AGENT` | DaoSearch 采集时需要 | 必须写明工具名；本项目建议固定为 `webnovel-opening-research/0.1` 或正式标识 |
 | `DAO_SEARCH_BASE_URL` | 否 | 默认 `https://daosearch.io/api/v1` |
-| `COLLECT_BROWSER_PATH` | 否 | 无头浏览器可执行文件路径，优先于 `collect.browserPath` / `download.browserPath` |
+| `COLLECT_BROWSER_PATH` | 否 | 无头浏览器可执行文件路径，优先于 BetterWright Chromium 与本机 Chrome/Edge 默认候选 |
 
 `.env` 与 `.env.*` 已被 `.gitignore` 忽略；`.env.example` 已入库，只放占位名，不放真实密钥。CI 不放这些变量 —— **构建不采集**，事实源全在 git 里。
 
