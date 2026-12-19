@@ -12,7 +12,7 @@
 | tier | query | 否 | 按 `importanceTier` 过滤 |
 | q | query | 否 | 书名 / 作者模糊匹配 |
 
-`data`：数组，每项含 `id` / `title` / `platformId` / `platformCategory` / `status` / `importanceTier` / `includedReason` / `observationCount` / `evidenceCount` / `assessedDimensionCount` / `updatedAt` / `sourceUrl`（DaoSearch 归因链接）；另从本地 `data/raw-novel/{id}.meta.json` 读取 `sampleStatus`（`qualified` / `unqualified` / `missing`）、`sampleReason` 与本地派生 `sampleStage`（仅本机后台返回，不属于事实源）。`sampleStage` 按 meta 当前 `status`/`reason` 派生（不看 `attempts`），判断顺序为 `missing`（无 meta 文件）→ `invalid`（meta 读取或解析失败）→ `qualified`（`meta.status=qualified`）→ `pending_split`（`unqualified` 且当前原因为 `已获取并清洗，待切章` / 历史 `已下载并清洗，待切章` / `已上传，待切章` / `已导入，待切章` / `已重新清洗，待切章`）→ `split_failed`（`unqualified` 且原因以 `切章判据未通过：` 或 `写回事实源校验失败：` 开头）→ `failed`（其余 `unqualified`，即首次获取失败）；`invalid` 时 `sampleStatus` 仍为 `unqualified`。列表页用 `sampleStage` 显示单行状态徽标（合格 / 待切章 / 切章失败 / 获取失败 / 未获取 / 状态异常），Tooltip 使用业务化简短原因（`missing` → 尚未获取正文、`invalid` → 本机获取状态无法读取，不回显 `sampleReason` 中的路径与解析报错原文）；`sampleReason` 仅作前端业务化映射的数据源，既有按 `sampleStatus` 的筛选保持三态不变。`assessedDimensionCount` 为按 `observations[].dimensionId` 去重后的已评估维度数（`assessed` / `absent` / `na` 均计入，范围 0–18），不属于事实源落盘字段，供标注入口列表显示与筛选。
+`data`：数组，每项含 `id` / `title` / `platformId` / `platformCategory` / `status` / `importanceTier` / `includedReason` / `observationCount` / `evidenceCount` / `assessedDimensionCount` / `updatedAt` / `sourceUrl`（DaoSearch 归因链接）；另从本地 `data/raw-novel/{id}.meta.json` 读取 `sampleStatus`（`qualified` / `unqualified` / `missing`）、`sampleReason` 与本地派生 `sampleStage`（仅本机后台返回，不属于事实源）。`sampleStage` 按 meta 当前 `status`/`reason` 派生（不看 `attempts`），判断顺序为 `missing`（无 meta 文件）→ `invalid`（meta 读取或解析失败）→ `qualified`（`meta.status=qualified`）→ `pending_split`（`unqualified` 且当前原因为 `已下载并清洗，待切章` / 历史 `已获取并清洗，待切章` / `已上传，待切章` / `已导入，待切章` / `已重新清洗，待切章`）→ `split_failed`（`unqualified` 且原因以 `切章判据未通过：` 或 `写回事实源校验失败：` 开头）→ `failed`（其余 `unqualified`，即首次获取失败）；`invalid` 时 `sampleStatus` 仍为 `unqualified`。列表页用 `sampleStage` 显示单行状态徽标（合格 / 待切章 / 切章失败 / 获取失败 / 未获取 / 状态异常），Tooltip 使用业务化简短原因（`missing` → 尚未获取正文、`invalid` → 本机获取状态无法读取，不回显 `sampleReason` 中的路径与解析报错原文）；`sampleReason` 仅作前端业务化映射的数据源，既有按 `sampleStatus` 的筛选保持三态不变。`assessedDimensionCount` 为按 `observations[].dimensionId` 去重后的已评估维度数（`assessed` / `absent` / `na` 均计入，范围 0–18），不属于事实源落盘字段，供标注入口列表显示与筛选。
 
 ## GET /books/{id}
 
@@ -165,29 +165,29 @@
 
 读取本地获取/清洗/样本状态文件 `data/raw-novel/{id}.meta.json`（不属于事实源）。
 
-`data`：`{ bookId, source, sourceUrl, fetchedAt, sourceFileName, sourceSha256, rawFileName, rawSha256, clean: { ruleVersion, profileId, encoding, detectedBy, counts: { droppedLines, inlineRemovedChars, headingNormalized }, ruleHits: [{ id, hits }] } | null, status, reason, attempts }`；`attempts` 元素为 `{ at, action, source, outcome, status, reason }`（与 `docs/design/10-pipeline.md` §10.4 一致）。`rawSha256` 是清洗后工作底稿 `{id}.txt` 的哈希；`sourceSha256` 是 `.source` 字节哈希（章节页前缀来源为提取拼接的前缀 UTF-8 文本字节哈希）；历史本地 meta 缺少 `clean` 或 `sourceSha256` 时读取方按缺省值处理。
+`data`：`{ bookId, source, sourceUrl, fetchedAt, sourceFileName, sourceSha256, rawFileName, rawSha256, clean: { ruleVersion, profileId, encoding, detectedBy, counts: { droppedLines, inlineRemovedChars, headingNormalized }, ruleHits: [{ id, hits }] } | null, status, reason, attempts }`；`attempts` 元素为 `{ at, action, source, outcome, status, reason }`（与 `docs/design/10-pipeline.md` §10.4 一致）。`rawSha256` 是清洗后工作底稿 `{id}.txt` 的哈希；`sourceSha256` 是原始 `.source` 的哈希；历史本地 meta 缺少 `clean` 或 `sourceSha256` 时读取方按缺省值处理。
 
 - `source`、`sourceUrl` 与 `attempts[].source` 为本地审计字段，后台页面不展示；新写入的 `reason` 与 `attempts[].reason` 为用户可读且不含站点名，读取历史 meta 时服务端对展示用 `reason` 做兜底脱敏。
-- `status` 为 `qualified` 或 `unqualified`；`reason` 说明样本合格或不合格原因（不足 30 章**且**未达 100000 字、切章判据失败、获取失败、待切章等）；切章判据失败时以中文判据名、实际值与阈值记录。
-- 文件不存在返回 1003，`data.hint` 为自然语言提示（先上传原文或获取正文并完成切章），不含 CLI 命令；页面不以红色错误渲染该状态。
+- `status` 为 `qualified` 或 `unqualified`；`reason` 说明样本合格或不合格原因（不足 30 章**且**未达 100000 字、切章判据失败、下载失败、待切章等）；切章判据失败时以中文判据名、实际值与阈值记录。
+- 文件不存在返回 1003，`data.hint` 为自然语言提示（先下载或上传正文并完成切章），不含 CLI 命令；页面不以红色错误渲染该状态。
 
 ## POST /novels/{id}/download
 
-按书籍页 URL 自动匹配来源适配器获取正文并运行 raw 清洗管线（整本 TXT 来源下载整本，章节页来源获取开头最多前 30 章前缀）；等价于 CLI 的 `pnpm data:download`。成功才原子替换 `.source`、`.txt` 与 meta；失败保留上一版可用文件并更新尝试记录。
+按书籍页 URL 自动匹配来源适配器下载整本 TXT 并运行 raw 清洗管线；等价于 CLI 的 `pnpm data:download`。成功才原子替换 `.source`、`.txt` 与 meta；失败保留上一版可用文件并更新尝试记录。
 
 | 字段 | 说明 |
 | :--- | :--- |
 | `url` | 必填，书籍页 URL；后端按各适配器的 URL 匹配规则自动路由到唯一来源适配器，无法匹配返回 1001（通用输入提示，不含来源名） |
 
 - 请求体仅接受 JSON 的 `url` 字段，不再接受 `multipart/form-data`、`source` 或 `manual` 标记（多余字段忽略）；人工上传走 `POST /novels/{id}/raw`，人工本地导入走 CLI `--from`。
-- 起点官方页不抓取章节正文；不提供起点官方章节抓取来源。适配器通过真实无头浏览器打开书籍页：`qishuxia` 识别整本 TXT 下载链接并经浏览器下载；`nhf2tj` 解析书籍页目录容器（先定位第 1 章锚点，跳过顶部最新章节/分页/外链/跨书号链接）并逐章读取第 1 章起最多前 30 章（每次页面请求含重试间隔约 3 秒、单章失败重试一次，任一章节仍失败则整次失败不覆盖上一版），提取标题与正文拼接为 UTF-8 前缀文本作为 `.source`（`sourceFileName=null`）；`nhf2tj` 不提供搜索能力，仅通过手动 URL 路由。
-- 红线：非官方整本 TXT 或章节页来源的前缀文本只落本机 `data/raw-novel/`（不入库、不进静态产物）；不提供绕过登录/付费墙的抓取能力；样本只取从第 1 章起连续覆盖样本的前缀。
+- 起点官方页不抓取章节正文；不提供起点官方章节抓取来源。适配器通过真实无头浏览器打开书籍页、识别下载链接（当前 qishuxia 经浏览器下载整本 TXT），失败返回 1007。
+- 红线：非官方整本 TXT 只落本机 `data/raw-novel/`（不入库、不进静态产物）；不提供绕过登录/付费墙的抓取能力；样本只取从第 1 章起连续覆盖样本的前缀。
 - 成功返回 `data`：与 `GET /novels/{id}/acquisition` 相同结构（此时 `status` 可能仍为 `unqualified`，需再切章判定样本）。
 - 外部站点不可用/结构变化返回 1007（书籍页打开失败自动重试一次，仍失败时 `data.reason` 区分超时与失败，不含站点名）；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间。
 
 ## POST /novels/{id}/download/search
 
-聚合注册表中所有具备可选 `search` 能力的来源适配器，按关键词并行搜索候选下载版本（各适配器经真实无头浏览器等自身方式取得结果）。不写事实源，不获取文件、不写语料目录。
+聚合注册表中所有具备可选 `search` 能力的来源适配器，按关键词并行搜索候选下载版本（各适配器经真实无头浏览器等自身方式取得结果）。不写事实源，不下载文件、不写语料目录。
 
 | 字段 | 必选 | 说明 |
 | :--- | :--- | :--- |
@@ -203,11 +203,11 @@
 - 至少一个适配器正常完成（含 0 结果）→ 返回 200；存在被跳过（冷却/单飞）或失败的适配器时 `partial: true`，页面展示中性提示（不含站点名）；`cooldownSeconds` 为距离下一次至少一个可搜索适配器可用的最短剩余秒数（≥0），前端据此倒计时；不同冷却时长下再次搜索仍可能返回 `partial: true`。
 - 全部可搜索适配器都不可用时：全部处于冷却/单飞/限流返回 1008，`data.retryAfterSeconds` 取各适配器剩余等待秒数的最小值（≥1）；否则返回 1007，`data.reason` 取首个失败适配器的具体原因（不含站点名）。1007 不带冷却字段；因失败已计入冷却，冷却期内立即重试会按规则返回 1008。
 - 结果容器存在但 0 行 → 视为正常完成并返回 `candidates: []`；容器缺失或提取不到预期节点 → 该适配器失败。书目不存在返回 1002；参数非法返回 1001。适配器以结构化错误区分限流（`rate-limit`，可带 `retryAfterSeconds`）与不可用（`unavailable`），服务端不靠错误文案正则判定；对外 `reason` 为不含站点名的用户可读原因。
-- 候选确认后仍由 `POST /novels/{id}/download` 传入候选 `bookUrl` 执行获取与清洗。
+- 候选确认后仍由 `POST /novels/{id}/download` 传入候选 `bookUrl` 执行下载与清洗。
 
 ## GET /novels/{id}/download/progress
 
-读取后台当前进程内该书的获取与清洗进度，供页面阶段提示轮询；仅内存状态，不落盘、不属于事实源。同步 `POST /novels/{id}/download` 执行期间可读取阶段；空闲或进程重启后返回 `phase: "idle"`、`active: false`。进度阶段复用现有枚举，`downloading` 表示获取正文或开头章节，`message` 为不含站点名与来源形态的通用文案。
+读取后台当前进程内该书的下载与清洗进度，供页面阶段提示轮询；仅内存状态，不落盘、不属于事实源。同步 `POST /novels/{id}/download` 执行期间可读取阶段；空闲或进程重启后返回 `phase: "idle"`、`active: false`。
 
 `data`：`{ active, phase, message, startedAt, updatedAt }`。
 
@@ -225,7 +225,7 @@
 | :--- | :--- |
 | 返回 | `text/plain; charset=utf-8` |
 | 参数 | `no` 为 1–30 的整数 |
-| 语料缺失 | 1003，`data.hint` 给出「先上传原文或获取正文并完成切章」 |
+| 语料缺失 | 1003，`data.hint` 给出「先上传原文并切章」 |
 
 同时返回响应头 `X-Chapter-Sha256`，供前端校验偏移基准。**`fromChar`/`toChar` 与 `evidence.locatorChar*` 一律相对本文件的 UTF-8 字节之外的字素位置**，即前端按字符串索引计算，与服务端落盘内容同源；`fromCumulativeChar`/`toCumulativeChar` 按非空白字符累计，前端/服务端保存时结合正文计算。
 

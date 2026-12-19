@@ -4,7 +4,7 @@
 
 | 键 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `paths.rawNovel` | `data/raw-novel` | 本机原始文本与清洗底稿目录，不入库；同目录下保存 `{slug}.source`（原始字节或章节页前缀文本）、`{slug}.txt`（清洗后工作底稿）与 `{slug}.meta.json`（获取/清洗/样本状态） |
+| `paths.rawNovel` | `data/raw-novel` | 本机原始文本与清洗底稿目录，不入库；同目录下保存 `{slug}.source`（原始字节）、`{slug}.txt`（清洗后工作底稿）与 `{slug}.meta.json`（获取/清洗/样本状态） |
 | `paths.preprocessed` | `data/preprocess-novel` | 切章产物目录，不入库 |
 | `paths.library` | `data/library` | 唯一事实源目录，入库 |
 | `paths.derived` | `.data` | 派生缓存、`annotation-drafts/` 草稿与 `split-policies/` 规则暂存（不入库，可整体删除） |
@@ -22,7 +22,7 @@
 
 样本判据是 **OR**：`样本章数 === 30 || 样本非空白字符数 >= 100000`。按章顺序累加，满足任一条件即停止；最后一个跨线章节完整保留，因此样本可能略超 100000 字，但不得超过 `scope.maxSampleChars`（112000）。单章超长判据 `split.overlongChapter = 12000` 独立生效。跨书比较用累计字数（非空白字符），不用章号。
 
-**语义范围**：`data/raw-novel/{slug}.txt` 可保留整本小说（非官方渠道整本 TXT 经清洗后的工作底稿），或章节页来源提供的前 30 章连续前缀文本；切章与判据只作用于从第 1 章起、按章累加达到样本判据（30 章 OR ≥100,000 字，跨线章完整）为止的连续前缀；前缀之后的尾部不参与判据。`novel_source.chapterCount` / `totalCharCount` 描述该参与切章前缀；在现行规则下前缀内的章节即样本，故与 `sampledChapterCount` / `sampledCharCount` 一致，`data:check` 维持这两组恒等约束。
+**语义范围**：`data/raw-novel/{slug}.txt` 可保留整本小说（非官方渠道整本 TXT 经清洗后的工作底稿），但切章与判据只作用于从第 1 章起、按章累加达到样本判据（30 章 OR ≥100,000 字，跨线章完整）为止的连续前缀；前缀之后的尾部不参与判据。`novel_source.chapterCount` / `totalCharCount` 描述该参与切章前缀；在现行规则下前缀内的章节即样本，故与 `sampledChapterCount` / `sampledCharCount` 一致，`data:check` 维持这两组恒等约束。
 
 ## 切章
 
@@ -82,15 +82,15 @@
 
 | 键 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `download.rateLimitPerMinute` | `20` | 书页/来源页面/章节页请求限速（3 秒一笔；章节页前缀适配器逐步应用） |
+| `download.rateLimitPerMinute` | `20` | 书页/来源页面请求限速（3 秒一笔） |
 | `download.retry` | `1` | 页面请求失败重试次数；仍失败则记录并停止该来源尝试 |
 | `download.browserPath` | 空（复用 `collect.browserPath` / `COLLECT_BROWSER_PATH`） | 真实无头浏览器路径，不自动下载浏览器 |
 | `rawClean.encodings` | `["utf-8","gb18030","utf-16le"]` | 解码探测顺序，BOM 优先于试探；清洗入口支持 `--encoding` 覆盖 |
-| `raw.maxBytes` | `50MB` | 单本上传/导入/下载原始 TXT 或提取前缀文本的大小上限 |
+| `raw.maxBytes` | `50MB` | 单本上传/导入/下载原始 TXT 的大小上限 |
 | `rawClean.ruleVersion` | `raw-clean-v1` | raw 清洗规则集版本；规则或来源 profile 变更时递增 |
 
-- 正文获取：起点官方页只读元数据（enrich/交叉校验），不抓取章节正文；不提供绕过登录/付费墙的抓取能力。非官方渠道由来源适配器经真实无头浏览器获取正文（qishuxia 整本 TXT；nhf2tj 章节页前 30 章前缀）到本机；人工 `--from`/上传作为兜底。
-- 每份获取/上传文档先运行 raw 清洗管线：`{slug}.source` 只读保留原始字节或章节页前缀文本；`{slug}.txt` 为清洗后的 UTF-8 工作底稿（保留整本或前缀内容，不做章节重排/合并/去重）。清洗规则分为通用规则与来源 profile，规则版本、命中计数写入本地 meta；清洗是确定性的，不联网、不调用 LLM。
+- 正文获取：起点官方页只读元数据（enrich/交叉校验），不抓取章节正文；不提供绕过登录/付费墙的抓取能力。非官方渠道由来源适配器（当前 qishuxia）经真实无头浏览器整本下载 TXT 到本机；人工 `--from`/上传作为兜底。
+- 每份下载/上传文档先运行 raw 清洗管线：`{slug}.source` 只读保留原始字节；`{slug}.txt` 为清洗后的 UTF-8 工作底稿（保留整本，不做章节重排/合并/去重）。清洗规则分为通用规则与来源 profile，规则版本、命中计数写入本地 meta；清洗是确定性的，不联网、不调用 LLM。
 - 上述「不抓官方正文、不绕过付费/登录、清洗确定性、不自动修复结构」是**硬规则，不提供关闭开关**；不提供跳过锁定章节、跳过卷/章或抓取官方付费章节的配置项。
 - 每次获取/清洗/切章尝试写 `data/raw-novel/{slug}.meta.json`（不入库）：`status` 为 `qualified` / `unqualified`，附带原因、来源、时间、原件与清洗后哈希、清洗规则版本与报告摘要；只有合格且切章判据通过的书写入切章事实字段（`novelSource`/`chapters`），`book`/`author` 元数据可先入库为草稿。重新获取原子替换，失败不覆盖上一版可用原件与工作底稿。
 - 后台保存的切分规则在尚未落盘事实源时暂存 `.data/split-policies/{slug}.json`（不入库）；成功切章后随 `novel_source.splitPolicy` 写入事实源。

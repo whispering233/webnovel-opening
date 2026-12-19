@@ -67,11 +67,11 @@ H3 在 v1 只做**平台分层**，不下性别结论：起点与番茄同时采
 ## 4 数据流
 
 ```text
-来源：非官方渠道整本 TXT 或章节页前缀（qishuxia 整本 TXT / nhf2tj 章节页前 30 章前缀，均经真实无头浏览器）· 人工导入
+来源：非官方渠道整本 TXT（当前 qishuxia，经真实无头浏览器下载）· 人工导入
       │ pnpm data:download：适配器取原始文档 → raw 清洗管线（解码 → 归一化 → 规则清洗 → 标题规范化）
       ▼
-data/raw-novel/{slug}.source（原始字节或章节页前缀文本，只读，不入库）
-data/raw-novel/{slug}.txt（清洗后 UTF-8 工作底稿，保留整本或前缀内容；不入库）
+data/raw-novel/{slug}.source（原始字节，只读，不入库）
+data/raw-novel/{slug}.txt（清洗后 UTF-8 工作底稿，保留整本；不入库）
       │ 切章只取从第 1 章起连续覆盖样本的连续前缀
       │ 30 章 OR ≥100,000 字（硬上限 112,000）→ 切章判据 → 指纹
       ▼
@@ -111,7 +111,7 @@ apps/web 静态产物（展示页 + 综述页）
 | 静态站 | Astro 独立应用，后台不参与 | architecture |
 | 矩阵为主视图 | 书 × 维度，可排序筛选 | 20-rendering |
 | 采集触发 | 手动单次 | 10-pipeline |
-| 正文获取 | 起点官方页只读元数据；非官方渠道经适配器获取正文（qishuxia 整本 TXT 搜索候选 / nhf2tj 章节页前缀手动 URL），保留手动 URL 与人工上传兜底；raw 清洗管线统一清洗并保留原件或前缀文本；样本只取开头连续前缀 | 10-pipeline |
+| 正文获取 | 起点官方页只读元数据；非官方渠道经适配器搜索候选并由人工确认后整本下载 TXT（当前 qishuxia），保留手动 URL 与人工上传兜底；raw 清洗管线统一清洗并保留原件；样本只取开头连续前缀 | 10-pipeline |
 | 样本判据 | `30 章 OR ≥100000 非空白字`；硬上限 112000；不合格标记 `unqualified` 留在本地 meta，合格才入事实源 | 10-pipeline、config |
 | DaoSearch | 核心接入 `/sources` + `/books`（元数据/metrics/归因链接）；`rank-history`/`history`/`details` 延后 | 10-pipeline |
 | 标注方式 | 人工标注工作台（章节全文 + 固定两栏批注面板 + 独立单书评述页）+ 外部 agent CLI 草稿导入；项目不内置 LLM；人工确认后才写事实源 | 10-pipeline、30-admin |

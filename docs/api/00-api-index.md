@@ -64,7 +64,7 @@
 | PUT | `/dictionaries/{name}` | 写字典 | 10-api-admin | 未实现 |
 | GET | `/novels/{id}/acquisition` | 读取本机获取/清洗/样本状态 | 10-api-admin | 已实现 |
 | GET | `/download-capabilities` | 查询下载能力（是否支持搜索） | 10-api-admin | 已实现 |
-| POST | `/novels/{id}/download` | 按书籍页 URL 自动匹配来源适配器获取正文并清洗 | 10-api-admin | 已实现 |
+| POST | `/novels/{id}/download` | 按书籍页 URL 自动匹配来源适配器下载整本 TXT 并清洗 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/download/search` | 聚合所有可搜索来源适配器搜索候选下载版本 | 10-api-admin | 已实现 |
 | GET | `/novels/{id}/download/progress` | 读取当前进程内下载/清洗进度（内存态） | 10-api-admin | 已实现 |
 | GET | `/novels/{id}/chapter/{no}` | 读本机章节正文 | 10-api-admin | 已实现 |
