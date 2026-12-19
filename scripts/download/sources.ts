@@ -1,7 +1,8 @@
+import { nhf2tjAdapter } from './nhf2tj.ts';
 import { qishuxiaAdapter } from './qishuxia.ts';
 import type { DownloadNetwork, DownloadSearchCandidate, DownloadSourceAdapter } from './types.ts';
 
-export const DOWNLOAD_SOURCE_ADAPTERS: DownloadSourceAdapter[] = [qishuxiaAdapter];
+export const DOWNLOAD_SOURCE_ADAPTERS: DownloadSourceAdapter[] = [qishuxiaAdapter, nhf2tjAdapter];
 
 export type DownloadSourceInfo = { id: string; label: string; searchable: boolean };
 

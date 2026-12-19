@@ -25,6 +25,7 @@ export type DownloadNetwork = {
   fetchPage: (url: string) => Promise<string>;
   fetchBytes: (input: { url: string; pageUrl?: string }) => Promise<{ bytes: Uint8Array; fileName: string | null }>;
   searchForm?: (input: DownloadSearchFormInput) => Promise<string>;
+  sleep?: (ms: number) => Promise<void>;
 };
 
 export type DownloadDocument = {

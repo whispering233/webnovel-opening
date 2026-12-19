@@ -199,14 +199,14 @@ export const qishuxiaAdapter: DownloadSourceAdapter = {
     } catch (error) {
       throw unavailableError(error, '书籍页解析失败');
     }
-    onProgress?.({ phase: 'downloading', message: '正在下载整本 TXT…' });
+    onProgress?.({ phase: 'downloading', message: '正在获取正文…' });
     let downloaded: { bytes: Uint8Array; fileName: string | null };
     try {
       downloaded = await network.fetchBytes({ url: txtUrl, pageUrl: bookUrl });
     } catch (error) {
-      throw networkError(error, '下载整本 TXT 失败');
+      throw networkError(error, '获取正文失败');
     }
-    if (downloaded.bytes.length === 0) throw new DownloadAdapterError('unavailable', '整本 TXT 下载结果为空');
+    if (downloaded.bytes.length === 0) throw new DownloadAdapterError('unavailable', '获取正文结果为空');
     return { bytes: downloaded.bytes, fileName: downloaded.fileName, sourceUrl: bookUrl };
   },
 };

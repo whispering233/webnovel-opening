@@ -110,7 +110,7 @@ const failOutcome = (input: {
     status: existing?.status ?? 'unqualified',
     reason: error,
   };
-  const failureLabel = action === 'import' ? '导入失败' : '下载失败';
+  const failureLabel = action === 'import' ? '导入失败' : '获取失败';
   const meta = existing
     ? appendAttempt(existing, attempt)
     : { ...emptyMeta({ bookId, source, sourceUrl, fetchedAt: now, reason: `${failureLabel}：${error}` }), attempts: [attempt] };
@@ -136,7 +136,7 @@ export const runWebDownload = async (input: WebDownloadInput): Promise<DownloadO
   const sourcePath = sourcePathFor(files, bookId);
   const existing = readExistingMeta(files, bookId);
   try {
-    onProgress?.({ phase: 'preparing', message: '正在准备下载…' });
+    onProgress?.({ phase: 'preparing', message: '正在准备获取正文…' });
     const adapter = resolveDownloadSource(source, input.downloadAdapters);
     const document = await adapter.fetchDocument({ sourceUrl, network, onProgress });
     onProgress?.({ phase: 'cleaning', message: '正在清洗文本…' });
@@ -148,7 +148,7 @@ export const runWebDownload = async (input: WebDownloadInput): Promise<DownloadO
     });
     onProgress?.({ phase: 'writing', message: '正在写入本地文件…' });
     const now = files.now();
-    const reason = '已下载并清洗，待切章';
+    const reason = '已获取并清洗，待切章';
     const attempt: AcquisitionAttempt = {
       at: now,
       action: 'download',

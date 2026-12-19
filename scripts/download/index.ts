@@ -82,13 +82,17 @@ const main = async (): Promise<number> => {
     network: {
       fetchPage: (url) => fetchDom(url, { browserPath }),
       fetchBytes: (input) => fetchBytesViaBrowser({ ...input, browserPath }),
+      sleep: (ms) =>
+        new Promise((resolveSleep) => {
+          setTimeout(resolveSleep, ms);
+        }),
     },
     onProgress: (event) => {
       process.stdout.write(`[${event.phase}] ${event.message}\n`);
     },
   });
   process.stdout.write(
-    `完成：${outcome.ok ? '已下载并清洗' : '失败'} ${outcome.rawPath}（${outcome.meta.status}：${outcome.meta.reason}）\n`,
+    `完成：${outcome.ok ? '已获取并清洗' : '失败'} ${outcome.rawPath}（${outcome.meta.status}：${outcome.meta.reason}）\n`,
   );
   return outcome.ok ? 0 : 1;
 };
