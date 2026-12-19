@@ -3,7 +3,7 @@ import { fetchBytesViaBrowser, fetchDom, resolveBrowser } from '../collect/brows
 import { RAW_ENCODINGS, type RawEncoding } from '../raw/index.ts';
 import { runManualImport, runWebDownload } from './book.ts';
 import { makeCliDownloadFiles } from './cli-files.ts';
-import { resolveDownloadSource } from './sources.ts';
+import { resolveDownloadSource, resolveDownloadSourceByUrl } from './sources.ts';
 
 type CliArgs = {
   bookId: string;
@@ -14,8 +14,9 @@ type CliArgs = {
 };
 
 const USAGE =
-  '用法：pnpm data:download --book <bookId> (--source <sourceId> --url <bookUrl> | --from <local.txt>) [--encoding utf-8|gb18030|utf-16le]\n' +
-  '当前来源适配器：qishuxia（整本 TXT，真实无头浏览器下载并清洗）。\n';
+  '用法：pnpm data:download --book <bookId> --url <bookUrl> [--source <sourceId>] [--encoding utf-8|gb18030|utf-16le]\n' +
+  '      pnpm data:download --book <bookId> --from <local.txt> [--encoding utf-8|gb18030|utf-16le]\n' +
+  '省略 --source 时按 URL 自动匹配来源适配器；提供 --source 时强制使用指定适配器。\n';
 
 const parseEncoding = (value: string | undefined): RawEncoding | null => {
   if (value === undefined) return null;
@@ -42,12 +43,10 @@ const parseArgs = (argv: string[]): CliArgs => {
     if (url !== null) throw new Error('--from 与 --url 不能同时使用');
     return { bookId, source: 'manual', url: null, from, encoding };
   }
-  if (sourceRaw === undefined) {
-    throw new Error('缺少 --source（当前可用：qishuxia）或 --from <local.txt>');
-  }
-  resolveDownloadSource(sourceRaw);
-  if (url === null) throw new Error('缺少 --url <bookUrl>');
-  return { bookId, source: sourceRaw, url, from: null, encoding };
+  if (sourceRaw === 'manual') throw new Error('--source manual 只能与 --from 同时使用');
+  if (url === null) throw new Error('缺少 --url <bookUrl>（或 --from <local.txt>）');
+  if (sourceRaw !== undefined) resolveDownloadSource(sourceRaw);
+  return { bookId, source: sourceRaw ?? null, url, from: null, encoding };
 };
 
 const main = async (): Promise<number> => {
@@ -70,11 +69,13 @@ const main = async (): Promise<number> => {
     );
     return outcome.ok ? 0 : 1;
   }
-  if (args.source === null || args.url === null) throw new Error('参数不完整');
+  if (args.url === null) throw new Error('参数不完整');
+  const adapter = args.source === null ? resolveDownloadSourceByUrl(args.url) : resolveDownloadSource(args.source);
+  if (adapter === null) throw new Error('该链接不受支持');
   const browserPath = resolveBrowser();
   const outcome = await runWebDownload({
     bookId: args.bookId,
-    source: args.source,
+    source: adapter.id,
     sourceUrl: args.url,
     files,
     forcedEncoding: args.encoding,

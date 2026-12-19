@@ -1,7 +1,8 @@
-import type { DownloadSearchCandidate, DownloadSourceAdapter } from './types.ts';
+import { DownloadAdapterError, type DownloadSearchCandidate, type DownloadSourceAdapter } from './types.ts';
 
 const QISHUXIA_HOME_URL = 'https://www.qishuxia.com/';
 const QISHUXIA_SEARCH_FIELD = 'searchkey';
+const QISHUXIA_SEARCH_COOLDOWN_MS = 30_000;
 const QISHUXIA_RATE_LIMIT = /两次搜索的间隔时间不得少于\s*30\s*秒|间隔时间不得少于\s*30\s*秒/u;
 
 const decodeHtml = (text: string): string =>
@@ -46,7 +47,7 @@ const normalizeCategory = (value: string): string => value.replace(/^[\[【]\s*/
 
 export const parseQishuxiaSearchHtml = (html: string): DownloadSearchCandidate[] => {
   const listHtml = resultListHtml(html);
-  if (listHtml === null) throw new Error('qishuxia 搜索结果页缺少结果列表');
+  if (listHtml === null) throw new Error('搜索结果页缺少结果列表');
   const candidates: DownloadSearchCandidate[] = [];
   const seen = new Set<string>();
   for (const row of listHtml.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/giu)) {
@@ -57,7 +58,7 @@ export const parseQishuxiaSearchHtml = (html: string): DownloadSearchCandidate[]
     try {
       normalized = normalizeQishuxiaBookUrl(new URL(titleLink.href, QISHUXIA_HOME_URL).toString());
     } catch {
-      throw new Error(`qishuxia 搜索结果书页地址不合法：${titleLink.href}`);
+      throw new Error('搜索结果书页地址不合法');
     }
     if (seen.has(normalized.bookId)) continue;
     seen.add(normalized.bookId);
@@ -79,13 +80,13 @@ export const normalizeQishuxiaBookUrl = (input: string): { bookId: string; bookU
   try {
     url = new URL(input.trim());
   } catch {
-    throw new Error(`qishuxia 书籍页地址不合法：${input}`);
+    throw new Error('书籍页地址不合法');
   }
   if (!/(^|\.)qishuxia\.com$/iu.test(url.hostname)) {
-    throw new Error(`只接受 qishuxia.com 的书籍页地址：${input}`);
+    throw new Error('书籍页地址域名不受支持');
   }
   const match = /^\/book\/(\d+)\/?$/u.exec(url.pathname);
-  if (!match?.[1]) throw new Error(`qishuxia 书籍页地址路径不匹配：${input}`);
+  if (!match?.[1]) throw new Error('书籍页地址路径不匹配');
   const bookId = match[1];
   return { bookId, bookUrl: `https://www.qishuxia.com/book/${bookId}/` };
 };
@@ -95,7 +96,7 @@ export const extractQishuxiaTxtUrl = (html: string, baseUrl: string): string => 
   try {
     base = new URL(baseUrl);
   } catch {
-    throw new Error(`qishuxia 书籍页地址不合法：${baseUrl}`);
+    throw new Error('书籍页地址不合法');
   }
   for (const anchor of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/giu)) {
     const attrs = anchor[1] ?? '';
@@ -110,29 +111,75 @@ export const extractQishuxiaTxtUrl = (html: string, baseUrl: string): string => 
     if (!/(^|\.)qishuxia\.com$/iu.test(resolved.hostname)) continue;
     return resolved.toString();
   }
-  throw new Error('qishuxia 书籍页没有找到 TXT 下载链接');
+  throw new Error('书籍页没有找到 TXT 下载链接');
+};
+
+const unavailableError = (error: unknown, fallback: string): DownloadAdapterError => {
+  if (error instanceof DownloadAdapterError) return error;
+  const message = error instanceof Error && error.message.trim() !== '' ? error.message : fallback;
+  return new DownloadAdapterError('unavailable', message);
 };
 
 export const qishuxiaAdapter: DownloadSourceAdapter = {
   id: 'qishuxia',
-  label: '奇书网（整本 TXT）',
+  label: '奇书网',
   cleanProfileId: 'qishuxia',
+  searchCooldownMs: QISHUXIA_SEARCH_COOLDOWN_MS,
+  matchUrl: (input) => {
+    try {
+      normalizeQishuxiaBookUrl(input);
+      return true;
+    } catch {
+      return false;
+    }
+  },
   search: async ({ query, network }) => {
     const trimmed = query.trim();
-    if (trimmed === '') throw new Error('qishuxia 搜索词不能为空');
-    if (network.searchForm === undefined) throw new Error('qishuxia 搜索需要浏览器表单搜索能力');
-    const html = await network.searchForm({ pageUrl: QISHUXIA_HOME_URL, fieldName: QISHUXIA_SEARCH_FIELD, query: trimmed });
-    if (QISHUXIA_RATE_LIMIT.test(html)) throw new Error('qishuxia 搜索限流：两次搜索的间隔时间不得少于 30 秒');
-    return parseQishuxiaSearchHtml(html);
+    if (trimmed === '') throw new DownloadAdapterError('unavailable', '搜索词不能为空');
+    if (network.searchForm === undefined) throw new DownloadAdapterError('unavailable', '搜索需要浏览器表单搜索能力');
+    let html: string;
+    try {
+      html = await network.searchForm({ pageUrl: QISHUXIA_HOME_URL, fieldName: QISHUXIA_SEARCH_FIELD, query: trimmed });
+    } catch {
+      throw new DownloadAdapterError('unavailable', '搜索页加载失败');
+    }
+    if (QISHUXIA_RATE_LIMIT.test(html)) {
+      throw new DownloadAdapterError('rate-limit', '搜索触发限流，请稍后重试', { retryAfterSeconds: 30 });
+    }
+    try {
+      return parseQishuxiaSearchHtml(html);
+    } catch (error) {
+      throw unavailableError(error, '搜索结果解析失败');
+    }
   },
   fetchDocument: async ({ sourceUrl, network, onProgress }) => {
-    const { bookUrl } = normalizeQishuxiaBookUrl(sourceUrl);
-    onProgress?.({ phase: 'book-page', message: '正在打开奇书网书籍页…' });
-    const html = await network.fetchPage(bookUrl);
-    const txtUrl = extractQishuxiaTxtUrl(html, bookUrl);
+    let bookUrl: string;
+    try {
+      bookUrl = normalizeQishuxiaBookUrl(sourceUrl).bookUrl;
+    } catch (error) {
+      throw unavailableError(error, '书籍页地址不合法');
+    }
+    onProgress?.({ phase: 'book-page', message: '正在打开书籍页…' });
+    let html: string;
+    try {
+      html = await network.fetchPage(bookUrl);
+    } catch {
+      throw new DownloadAdapterError('unavailable', '打开书籍页失败');
+    }
+    let txtUrl: string;
+    try {
+      txtUrl = extractQishuxiaTxtUrl(html, bookUrl);
+    } catch (error) {
+      throw unavailableError(error, '书籍页解析失败');
+    }
     onProgress?.({ phase: 'downloading', message: '正在下载整本 TXT…' });
-    const downloaded = await network.fetchBytes({ url: txtUrl, pageUrl: bookUrl });
-    if (downloaded.bytes.length === 0) throw new Error('qishuxia 整本 TXT 下载结果为空');
+    let downloaded: { bytes: Uint8Array; fileName: string | null };
+    try {
+      downloaded = await network.fetchBytes({ url: txtUrl, pageUrl: bookUrl });
+    } catch {
+      throw new DownloadAdapterError('unavailable', '下载整本 TXT 失败');
+    }
+    if (downloaded.bytes.length === 0) throw new DownloadAdapterError('unavailable', '整本 TXT 下载结果为空');
     return { bytes: downloaded.bytes, fileName: downloaded.fileName, sourceUrl: bookUrl };
   },
 };

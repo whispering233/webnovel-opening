@@ -33,10 +33,26 @@ export type DownloadDocument = {
   sourceUrl: string;
 };
 
+export type DownloadErrorKind = 'rate-limit' | 'unavailable';
+
+export class DownloadAdapterError extends Error {
+  readonly kind: DownloadErrorKind;
+  readonly retryAfterSeconds: number | null;
+
+  constructor(kind: DownloadErrorKind, message: string, options?: { retryAfterSeconds?: number }) {
+    super(message);
+    this.name = 'DownloadAdapterError';
+    this.kind = kind;
+    this.retryAfterSeconds = options?.retryAfterSeconds ?? null;
+  }
+}
+
 export type DownloadSourceAdapter = {
   id: string;
   label: string;
   cleanProfileId: string;
+  searchCooldownMs?: number;
+  matchUrl: (url: string) => boolean;
   fetchDocument: (input: {
     sourceUrl: string;
     network: DownloadNetwork;

@@ -5,8 +5,15 @@ import { runCleanFromSource, runManualBytesImport, runManualImport, runWebDownlo
 import { sha256Bytes, sha256Text } from './common.ts';
 import { DOWNLOAD } from './config.ts';
 import { extractQishuxiaTxtUrl, normalizeQishuxiaBookUrl, parseQishuxiaSearchHtml, qishuxiaAdapter } from './qishuxia.ts';
-import { DOWNLOAD_SOURCE_ADAPTERS, listDownloadSources, resolveDownloadSource } from './sources.ts';
-import type { DownloadNetwork } from './types.ts';
+import {
+  DOWNLOAD_SOURCE_ADAPTERS,
+  hasSearchableDownloadSource,
+  listDownloadSources,
+  listSearchableDownloadSources,
+  resolveDownloadSource,
+  resolveDownloadSourceByUrl,
+} from './sources.ts';
+import { DownloadAdapterError, type DownloadNetwork } from './types.ts';
 
 type Result = { name: string; ok: boolean; detail: string };
 const results: Result[] = [];
@@ -85,8 +92,8 @@ const bookBytes = encode(utf8Book);
 {
   check('qishuxia：URL 归一化与校验', normalizeQishuxiaBookUrl('https://www.qishuxia.com/book/181483/').bookUrl === 'https://www.qishuxia.com/book/181483/', '');
   check(
-    'qishuxia：拒绝非 qishuxia 地址与错误路径',
-    throwsWith(() => normalizeQishuxiaBookUrl('https://example.com/book/1/'), /只接受 qishuxia\.com/) === 'ok' &&
+    'qishuxia：拒绝非匹配域名与错误路径',
+    throwsWith(() => normalizeQishuxiaBookUrl('https://example.com/book/1/'), /域名不受支持/) === 'ok' &&
       throwsWith(() => normalizeQishuxiaBookUrl('https://www.qishuxia.com/read/1/'), /路径不匹配/) === 'ok',
     '',
   );
@@ -101,11 +108,21 @@ const bookBytes = encode(utf8Book);
     '',
   );
   check(
-    '来源适配器注册表',
+    '来源适配器注册表与 URL 匹配',
     DOWNLOAD_SOURCE_ADAPTERS.length === 1 &&
       listDownloadSources()[0]?.id === 'qishuxia' &&
+      listDownloadSources()[0]?.label === '奇书网' &&
       listDownloadSources()[0]?.searchable === true &&
       resolveDownloadSource('qishuxia').cleanProfileId === 'qishuxia' &&
+      qishuxiaAdapter.searchCooldownMs === 30_000 &&
+      hasSearchableDownloadSource() &&
+      listSearchableDownloadSources()[0]?.searchCooldownMs === 30_000 &&
+      qishuxiaAdapter.matchUrl('https://www.qishuxia.com/book/181483/') &&
+      qishuxiaAdapter.matchUrl('https://qishuxia.com/book/181483') &&
+      !qishuxiaAdapter.matchUrl('https://www.qishuxia.com/read/181483/') &&
+      !qishuxiaAdapter.matchUrl('https://example.com/book/181483/') &&
+      resolveDownloadSourceByUrl('https://www.qishuxia.com/book/181483/')?.id === 'qishuxia' &&
+      resolveDownloadSourceByUrl('https://example.com/book/181483/') === null &&
       throwsWith(() => resolveDownloadSource('qidian'), /未知下载来源/) === 'ok',
     JSON.stringify(listDownloadSources()),
   );
@@ -191,29 +208,62 @@ const bookBytes = encode(utf8Book);
     emptyQueryError = error instanceof Error ? error.message : String(error);
   }
   check('qishuxia：空搜索词报错', /搜索词不能为空/.test(emptyQueryError), emptyQueryError);
-  let rateLimitError = '';
+  let rateLimitError: unknown = null;
   try {
     await qishuxiaAdapter.search?.({
       query: '捞尸人',
       network: { ...searchNetwork, searchForm: async () => '<html><body>两次搜索的间隔时间不得少于 30 秒</body></html>' },
     });
   } catch (error) {
-    rateLimitError = error instanceof Error ? error.message : String(error);
+    rateLimitError = error;
   }
-  check('qishuxia：站点搜索限流提示识别', /限流.*30 秒/.test(rateLimitError), rateLimitError);
+  check(
+    'qishuxia：站点搜索限流识别为结构化限流错误',
+    rateLimitError instanceof DownloadAdapterError &&
+      rateLimitError.kind === 'rate-limit' &&
+      rateLimitError.retryAfterSeconds === 30 &&
+      /限流/.test(rateLimitError.message) &&
+      !/奇书网|qishuxia/.test(rateLimitError.message),
+    String(rateLimitError),
+  );
+  let searchNetworkError: unknown = null;
+  try {
+    await qishuxiaAdapter.search?.({
+      query: '捞尸人',
+      network: {
+        ...searchNetwork,
+        searchForm: async () => {
+          throw new Error('browser failed https://www.qishuxia.com/');
+        },
+      },
+    });
+  } catch (error) {
+    searchNetworkError = error;
+  }
+  check(
+    'qishuxia：搜索网络错误中性化',
+    searchNetworkError instanceof DownloadAdapterError &&
+      searchNetworkError.kind === 'unavailable' &&
+      !/奇书网|qishuxia|https?:/iu.test(searchNetworkError.message),
+    String(searchNetworkError),
+  );
 }
 
 {
   const world = makeFiles();
   const network = makeNetwork({ fileBytes: bookBytes });
   const phases: string[] = [];
+  const progressMessages: string[] = [];
   const outcome = await runWebDownload({
     bookId: 'demo',
     source: 'qishuxia',
     sourceUrl: 'https://www.qishuxia.com/book/181483/',
     files: world.files,
     network: network.network,
-    onProgress: (event) => phases.push(event.phase),
+    onProgress: (event) => {
+      phases.push(event.phase);
+      progressMessages.push(event.message);
+    },
   });
   const cleaned = world.textMap.get(world.rawPath) ?? '';
   const meta = parseAcquisitionMeta(world.textMap.get(world.metaPath) ?? '');
@@ -249,8 +299,10 @@ const bookBytes = encode(utf8Book);
       network.downloadRequests.length === 1 &&
       network.downloadRequests[0]?.url === 'https://www.qishuxia.com/modules/article/txtarticle.php?id=181483' &&
       network.downloadRequests[0]?.pageUrl === 'https://www.qishuxia.com/book/181483/' &&
-      phases.join('|') === 'preparing|book-page|downloading|cleaning|writing',
-    JSON.stringify({ network, phases }),
+      phases.join('|') === 'preparing|book-page|downloading|cleaning|writing' &&
+      progressMessages.join('|') === '正在准备下载…|正在打开书籍页…|正在下载整本 TXT…|正在清洗文本…|正在写入本地文件…' &&
+      !/奇书网|qishuxia/iu.test(progressMessages.join('|')),
+    JSON.stringify({ network, phases, progressMessages }),
   );
   const sourceBefore = world.filesMap.get(world.sourcePath);
   const rawBefore = world.filesMap.get(world.rawPath);
@@ -273,7 +325,8 @@ const bookBytes = encode(utf8Book);
       metaAfter.status === 'unqualified' &&
       metaAfter.attempts.length === 2 &&
       metaAfter.attempts[1]?.outcome === 'failed' &&
-      /network down/.test(metaAfter.attempts[1]?.reason ?? ''),
+      /打开书籍页失败/.test(metaAfter.attempts[1]?.reason ?? '') &&
+      !/奇书网|qishuxia|network down/iu.test(metaAfter.attempts[1]?.reason ?? ''),
     JSON.stringify(metaAfter),
   );
   const cleanedBefore = world.textMap.get(world.rawPath);
