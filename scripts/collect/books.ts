@@ -1,24 +1,41 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createBookFromRank, type BookDraftDeps } from './book-draft.ts';
 
-type CliArgs = {
-  title: string;
+export type BookCliArgs = {
+  title?: string;
+  platformId?: string;
+  platformBookId?: string;
   slug: string;
 };
 
-const parseArgs = (argv: string[]): CliArgs => {
+export const parseBookCliArgs = (argv: string[]): BookCliArgs => {
   const get = (flag: string): string | undefined => {
     const index = argv.indexOf(flag);
     return index >= 0 ? argv[index + 1] : undefined;
   };
   const title = get('--from-rank');
+  const platformId = get('--platform-id');
+  const platformBookId = get('--platform-book-id');
   const slug = get('--slug');
-  if (!title) throw new Error('缺少 --from-rank <书名>');
   if (!slug) throw new Error('缺少 --slug <bookId>（不自动音译书名）');
   if (!/^[a-z0-9-]{1,40}$/.test(slug)) throw new Error(`--slug 只能用小写字母、数字与连字符：${slug}`);
-  return { title, slug };
+  const hasTitle = title !== undefined;
+  const hasPlatform = platformId !== undefined || platformBookId !== undefined;
+  if (hasTitle && hasPlatform) throw new Error('--from-rank 与 --platform-id/--platform-book-id 不能同时使用');
+  if (hasTitle) {
+    if (title.trim() === '') throw new Error('--from-rank 不能为空');
+    return { title, slug };
+  }
+  if (!hasPlatform) throw new Error('缺少 --from-rank <书名> 或 --platform-id <id> --platform-book-id <平台书号>');
+  if (!platformId || platformId.trim() === '' || !platformBookId || platformBookId.trim() === '') {
+    throw new Error('--platform-id 与 --platform-book-id 必须同时提供且非空');
+  }
+  return { platformId: platformId.trim(), platformBookId: platformBookId.trim(), slug };
 };
+
+const parseArgs = parseBookCliArgs;
 
 const main = (): number => {
   const args = parseArgs(process.argv.slice(2));
@@ -54,9 +71,12 @@ const main = (): number => {
   return 0;
 };
 
-try {
-  process.exit(main());
-} catch (error) {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-  process.exit(2);
+const invokedPath = process.argv[1];
+if (invokedPath !== undefined && resolve(invokedPath) === fileURLToPath(import.meta.url)) {
+  try {
+    process.exit(main());
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exit(2);
+  }
 }

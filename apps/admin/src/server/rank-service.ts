@@ -700,7 +700,8 @@ export type GenerateBookResult = {
   status: 'created' | 'linked' | 'skipped' | 'failed';
   code?: string;
   reason?: string;
-  periodKey?: string;
+  periodKey?: string | null;
+  snapshotDate?: string | null;
   authorId?: string;
 };
 
@@ -788,6 +789,7 @@ export const generateBooksFromRank = (input: {
         slug: created.bookId,
         status: created.status,
         periodKey: created.periodKey,
+        snapshotDate: created.snapshotDate,
         ...(created.authorId === null ? {} : { authorId: created.authorId }),
       });
     } catch (error) {

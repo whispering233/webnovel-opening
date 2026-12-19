@@ -1368,6 +1368,79 @@ test('从榜单生成书目 API 与 bookId 回填', async () => {
   }
 });
 
+test('从榜单生成书目：滚动榜字段与作者待补', async () => {
+  const root = makeRoot();
+  const ranksDir = join(root, 'data/library/ranks');
+  mkdirSync(ranksDir, { recursive: true });
+  const record = (title: string): RankRecord => ({
+    boardId: 'fanqie-reading',
+    platformBookId: '1001',
+    bookId: null,
+    platformTitle: title,
+    platformAuthorId: null,
+    platformAuthorName: '番茄作者',
+    platformCategory: ['玄幻'],
+    platformStatus: 'serializing',
+    periodType: 'unknown',
+    periodKey: null,
+    rank: 1,
+    rankBucket: null,
+    metricKey: null,
+    metricValue: null,
+    capturedAt: '2026-12-19T04:00:00Z',
+    sourceKind: 'api',
+    sourceUrl: 'https://daosearch.io/fanqie/book/1001/slug',
+  });
+  writeFileSync(
+    join(ranksDir, 'fanqie-reading-2026-12-18.json'),
+    `${JSON.stringify({ boardId: 'fanqie-reading', periodKey: null, snapshotDate: '2026-12-18', records: [record('旧书名')] }, null, 2)}\n`,
+    'utf8',
+  );
+  writeFileSync(
+    join(ranksDir, 'fanqie-reading-2026-12-19.json'),
+    `${JSON.stringify({ boardId: 'fanqie-reading', periodKey: null, snapshotDate: '2026-12-19', records: [record('新书名')] }, null, 2)}\n`,
+    'utf8',
+  );
+  try {
+    const app = createApp({ root, now: () => '2026-12-19T12:00:00Z' });
+    const generated = dataOf<{
+      results: Array<{
+        platformBookId: string;
+        platformId: string;
+        slug: string;
+        status: string;
+        periodKey?: string | null;
+        snapshotDate?: string | null;
+        authorId?: string;
+      }>;
+    }>(await jsonCall(app, '/api/books/from-rank', postJson({ items: [{ platformId: 'fanqie', platformBookId: '1001' }] })));
+    const created = generated.results[0];
+    assert.equal(created?.status, 'created');
+    assert.equal(created?.slug, 'fanqie-1001');
+    assert.equal(created?.periodKey, null);
+    assert.equal(created?.snapshotDate, '2026-12-19');
+    assert.equal(created?.authorId, undefined);
+    const book = JSON.parse(readFileSync(join(root, 'data/library/books/fanqie-1001.json'), 'utf8')) as BookFile;
+    assert.equal(book.book.title, '新书名');
+    assert.equal(book.book.sourceKind, 'api');
+    assert.deepEqual(book.authors, []);
+    assert.ok(book.book.notes?.includes('作者待补'));
+    expectCode(await jsonCall(app, '/api/books/fanqie-1001'), '0');
+
+    const linked = dataOf<{
+      results: Array<{ status: string; slug: string; periodKey?: string | null; snapshotDate?: string | null; authorId?: string }>;
+    }>(await jsonCall(app, '/api/books/from-rank', postJson({ items: [{ platformId: 'fanqie', platformBookId: '1001', slug: 'fanqie-other' }] })));
+    assert.equal(linked.results[0]?.status, 'linked');
+    assert.equal(linked.results[0]?.slug, 'fanqie-1001');
+    assert.equal(linked.results[0]?.periodKey, null);
+    assert.equal(linked.results[0]?.snapshotDate, '2026-12-19');
+    assert.equal(linked.results[0]?.authorId, undefined);
+    assert.equal(existsSync(join(root, 'data/library/books/fanqie-other.json')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('来源同步与单书 enrich API', async () => {
   const root = makeRoot();
   writeFileSync(join(root, '.env.local'), 'DAO_SEARCH_API_KEY=test-key\nDAO_SEARCH_USER_AGENT=admin-test/1.0\n', 'utf8');

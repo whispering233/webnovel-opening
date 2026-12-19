@@ -18,6 +18,7 @@ import {
   type RankRecord,
 } from '../../packages/schema/src/index.ts';
 import { createBookFromRank, BookDraftError, type BookDraftDeps } from './book-draft.ts';
+import { parseBookCliArgs } from './books.ts';
 import {
   createDaoSearchClient,
   DaoSearchError,
@@ -895,7 +896,10 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
 {
   const libRoot = 'C:/mem/books';
   const platformsDoc = JSON.stringify({
-    platforms: [{ id: 'qidian', name: '起点中文网', chargeModel: 'paid', metricKeys: [], syncedAt: null, notes: null }],
+    platforms: [
+      { id: 'qidian', name: '起点中文网', chargeModel: 'paid', metricKeys: [], syncedAt: null, notes: null },
+      { id: 'fanqie', name: '番茄小说', chargeModel: 'free', metricKeys: [], syncedAt: null, notes: null },
+    ],
     boards: [
       {
         id: 'qidian-monthly-ticket',
@@ -906,6 +910,17 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
         periodType: 'month',
         categoryScope: 'all',
         sourceUrlTemplate: 'https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/',
+        notes: null,
+      },
+      {
+        id: 'fanqie-reading',
+        platformId: 'fanqie',
+        name: '阅读榜',
+        boardKind: 'read_index',
+        genderChannel: 'both',
+        periodType: 'rolling',
+        categoryScope: 'all',
+        sourceUrlTemplate: null,
         notes: null,
       },
     ],
@@ -934,6 +949,8 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
 
   const rankDoc = (periodKey: string, records: RankRecord[]): string =>
     JSON.stringify({ boardId: 'qidian-monthly-ticket', periodKey, records });
+  const rankDocAny = (input: { boardId: string; periodKey: string | null; snapshotDate?: string | null; records: RankRecord[] }): string =>
+    JSON.stringify({ boardId: input.boardId, periodKey: input.periodKey, snapshotDate: input.snapshotDate ?? null, records: input.records });
 
   const makeWorld = (input: { ranks: Record<string, string>; authors?: string }) => {
     const files = new Map<string, string>([[join(libRoot, 'platforms.json'), platformsDoc]]);
@@ -962,7 +979,8 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     const bookRaw = world.files.get(join(libRoot, 'books', 'shen-chong.json')) ?? '';
     const book = JSON.parse(bookRaw) as { book: Record<string, unknown>; authors: Array<Record<string, unknown>> };
     check('草稿：写入书目', result.bookId === 'shen-chong', result.bookId);
-    check('草稿：取最新一期', result.periodKey === '2026-11', result.periodKey);
+    check('草稿：取最新一期', result.periodKey === '2026-11' && result.snapshotDate === null, `${result.periodKey ?? 'null'}/${result.snapshotDate ?? 'null'}`);
+    check('草稿：sourceKind 取快照记录', book.book.sourceKind === 'crawl', String(book.book.sourceKind));
     check('草稿：平台书籍 id', book.book.platformBookId === '1050460263', String(book.book.platformBookId));
     check('草稿：分类来自快照', JSON.stringify(book.book.platformCategory) === JSON.stringify(['轻小说', '原生幻想']), JSON.stringify(book.book.platformCategory));
     check('草稿：状态来自快照', book.book.status === 'serializing', String(book.book.status));
@@ -1105,6 +1123,125 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     });
     const result = createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps);
     check('选源：api 优先于 crawl', result.authorId === 'qidian-a222', result.authorId ?? '');
+  }
+
+  const fanqieRec = (over: Partial<RankRecord>): RankRecord =>
+    rankRec({
+      boardId: 'fanqie-reading',
+      platformBookId: 'F1',
+      platformTitle: '番茄书',
+      platformAuthorId: null,
+      platformAuthorName: '番茄作者',
+      platformCategory: ['玄幻'],
+      periodType: 'unknown',
+      periodKey: null,
+      sourceKind: 'api',
+      ...over,
+    });
+  const rollingRanks = {
+    'fanqie-reading-2026-12-18.json': rankDocAny({
+      boardId: 'fanqie-reading', periodKey: null, snapshotDate: '2026-12-18',
+      records: [fanqieRec({ platformTitle: '番茄旧书名' })],
+    }),
+    'fanqie-reading-2026-12-19.json': rankDocAny({
+      boardId: 'fanqie-reading', periodKey: null, snapshotDate: '2026-12-19',
+      records: [fanqieRec({ platformTitle: '番茄新书名' })],
+    }),
+  };
+
+  {
+    const world = makeWorld({ ranks: rollingRanks });
+    const result = createBookFromRank({ platformId: 'fanqie', platformBookId: 'F1', slug: 'fanqie-f1', libraryRoot: libRoot }, world.deps);
+    const book = JSON.parse(world.files.get(join(libRoot, 'books', 'fanqie-f1.json')) ?? '{}') as {
+      book: Record<string, unknown>;
+      authors: Array<Record<string, unknown>>;
+    };
+    check(
+      '草稿：滚动榜 created 返回 periodKey=null 与 snapshotDate',
+      result.status === 'created' && result.periodKey === null && result.snapshotDate === '2026-12-19' && result.bookId === 'fanqie-f1',
+      JSON.stringify(result),
+    );
+    check('草稿：滚动榜取最新快照书名与记录来源', book.book.title === '番茄新书名' && book.book.sourceKind === 'api', JSON.stringify({ title: book.book.title, sourceKind: book.book.sourceKind }));
+    check(
+      '草稿：缺平台作者 ID 且名称未命中时作者待补',
+      result.authorId === null && result.authorCreated === false && book.authors.length === 0 && String(book.book.notes).includes('作者待补') && !String(book.book.notes).includes('作者待补；'),
+      JSON.stringify({ result, authors: book.authors, notes: book.book.notes }),
+    );
+    check('草稿：authors=[] 通过 schema', bookFileSchema.safeParse(book).success);
+    const linked = createBookFromRank({ platformId: 'fanqie', platformBookId: 'F1', slug: 'fanqie-f1-linked', libraryRoot: libRoot }, world.deps);
+    check(
+      '草稿：滚动榜 linked 返回 periodKey=null 与 snapshotDate',
+      linked.status === 'linked' && linked.periodKey === null && linked.snapshotDate === '2026-12-19' && linked.authorId === null,
+      JSON.stringify(linked),
+    );
+  }
+
+  {
+    const authors = JSON.stringify([{ id: 'fanqie-author', name: '番茄作者', aliases: [], platformAuthorIds: {}, notes: null }]);
+    const world = makeWorld({ ranks: rollingRanks, authors });
+    const result = createBookFromRank({ platformId: 'fanqie', platformBookId: 'F1', slug: 'fanqie-f1', libraryRoot: libRoot }, world.deps);
+    const book = JSON.parse(world.files.get(join(libRoot, 'books', 'fanqie-f1.json')) ?? '{}') as {
+      book: Record<string, unknown>;
+      authors: Array<Record<string, unknown>>;
+    };
+    check(
+      '草稿：无平台作者 ID 但名称命中已有作者时正常绑定',
+      result.authorId === 'fanqie-author' && !result.authorCreated && book.authors[0]?.authorId === 'fanqie-author' && !String(book.book.notes).includes('作者待补') && world.writes.every((path) => !path.endsWith('authors.json')),
+      JSON.stringify({ result, authors: book.authors, writes: world.writes }),
+    );
+  }
+
+  {
+    const world = makeWorld({
+      ranks: {
+        'fanqie-reading-2026-12-19.json': rankDocAny({
+          boardId: 'fanqie-reading', periodKey: null, snapshotDate: '2026-12-19',
+          records: [fanqieRec({ platformAuthorName: null })],
+        }),
+      },
+    });
+    const result = createBookFromRank({ platformId: 'fanqie', platformBookId: 'F1', slug: 'fanqie-f1', libraryRoot: libRoot }, world.deps);
+    const book = JSON.parse(world.files.get(join(libRoot, 'books', 'fanqie-f1.json')) ?? '{}') as {
+      book: Record<string, unknown>;
+      authors: Array<Record<string, unknown>>;
+    };
+    check(
+      '草稿：作者名为空且无平台作者 ID 时作者待补',
+      result.authorId === null && book.authors.length === 0 && String(book.book.notes).includes('作者待补'),
+      JSON.stringify({ result, authors: book.authors, notes: book.book.notes }),
+    );
+  }
+
+  {
+    const world = makeWorld({
+      ranks: {
+        '2026-11.json': rankDoc('2026-11', [rankRec({ sourceKind: 'manual', platformAuthorId: '333', platformAuthorName: '手工作者' })]),
+      },
+    });
+    const result = createBookFromRank({ title: '神宠供应商', slug: 'shen-chong', libraryRoot: libRoot }, world.deps);
+    const book = JSON.parse(world.files.get(join(libRoot, 'books', 'shen-chong.json')) ?? '{}') as { book: Record<string, unknown> };
+    check('草稿：manual 来源书目记录 sourceKind=manual', result.status === 'created' && book.book.sourceKind === 'manual', String(book.book.sourceKind));
+  }
+
+  {
+    const parsedTitle = parseBookCliArgs(['--from-rank', '神宠供应商', '--slug', 'shen-chong']);
+    const parsedPlatform = parseBookCliArgs(['--platform-id', 'fanqie', '--platform-book-id', '1001', '--slug', 'fanqie-1001']);
+    check(
+      'CLI：书名与平台键定位参数',
+      parsedTitle.title === '神宠供应商' && parsedTitle.platformId === undefined && parsedPlatform.platformId === 'fanqie' && parsedPlatform.platformBookId === '1001' && parsedPlatform.title === undefined,
+      JSON.stringify({ parsedTitle, parsedPlatform }),
+    );
+    const both = throwsWith(() => parseBookCliArgs(['--from-rank', '书', '--platform-id', 'fanqie', '--platform-book-id', '1', '--slug', 'x']), /不能同时使用/);
+    const missingOne = throwsWith(() => parseBookCliArgs(['--platform-id', 'fanqie', '--slug', 'x']), /必须同时提供/);
+    const missingAll = throwsWith(() => parseBookCliArgs(['--slug', 'x']), /缺少 --from-rank/);
+    const missingSlug = throwsWith(() => parseBookCliArgs(['--from-rank', '书']), /缺少 --slug/);
+    const emptyTitle = throwsWith(() => parseBookCliArgs(['--from-rank', '  ', '--slug', 'x']), /不能为空/);
+    const emptyPlatform = throwsWith(() => parseBookCliArgs(['--platform-id', ' ', '--platform-book-id', '1', '--slug', 'x']), /必须同时提供/);
+    check(
+      'CLI：参数互斥与缺省校验',
+      both === 'ok' && missingOne === 'ok' && missingAll === 'ok' && missingSlug === 'ok' && emptyTitle === 'ok' && emptyPlatform === 'ok',
+      JSON.stringify({ both, missingOne, missingAll, missingSlug, emptyTitle, emptyPlatform }),
+    );
   }
 }
 

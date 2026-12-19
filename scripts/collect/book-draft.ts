@@ -4,7 +4,6 @@ import {
   bookFileSchema,
   platformsFileSchema,
   rankFileSchema,
-  snapshotKeyOf,
   type RankRecord,
 } from '../../packages/schema/src/index.ts';
 import { matchAuthor } from './author-match.ts';
@@ -33,7 +32,8 @@ export type BookDraftResult = {
   authorId: string | null;
   authorCreated: boolean;
   platformBookId: string;
-  periodKey: string;
+  periodKey: string | null;
+  snapshotDate: string | null;
   backfilledRankFiles: string[];
 };
 
@@ -59,8 +59,12 @@ const decode = <T>(raw: string, label: string, parse: (value: unknown) => T): T 
   }
 };
 
-const pickRecord = (matches: Array<{ record: RankRecord; periodKey: string }>, label: string): RankRecord => {
-  const byPlatformBook = new Map<string, Array<{ record: RankRecord; periodKey: string }>>();
+type RankMatch = { record: RankRecord; periodKey: string | null; snapshotDate: string | null };
+
+const matchSnapshotKey = (match: RankMatch): string => match.periodKey ?? match.snapshotDate ?? '';
+
+const pickRecord = (matches: RankMatch[], label: string): RankMatch => {
+  const byPlatformBook = new Map<string, RankMatch[]>();
   for (const match of matches) {
     const bucket = byPlatformBook.get(match.record.platformBookId);
     if (bucket) bucket.push(match);
@@ -76,18 +80,19 @@ const pickRecord = (matches: Array<{ record: RankRecord; periodKey: string }>, l
   }
 
   const candidates = [...byPlatformBook.values()][0] ?? [];
-  const bestByPeriod = new Map<string, RankRecord>();
+  const bestBySnapshot = new Map<string, RankMatch>();
   for (const candidate of candidates) {
-    const previous = bestByPeriod.get(candidate.periodKey);
+    const key = matchSnapshotKey(candidate);
+    const previous = bestBySnapshot.get(key);
     const better =
-      previous === undefined || (SOURCE_PRIORITY[candidate.record.sourceKind] ?? 9) < (SOURCE_PRIORITY[previous.sourceKind] ?? 9);
-    if (better) bestByPeriod.set(candidate.periodKey, candidate.record);
+      previous === undefined || (SOURCE_PRIORITY[candidate.record.sourceKind] ?? 9) < (SOURCE_PRIORITY[previous.record.sourceKind] ?? 9);
+    if (better) bestBySnapshot.set(key, candidate);
   }
 
-  const latestPeriod = [...bestByPeriod.keys()].sort().at(-1);
-  if (latestPeriod === undefined) throw new BookDraftError('not-found', `${label}没有可用的期号`);
-  const chosen = bestByPeriod.get(latestPeriod);
-  if (chosen === undefined) throw new BookDraftError('not-found', `${label}在 ${latestPeriod} 没有记录`);
+  const latestSnapshot = [...bestBySnapshot.keys()].sort().at(-1);
+  if (latestSnapshot === undefined) throw new BookDraftError('not-found', `${label}没有可用的期号`);
+  const chosen = bestBySnapshot.get(latestSnapshot);
+  if (chosen === undefined) throw new BookDraftError('not-found', `${label}在 ${latestSnapshot} 没有记录`);
   return chosen;
 };
 
@@ -132,7 +137,8 @@ const linkExistingBook = (input: {
   bookId: string;
   platformId: string;
   platformBookId: string;
-  periodKey: string;
+  periodKey: string | null;
+  snapshotDate: string | null;
   platforms: ReturnType<typeof platformsFileSchema.parse>;
   deps: BookDraftDeps;
 }): BookDraftResult => {
@@ -152,6 +158,7 @@ const linkExistingBook = (input: {
     authorCreated: false,
     platformBookId: input.platformBookId,
     periodKey: input.periodKey,
+    snapshotDate: input.snapshotDate,
     backfilledRankFiles: backfilled.map((entry) => entry.path),
   };
 };
@@ -175,7 +182,7 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
   const platforms = decode(platformsRaw, 'platforms.json', (value) => platformsFileSchema.parse(value));
   const boardPlatform = new Map(platforms.boards.map((board) => [board.id, board.platformId]));
 
-  const matches: Array<{ record: RankRecord; periodKey: string }> = [];
+  const matches: RankMatch[] = [];
   for (const file of deps.listRankFiles()) {
     const raw = deps.readFile(file);
     if (raw === null) continue;
@@ -187,12 +194,13 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
       } else if (record.platformTitle !== options.title) {
         continue;
       }
-      matches.push({ record, periodKey: snapshotKeyOf(parsed) });
+      matches.push({ record, periodKey: parsed.periodKey, snapshotDate: parsed.snapshotDate });
     }
   }
 
   const label = byPlatform ? `平台书籍 ${options.platformId}/${options.platformBookId}` : `书名「${options.title}」`;
-  const record = pickRecord(matches, label);
+  const selected = pickRecord(matches, label);
+  const record = selected.record;
 
   const board = platforms.boards.find((candidate) => candidate.id === record.boardId);
   if (!board) throw new BookDraftError('invalid', `榜单 ${record.boardId} 不在 platforms.json 里`);
@@ -222,7 +230,8 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
       bookId: existingId,
       platformId,
       platformBookId: record.platformBookId,
-      periodKey: record.periodKey ?? '',
+      periodKey: selected.periodKey,
+      snapshotDate: selected.snapshotDate,
       platforms,
       deps,
     });
@@ -233,7 +242,8 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
       bookId: owner,
       platformId,
       platformBookId: record.platformBookId,
-      periodKey: record.periodKey ?? '',
+      periodKey: selected.periodKey,
+      snapshotDate: selected.snapshotDate,
       platforms,
       deps,
     });
@@ -243,20 +253,31 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
   const authorsRaw = deps.readFile(authorsPath);
   const authors = authorsRaw === null ? [] : decode(authorsRaw, 'authors.json', (value) => authorsFileSchema.parse(value));
 
-  const authorName = record.platformAuthorName ?? '';
-  if (authorName === '') throw new BookDraftError('invalid', `榜单记录里缺少作者名，无法建书目：${label}`);
-
+  const authorName = record.platformAuthorName?.trim() ?? '';
   const title = record.platformTitle ?? options.title ?? '';
   if (title.trim() === '') throw new BookDraftError('invalid', `榜单记录里缺少书名，无法建书目：${label}`);
 
-  let matched: ReturnType<typeof matchAuthor>;
-  try {
-    matched = matchAuthor({ authors, platformId, platformAuthorId: record.platformAuthorId, name: authorName });
-  } catch (error) {
-    throw new BookDraftError('conflict', error instanceof Error ? error.message : String(error));
+  let matched: ReturnType<typeof matchAuthor> | null = null;
+  let authorPending = false;
+  if (authorName === '' && record.platformAuthorId === null) {
+    authorPending = true;
+  } else if (authorName === '') {
+    throw new BookDraftError('invalid', `榜单记录里缺少作者名，无法建书目：${label}`);
+  } else {
+    try {
+      matched = matchAuthor({ authors, platformId, platformAuthorId: record.platformAuthorId, name: authorName });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (record.platformAuthorId === null && /缺少平台作者 id/u.test(message)) {
+        authorPending = true;
+      } else {
+        throw new BookDraftError('conflict', message);
+      }
+    }
   }
 
   const today = deps.today();
+  const notes = authorPending ? '由榜单快照生成，待人工确认；作者待补' : '由榜单快照生成，待人工确认';
   const bookFile = {
     book: {
       id: slug,
@@ -273,13 +294,13 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
       synopsis: null,
       importanceTier: 'untiered',
       includedReason: ['由榜单快照生成，待确认'],
-      sourceKind: 'crawl',
+      sourceKind: record.sourceKind,
       sourceUrl: null,
       createdAt: today,
       updatedAt: today,
-      notes: '由榜单快照生成，待人工确认',
+      notes,
     },
-    authors: [{ authorId: matched.author.id, role: 'author', order: 1 }],
+    authors: matched === null ? [] : [{ authorId: matched.author.id, role: 'author', order: 1 }],
     novelSource: null,
     chapters: [],
     observations: [],
@@ -305,7 +326,7 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
     extraBooks: [{ id: slug, platformId, platformBookId: record.platformBookId }],
   });
 
-  if (matched.created || matched.changed) {
+  if (matched !== null && (matched.created || matched.changed)) {
     deps.writeFile(authorsPath, `${JSON.stringify(verifiedAuthors.data, null, 2)}\n`);
     deps.log(`${matched.created ? '新建' : '回填'}作者 ${matched.author.id}（${matched.author.name}）`);
   }
@@ -321,10 +342,11 @@ export const createBookFromRank = (options: BookDraftOptions, deps: BookDraftDep
   return {
     status: 'created',
     bookId: slug,
-    authorId: matched.author.id,
-    authorCreated: matched.created,
+    authorId: matched?.author.id ?? null,
+    authorCreated: matched?.created ?? false,
     platformBookId: record.platformBookId,
-    periodKey: record.periodKey ?? '',
+    periodKey: selected.periodKey,
+    snapshotDate: selected.snapshotDate,
     backfilledRankFiles: rankBackfills.map((entry) => entry.path),
   };
 };
