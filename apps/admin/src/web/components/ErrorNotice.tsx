@@ -9,7 +9,7 @@ type ErrorNoticeProps = {
 const adviceFor = (code: string, retryAfterSeconds: number | undefined, fallbackHint: string | null): string | null => {
   if (code === '1001') return '请检查输入内容后重试。';
   if (code === '1002') return '目标内容不存在，请返回列表刷新后重试。';
-  if (code === '1003') return '先上传原文或获取正文，并完成切章后再试。';
+  if (code === '1003') return '先上传或下载正文并完成切章。';
   if (code === '1004') return '请根据失败原因修改后重试。';
   if (code === '1006') return '内容可能已被更新，请刷新后重试。';
   if (code === '1007') return '外部数据源暂不可用，请稍后重试。';

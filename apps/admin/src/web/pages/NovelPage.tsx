@@ -94,7 +94,7 @@ const failureText = (failure: string, judgments: SplitJudgment[]): string => {
 };
 
 const ACTION_ERROR_MESSAGES: Record<string, string> = {
-  '1003': '先上传原文或获取正文，并完成切章后再试。',
+  '1003': '先上传原文或下载整本 TXT，并完成切章后再试。',
   '1004': '校验失败：请检查输入内容或文件格式后重试。',
   '1006': '写入冲突：文件在读取后发生变化，请刷新页面后重试。',
   '1007': '外部数据源不可用：请稍后重试，或改用手工上传 txt。',
@@ -185,7 +185,7 @@ const AcquisitionPanel = ({
       </Space>
       {meta.status === 'unqualified' && meta.reason.startsWith('切章判据未通过') ? (
         <Typography.Text type="secondary">
-          获取成功不等于样本合格；章节长度分布等质量判据未通过时，重新获取会得到相同章节，不会改变判据结果。
+          下载/导入成功不等于样本合格；章节长度分布等质量判据未通过时，重新下载会得到相同章节，不会改变判据结果。
         </Typography.Text>
       ) : null}
       <Descriptions size="small" column={2} items={detailItems} />
@@ -488,7 +488,7 @@ export const NovelPage = ({ id }: { id: string }) => {
     await runAction('download', async () => {
       const result = await downloadNovel(id, { url });
       return {
-        message: `获取并清洗完成：${result.reason}（${cleanSummary(result.clean)}）。`,
+        message: `下载并清洗完成：${result.reason}（${cleanSummary(result.clean)}）。`,
         nextStep: 'split',
       };
     });
@@ -519,7 +519,7 @@ export const NovelPage = ({ id }: { id: string }) => {
     });
   };
 
-  const downloadLabel = meta !== null ? '重新获取正文' : '获取正文';
+  const downloadLabel = meta !== null ? '重新下载整本 TXT' : '下载整本 TXT';
   const focusSplitSection = (): void => {
     const section = document.getElementById('split-section');
     if (!section) return;
@@ -549,7 +549,7 @@ export const NovelPage = ({ id }: { id: string }) => {
         status: downloadProgress.phase === 'failed' ? ('exception' as const) : ('active' as const),
         message: downloadProgress.message,
       }
-    : { percent: 10, status: 'active' as const, message: '正在准备获取正文…' };
+    : { percent: 10, status: 'active' as const, message: '正在准备下载…' };
 
   return (
     <section>
@@ -557,7 +557,7 @@ export const NovelPage = ({ id }: { id: string }) => {
         id={id}
         title={title ?? id}
         current="novel"
-        lede="在这里上传或获取正文、切章并校对。样本只取开头连续前缀；未通过切章的样本不写入事实源。"
+        lede="在这里上传或下载正文、切章并校对。样本只取开头连续前缀；未通过切章的样本不写入事实源。"
       />
 
       {pageError ? <ErrorNotice title="读取书目失败" error={pageError} /> : null}
@@ -594,7 +594,7 @@ export const NovelPage = ({ id }: { id: string }) => {
       <div id="download-section" className="stack">
         <Card title={downloadLabel}>
           <Typography.Paragraph type="secondary">
-            优先按书名搜索可获取的正文版本，确认后获取并自动清洗；也可展开手动填写书籍页链接或直接上传本地 TXT。
+            优先按书名搜索可下载的整本 TXT 候选，确认后再下载并自动清洗；也可展开手动填写书籍页链接或直接上传本地 TXT。
           </Typography.Paragraph>
           <div className="stack">
             <DownloadSearchPanel
@@ -613,7 +613,7 @@ export const NovelPage = ({ id }: { id: string }) => {
                 </Space>
                 <Progress percent={progress.percent} status={progress.status} showInfo={false} />
                 <Typography.Text type="secondary">
-                  单次只处理这一本书，经真实无头浏览器获取并清洗完成后才写入本地文件。
+                  单次只处理这一本书，经真实无头浏览器下载并清洗完成后才写入本地文件。
                 </Typography.Text>
               </div>
             ) : null}

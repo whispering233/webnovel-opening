@@ -205,7 +205,7 @@ test('后台服务与管线 API 集成', async () => {
 
     const noAcquisition = await jsonCall(app, '/api/novels/test-book/acquisition');
     expectCode(noAcquisition, '1003');
-    assert.equal((noAcquisition.body.data as { hint?: string }).hint, '先上传原文或获取正文，并完成切章后再试。');
+    assert.equal((noAcquisition.body.data as { hint?: string }).hint, '先下载或上传正文并完成切章。');
     const noReport = await jsonCall(app, '/api/novels/test-book/split/report');
     expectCode(noReport, '1003');
     const noChapter = await jsonCall(app, '/api/novels/test-book/chapter/1');
@@ -540,7 +540,7 @@ test('后台服务与管线 API 集成', async () => {
   }
 });
 
-test('POST /novels/:id/download 使用 qishuxia 适配器获取整本 TXT 并清洗', async () => {
+test('POST /novels/:id/download 使用 qishuxia 适配器下载整本 TXT 并清洗', async () => {
   const root = makeRoot();
   try {
     const book = baseBook('derive-book');
@@ -596,7 +596,6 @@ test('POST /novels/:id/download 使用 qishuxia 适配器获取整本 TXT 并清
     assert.equal(meta.clean.counts.droppedLines, 1);
     assert.equal(meta.clean.counts.headingNormalized, 1);
     assert.equal(meta.status, 'unqualified');
-    assert.equal(meta.reason, '已获取并清洗，待切章');
     assert.ok(pageRequests.includes('https://www.qishuxia.com/book/181483/'));
     assert.deepEqual(downloadRequests, [
       {
@@ -626,8 +625,14 @@ test('POST /novels/:id/download 使用 qishuxia 适配器获取整本 TXT 并清
     assert.ok(failedMeta.attempts.length >= 2);
     assert.equal(failedMeta.rawSha256, meta.rawSha256);
     const failedReason = String((failed.body.data as { reason?: string }).reason);
-    assert.equal(failedReason, '获取正文失败');
+    assert.equal(failedReason, '下载整本 TXT 失败');
     assert.ok(!/qishuxia|奇书网/iu.test(failedReason));
+    const failedProgress = dataOf<{ active: boolean; phase: string; message: string }>(
+      await jsonCall(app, '/api/novels/derive-book/download/progress'),
+    );
+    assert.equal(failedProgress.active, false);
+    assert.equal(failedProgress.phase, 'failed');
+    assert.equal(failedProgress.message, '下载失败：下载整本 TXT 失败');
 
     const requestCount = pageRequests.length;
     expectCode(
@@ -644,7 +649,7 @@ test('POST /novels/:id/download 使用 qishuxia 适配器获取整本 TXT 并清
   }
 });
 
-test('GET /novels/:id/download/progress 返回获取/清洗阶段', async () => {
+test('GET /novels/:id/download/progress 返回下载/清洗阶段', async () => {
   const root = makeRoot();
   try {
     const book = baseBook('progress-book');
@@ -670,9 +675,12 @@ test('GET /novels/:id/download/progress 返回获取/清洗阶段', async () => 
       },
     });
 
-    const idle = dataOf<{ active: boolean; phase: string }>(await jsonCall(app, '/api/novels/progress-book/download/progress'));
+    const idle = dataOf<{ active: boolean; phase: string; message: string }>(
+      await jsonCall(app, '/api/novels/progress-book/download/progress'),
+    );
     assert.equal(idle.active, false);
     assert.equal(idle.phase, 'idle');
+    assert.equal(idle.message, '当前没有进行中的下载。');
 
     const pending = jsonCall(
       app,
@@ -686,8 +694,7 @@ test('GET /novels/:id/download/progress 返回获取/清洗阶段', async () => 
     assert.equal(during.active, true);
     assert.equal(during.phase, 'downloading');
     assert.equal('source' in during, false);
-    assert.ok(during.message.includes('获取'));
-    assert.ok(!/下载/.test(during.message));
+    assert.ok(during.message.includes('下载'));
     assert.ok(!/qishuxia|奇书网/iu.test(during.message));
 
     release();
@@ -697,7 +704,7 @@ test('GET /novels/:id/download/progress 返回获取/清洗阶段', async () => 
     );
     assert.equal(after.active, false);
     assert.equal(after.phase, 'done');
-    assert.equal(after.message, '获取并清洗完成');
+    assert.equal(after.message, '下载并清洗完成');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -738,118 +745,7 @@ test('下载接口在书籍页打开失败时重试一次', async () => {
   }
 });
 
-test('POST /novels/:id/download 路由 nhf2tj 前缀来源并注入限速等待', async () => {
-  const root = makeRoot();
-  try {
-    writeFileSync(join(root, 'data/library/books/nhf-book.json'), `${JSON.stringify(baseBook('nhf-book'), null, 2)}\n`, 'utf8');
-    const bookUrl = 'https://www.nhf2tj.com/70066530/';
-    const bookHtml = `<div id="list"><dl>
-      <dd><a href="/70066530/99999999.html">番外 最新章节</a></dd>
-      <dd><a href="/70066530/2/">下一页</a></dd>
-      <dd><a href="/70066530/74897351.html">第1章 开场</a></dd>
-      <dd><a href="/70066530/74897354.html">第2章 发展</a></dd>
-    </dl></div>`;
-    const chapterHtml = (chapterNumber: number): string =>
-      `<html><body><h1 class="bookname">第${chapterNumber}章 标题（1/1）</h1><div id="content"><p>${PARAGRAPH}</p></div></body></html>`;
-    let failChapterTwo = false;
-    const pageRequests: string[] = [];
-    const sleepCalls: number[] = [];
-    const app = createApp({
-      root,
-      now: () => '2026-12-15T00:00:00Z',
-      fetchPage: async (url: string) => {
-        pageRequests.push(url);
-        if (url === bookUrl) return bookHtml;
-        if (url === 'https://www.nhf2tj.com/70066530/74897351.html') return chapterHtml(1);
-        if (url === 'https://www.nhf2tj.com/70066530/74897354.html') {
-          if (failChapterTwo) throw new Error(`fetch failed ${url}`);
-          return chapterHtml(2);
-        }
-        throw new Error(`unexpected url ${url}`);
-      },
-      sleep: async (ms: number) => {
-        sleepCalls.push(ms);
-      },
-    });
-    const success = await jsonCall(
-      app,
-      '/api/novels/nhf-book/download',
-      postJson({ url: 'http://nhf2tj.com/70066530' }),
-    );
-    expectCode(success, '0');
-    const meta = dataOf<{
-      source: string;
-      sourceUrl: string;
-      sourceFileName: string | null;
-      sourceSha256: string;
-      rawSha256: string;
-      clean: { profileId: string; ruleVersion: string };
-      status: string;
-      reason: string;
-      attempts: unknown[];
-    }>(success);
-    assert.equal(meta.source, 'nhf2tj');
-    assert.equal(meta.sourceUrl, bookUrl);
-    assert.equal(meta.sourceFileName, null);
-    assert.match(meta.sourceSha256, /^[a-f0-9]{64}$/u);
-    assert.match(meta.rawSha256, /^[a-f0-9]{64}$/u);
-    assert.equal(meta.clean.profileId, 'generic');
-    assert.equal(meta.clean.ruleVersion, 'raw-clean-v1');
-    assert.equal(meta.status, 'unqualified');
-    assert.equal(meta.reason, '已获取并清洗，待切章');
-    assert.equal(meta.attempts.length, 1);
-    assert.equal(pageRequests[0], bookUrl);
-    assert.equal(pageRequests.length, 3);
-    assert.deepEqual(sleepCalls, [3000, 3000]);
-    const sourcePath = join(root, 'data/raw-novel/nhf-book.source');
-    const rawPath = join(root, 'data/raw-novel/nhf-book.txt');
-    const metaPath = join(root, 'data/raw-novel/nhf-book.meta.json');
-    assert.ok(readFileSync(sourcePath, 'utf8').startsWith('第1章 标题\n'));
-    assert.ok(readFileSync(sourcePath, 'utf8').includes('第2章 标题\n'));
-    assert.ok(readFileSync(rawPath, 'utf8').includes('第1章 标题'));
-    assert.ok(readFileSync(rawPath, 'utf8').includes('第2章 标题'));
-    const booksAfterSuccess = dataOf<Array<{ id: string; sampleStage: string }>>(await jsonCall(app, '/api/books'));
-    assert.equal(booksAfterSuccess.find((entry) => entry.id === 'nhf-book')?.sampleStage, 'pending_split');
-
-    const sourceBefore = readFileSync(sourcePath);
-    const rawBefore = readFileSync(rawPath, 'utf8');
-    failChapterTwo = true;
-    pageRequests.length = 0;
-    sleepCalls.length = 0;
-    const failed = await jsonCall(
-      app,
-      '/api/novels/nhf-book/download',
-      postJson({ url: bookUrl }),
-    );
-    expectCode(failed, '1007');
-    assert.equal(readFileSync(sourcePath).equals(sourceBefore), true);
-    assert.equal(readFileSync(rawPath, 'utf8'), rawBefore);
-    const failedReason = String((failed.body.data as { reason?: string }).reason);
-    assert.equal(failedReason, '获取开头第 2 章失败');
-    assert.ok(!/nhf2tj|年后小说网|https?:/iu.test(failedReason));
-    assert.equal(pageRequests.length, 4);
-    assert.deepEqual(sleepCalls, [3000, 3000, 3000]);
-    const failedMeta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
-      source: string;
-      attempts: Array<{ outcome: string; reason: string }>;
-    };
-    assert.equal(failedMeta.source, 'nhf2tj');
-    assert.equal(failedMeta.attempts.length, 2);
-    assert.equal(failedMeta.attempts[1]?.outcome, 'failed');
-    assert.equal(failedMeta.attempts[1]?.reason, '获取开头第 2 章失败');
-    const progress = dataOf<{ active: boolean; phase: string; message: string }>(
-      await jsonCall(app, '/api/novels/nhf-book/download/progress'),
-    );
-    assert.equal(progress.active, false);
-    assert.equal(progress.phase, 'failed');
-    assert.equal(progress.message, '获取失败：获取开头第 2 章失败');
-    assert.ok(!/nhf2tj|年后小说网|https?:/iu.test(progress.message));
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('后台正文获取文案统一为获取正文且不暴露来源名称', () => {
+test('后台正文获取文案恢复为下载整本 TXT 口径', () => {
   const sources = new Map(
     [
       'apps/admin/src/web/pages/NovelPage.tsx',
@@ -862,21 +758,21 @@ test('后台正文获取文案统一为获取正文且不暴露来源名称', ()
   );
   const all = [...sources.values()].join('\n');
   for (const legacy of [
-    '下载整本 TXT',
-    '重新下载整本 TXT',
-    '搜索可下载版本',
-    '下载所选版本',
-    '确认下载所选版本',
-    '确认下载并清洗',
-    '确认下载成功',
-    '先上传或下载正文',
-    '先下载或上传正文',
-    '上传原文并完成切章',
-    '上传或下载正文',
-    '下载失败，请重试下载或上传 TXT',
-    '经真实无头浏览器下载并清洗',
-    '下载/导入成功',
-    '重新下载会得到相同章节',
+    '搜索可获取版本',
+    '获取所选版本',
+    '确认获取所选版本',
+    '确认获取并清洗',
+    '获取并清洗完成',
+    '先上传原文或获取正文',
+    '上传或获取正文',
+    '获取失败，请重试获取正文或上传原文',
+    '经真实无头浏览器获取并清洗',
+    '优先按书名搜索可获取的正文版本',
+    '确认获取成功后将替换',
+    '上传或获取正文、切章并校对',
+    '获取/导入成功不等于',
+    '重新获取不会得到相同章节',
+    "const downloadLabel = meta !== null ? '重新获取正文' : '获取正文';",
   ]) {
     assert.equal(all.includes(legacy), false, legacy);
   }
@@ -884,21 +780,38 @@ test('后台正文获取文案统一为获取正文且不暴露来源名称', ()
   const searchPanel = sources.get('apps/admin/src/web/components/novels/DownloadSearchPanel.tsx') ?? '';
   const errorNotice = sources.get('apps/admin/src/web/components/ErrorNotice.tsx') ?? '';
   const statusBadge = sources.get('apps/admin/src/web/components/StatusBadge.tsx') ?? '';
+  const checkPage = sources.get('apps/admin/src/web/pages/CheckPage.tsx') ?? '';
   const annotatePage = sources.get('apps/admin/src/web/pages/AnnotatePage.tsx') ?? '';
-  assert.ok(novelPage.includes("const downloadLabel = meta !== null ? '重新获取正文' : '获取正文';"));
-  assert.ok(novelPage.includes("'1003': '先上传原文或获取正文，并完成切章后再试。'"));
-  assert.ok(novelPage.includes('优先按书名搜索可获取的正文版本，确认后获取并自动清洗'));
-  assert.ok(novelPage.includes('在这里上传或获取正文、切章并校对'));
-  assert.ok(searchPanel.includes('搜索可获取版本'));
-  assert.ok(searchPanel.includes('获取所选版本'));
-  assert.ok(searchPanel.includes('title="确认获取所选版本"'));
-  assert.ok(searchPanel.includes('okText="确认获取并清洗"'));
-  assert.ok(errorNotice.includes("'先上传原文或获取正文，并完成切章后再试。'"));
-  assert.ok(statusBadge.includes('获取失败，请重试获取正文或上传原文。'));
-  assert.ok(statusBadge.includes('上传或获取正文'));
-  assert.ok(annotatePage.includes('请先上传原文或获取正文并完成切章'));
+  assert.ok(novelPage.includes("const downloadLabel = meta !== null ? '重新下载整本 TXT' : '下载整本 TXT';"));
+  assert.ok(novelPage.includes("'1003': '先上传原文或下载整本 TXT，并完成切章后再试。'"));
+  assert.ok(novelPage.includes('优先按书名搜索可下载的整本 TXT 候选，确认后再下载并自动清洗'));
+  assert.ok(novelPage.includes('在这里上传或下载正文、切章并校对'));
+  assert.ok(novelPage.includes('下载/导入成功不等于样本合格'));
+  assert.ok(searchPanel.includes('搜索可下载版本'));
+  assert.ok(searchPanel.includes('下载所选版本'));
+  assert.ok(searchPanel.includes('title="确认下载所选版本"'));
+  assert.ok(searchPanel.includes('okText="确认下载并清洗"'));
+  assert.ok(searchPanel.includes('确认下载成功后将替换'));
+  assert.ok(errorNotice.includes("'先上传或下载正文并完成切章。'"));
+  assert.ok(statusBadge.includes('下载失败，请重试下载或上传 TXT。'));
+  assert.ok(statusBadge.includes('上传或下载 TXT'));
+  assert.ok(statusBadge.includes('先上传或下载正文并切章'));
+  assert.ok(checkPage.includes('下载失败，请重试下载或上传 TXT。'));
+  assert.ok(annotatePage.includes('请先上传原文并完成切章'));
   for (const siteName of ['年后小说网', 'nhf2tj', 'qishuxia', '奇书网']) {
     assert.equal(all.includes(siteName), false, siteName);
+  }
+  for (const relative of [
+    'apps/admin/src/server/app.ts',
+    'apps/admin/src/server/book-validation.ts',
+    'apps/admin/src/server/check-service.ts',
+    'apps/admin/src/server/download-reason.ts',
+    'apps/admin/src/server/download-search.ts',
+    'apps/admin/src/server/split-service.ts',
+  ]) {
+    const source = readFileSync(join(repoRoot, relative), 'utf8');
+    assert.equal(source.toLowerCase().includes('nhf2tj'), false, relative);
+    assert.equal(source.includes('年后小说网'), false, relative);
   }
 });
 
@@ -1837,7 +1750,7 @@ test('GET /books 派生 sampleStage 六态', async () => {
     writeFileSync(join(rawDir, 'stage-invalid.meta.json'), '{', 'utf8');
     writeBook('stage-qualified');
     writeMeta('stage-qualified', 'qualified', '样本合格（30 章 / 60000 字），切章判据全部通过');
-    const pendingReasons = ['已获取并清洗，待切章', '已下载并清洗，待切章', '已上传，待切章', '已导入，待切章', '已重新清洗，待切章'];
+    const pendingReasons = ['已下载并清洗，待切章', '已获取并清洗，待切章', '已上传，待切章', '已导入，待切章', '已重新清洗，待切章'];
     pendingReasons.forEach((reason, index) => {
       const id = `stage-pending-${index + 1}`;
       writeBook(id);

@@ -346,7 +346,7 @@ const validateCorpus = (input: {
         observation.toCumulativeChar !== null,
     ) || book.evidences.length > 0;
   if (!needsCorpus) return { issues: [] };
-  const hint = `缺少本机切章样本（data/preprocess-novel/${bookId}/）；请先上传原文或获取正文并完成切章`;
+  const hint = `缺少本机切章样本（data/preprocess-novel/${bookId}/）；请先上传原文并完成切章`;
   const corpusDir = join(root, 'data', 'preprocess-novel', bookId);
   if (!existsSync(corpusDir)) {
     return { issues: [{ path: corpusDir, message: hint, kind: 'corpus' }], hint };
