@@ -1,0 +1,77 @@
+{
+  "book": {
+    "id": "qidian-1044818845",
+    "title": "1984：从川菜馆开始",
+    "altTitles": [],
+    "platformId": "qidian",
+    "platformBookId": "1044818845",
+    "platformCategory": [
+      "都市",
+      "都市生活"
+    ],
+    "platformTags": [
+      "经营",
+      "搞笑",
+      "美食",
+      "轻松",
+      "年代文",
+      "日常文",
+      "种田",
+      "系统流"
+    ],
+    "status": "serializing",
+    "genderChannel": "male",
+    "wordCount": 5682984,
+    "publishStartYear": 2025,
+    "synopsis": "又名《川味人间》\n\n【年代文、美食、日常、种田】\n\n美食博主周砚，重生1984。开局接盘一家破产川菜馆。\n\n在这个物资匮乏的年代，给食客们一点高标准的美味震撼！\n\n跷脚牛肉、夫妻肺片、麻婆豆腐、东坡肘子、跳水兔…\n\n炒、煸、烧、蒸、炸、煮、卤、熏…\n\n川菜百味，一菜一格！\n\n从此，川南小镇多了一家远近闻名的小饭店。\n\n食客们围着小桌吃跷脚牛肉，年轻人最爱一毛一串钵钵鸡，老饕们对着一盆临江鳝丝流下了",
+    "importanceTier": "untiered",
+    "includedReason": [
+      "由榜单快照生成，待确认"
+    ],
+    "sourceKind": "api",
+    "sourceUrl": "https://daosearch.io/qidian/book/1044818845/1984-starting-with-a-sichuan-restaurant",
+    "createdAt": "2026-12-19",
+    "updatedAt": "2026-12-19",
+    "notes": "由榜单快照生成，待人工确认"
+  },
+  "authors": [
+    {
+      "authorId": "qidian-a4159506",
+      "role": "author",
+      "order": 1
+    }
+  ],
+  "novelSource": null,
+  "chapters": [],
+  "observations": [],
+  "evidences": [],
+  "metrics": [
+    {
+      "metricKey": "monthly_votes",
+      "value": 20608,
+      "unit": null,
+      "period": "month",
+      "observedAt": "2026-12-18T21:30:22Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1044818845/1984-starting-with-a-sichuan-restaurant"
+    },
+    {
+      "metricKey": "recommendation_votes",
+      "value": 796293,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-18T21:30:22Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1044818845/1984-starting-with-a-sichuan-restaurant"
+    },
+    {
+      "metricKey": "fans",
+      "value": 1075731,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-18T21:30:22Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1044818845/1984-starting-with-a-sichuan-restaurant"
+    }
+  ]
+}

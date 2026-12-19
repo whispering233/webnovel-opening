@@ -1,0 +1,626 @@
+{
+  "book": {
+    "id": "fanqie-7617740782291651646",
+    "title": "骇夜：我在恐怖游戏里暴富",
+    "altTitles": [
+      "请活到天明时分",
+      "Terrifying Night: Making a Fortune in Horror Games"
+    ],
+    "platformId": "fanqie",
+    "platformBookId": "7617740782291651646",
+    "platformCategory": [
+      "悬疑",
+      "悬疑脑洞"
+    ],
+    "platformTags": [
+      "副本",
+      "无限流",
+      "悬疑脑洞",
+      "无女主",
+      "灵异",
+      "惊悚游戏"
+    ],
+    "status": "serializing",
+    "genderChannel": "male",
+    "wordCount": 848768,
+    "publishStartYear": 2026,
+    "synopsis": "【评分刚出后面会涨，无限流+微惊悚+原创副本+无女主】\n\n一栋屹立在永夜中的大楼，一群被困于楼中的玩家。\n\n他们必须不断参与诡异至极的游戏，以此换取生存下去的食物和物资。\n\n穿红色绣花鞋的杀人狂，没有眼球的孩子，探险队全数死亡的诡山…\n\n诡局重重，九死一生。\n\n玩家们：要死了要死了要死了！\n\n邵澜：听我的，包你死不了。\n\n（请给作者三个副本的机会，包您满意！）",
+    "importanceTier": "untiered",
+    "includedReason": [
+      "由榜单快照生成，待确认"
+    ],
+    "sourceKind": "api",
+    "sourceUrl": "https://daosearch.io/fanqie/book/7617740782291651646/dread-night-getting-rich-in-a-horror-game",
+    "createdAt": "2026-12-19",
+    "updatedAt": "2026-12-19",
+    "notes": "由榜单快照生成，待人工确认；作者待补"
+  },
+  "authors": [
+    {
+      "authorId": "fanqie-a1777232844959752",
+      "role": "author",
+      "order": 1
+    }
+  ],
+  "novelSource": {
+    "acquiredFrom": "qishuxia",
+    "acquiredAt": "2026-12-19",
+    "rawFileName": "fanqie-7617740782291651646.txt",
+    "rawSha256": "48af4ef72b192d03351d6868acb2d1081040bb12fa69fdea8bc4944466aeec5c",
+    "encoding": "gb18030",
+    "chapterCount": 30,
+    "totalCharCount": 70681,
+    "sampledChapterCount": 30,
+    "sampledCharCount": 70667,
+    "droppedLineCount": 174,
+    "rawCleanRuleVersion": "raw-clean-v1",
+    "splitRuleVersion": "split-v3",
+    "splitPolicy": {
+      "dropLeadingLines": 0,
+      "excludedLines": [],
+      "manualBoundaries": []
+    },
+    "notes": null
+  },
+  "chapters": [
+    {
+      "index": 1,
+      "title": "这不是他的沙发",
+      "charCount": 2689,
+      "charLength": 2816,
+      "cumulativeCharCount": 2689,
+      "sha256": "ed139af8355f3c2297ea57523629f9e8059c7bf4ab2ffc626fcb31e235546d08",
+      "fileName": "01.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.05,
+        "paragraphCount": 125,
+        "avgSentenceLength": 19.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 2,
+      "title": "游戏开始",
+      "charCount": 2073,
+      "charLength": 2162,
+      "cumulativeCharCount": 4762,
+      "sha256": "41ffd6bb98c677a14bb737ecf10ee962b036a900723a4fce74478541f94cc3b6",
+      "fileName": "02.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.075,
+        "paragraphCount": 87,
+        "avgSentenceLength": 21.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 3,
+      "title": "写日记的人",
+      "charCount": 2499,
+      "charLength": 2582,
+      "cumulativeCharCount": 7261,
+      "sha256": "0537eb3c332bde5ee09cba6836e088a1699be799c72f5e4302f1c39ca4e2698a",
+      "fileName": "03.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.44,
+        "paragraphCount": 81,
+        "avgSentenceLength": 24.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 4,
+      "title": "目标是求生",
+      "charCount": 2713,
+      "charLength": 2822,
+      "cumulativeCharCount": 9974,
+      "sha256": "b6f70e2559fd253b75f48c36febcb7434e6902f10eecb634cc9e827c8e246d42",
+      "fileName": "04.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.267,
+        "paragraphCount": 107,
+        "avgSentenceLength": 21.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 5,
+      "title": "黑袄子红鞋",
+      "charCount": 2262,
+      "charLength": 2359,
+      "cumulativeCharCount": 12236,
+      "sha256": "b27fb27356ab107160a0bdf531a23eb8da276f11f35f5bd71f1c8f7baa6ca374",
+      "fileName": "05.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.126,
+        "paragraphCount": 95,
+        "avgSentenceLength": 20.6,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 6,
+      "title": "好苦啊",
+      "charCount": 1700,
+      "charLength": 1782,
+      "cumulativeCharCount": 13936,
+      "sha256": "9809b4579c84a31d73195e1fdc6f16346a2affdf6b004c2c6f2f5461cdcdd2c4",
+      "fileName": "06.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.081,
+        "paragraphCount": 80,
+        "avgSentenceLength": 18.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 7,
+      "title": "药方",
+      "charCount": 2863,
+      "charLength": 2976,
+      "cumulativeCharCount": 16799,
+      "sha256": "fe8ab17523bb61431d249d068f0e2b86ea71f60fc9d698ece8d17435cb8d2e71",
+      "fileName": "07.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.234,
+        "paragraphCount": 111,
+        "avgSentenceLength": 20.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 8,
+      "title": "她的弱点",
+      "charCount": 2564,
+      "charLength": 2677,
+      "cumulativeCharCount": 19363,
+      "sha256": "b855902b4df354e8869d7ee6b090c6b60608e88b9b8702ce38668f727c7d3f4c",
+      "fileName": "08.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.132,
+        "paragraphCount": 111,
+        "avgSentenceLength": 19,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 9,
+      "title": "我保证",
+      "charCount": 2494,
+      "charLength": 2611,
+      "cumulativeCharCount": 21857,
+      "sha256": "72b2286473f813c7947ca8be94fb1f1f2b4950998a4d40943c5bf0139cac2e3d",
+      "fileName": "09.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.14,
+        "paragraphCount": 115,
+        "avgSentenceLength": 16.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 10,
+      "title": "擅长伪装的鸟类",
+      "charCount": 2096,
+      "charLength": 2189,
+      "cumulativeCharCount": 23953,
+      "sha256": "8181fdd3ba9a8aba27d3ed058f30a659030ffb0b97e364ec0311f8a024b1d2e8",
+      "fileName": "10.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.092,
+        "paragraphCount": 91,
+        "avgSentenceLength": 19.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 11,
+      "title": "另有其人",
+      "charCount": 1952,
+      "charLength": 2018,
+      "cumulativeCharCount": 25905,
+      "sha256": "ff0c46aadb6cf700280422584b8e09d076edfb36853e32170d0e6fc1d7632f22",
+      "fileName": "11.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.327,
+        "paragraphCount": 64,
+        "avgSentenceLength": 23.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 12,
+      "title": "这辈子",
+      "charCount": 1780,
+      "charLength": 1850,
+      "cumulativeCharCount": 27685,
+      "sha256": "cf636ff26c37bb6e1cb404de2d5fffe7f2a9dd3909ca6c15a53be131bdb8cd3a",
+      "fileName": "12.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.341,
+        "paragraphCount": 68,
+        "avgSentenceLength": 20.1,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 13,
+      "title": "素霞",
+      "charCount": 3661,
+      "charLength": 3806,
+      "cumulativeCharCount": 31346,
+      "sha256": "f0b9060d73fdf63d3f35f6c5b6c0aa14c34e112dd5055f0fab125be50c0a72ca",
+      "fileName": "13.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.07,
+        "paragraphCount": 143,
+        "avgSentenceLength": 24.4,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 14,
+      "title": "大楼",
+      "charCount": 2663,
+      "charLength": 2762,
+      "cumulativeCharCount": 34009,
+      "sha256": "5ac652a570d49a205f3fcd90ab26984eb04bdedd740bcd027917be86ba602ad1",
+      "fileName": "14.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.251,
+        "paragraphCount": 97,
+        "avgSentenceLength": 22,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 15,
+      "title": "退房",
+      "charCount": 2507,
+      "charLength": 2601,
+      "cumulativeCharCount": 36516,
+      "sha256": "2bee2a2c89e08a16ec1ff55c207ab55e4bff816b06900b54350f1038adf0f68d",
+      "fileName": "15.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.316,
+        "paragraphCount": 92,
+        "avgSentenceLength": 23,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 16,
+      "title": "编号",
+      "charCount": 2480,
+      "charLength": 2580,
+      "cumulativeCharCount": 38996,
+      "sha256": "97b427a9ff8642321514fd0eff5e8c39327e8234fcce393be29851970f276c26",
+      "fileName": "16.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.154,
+        "paragraphCount": 98,
+        "avgSentenceLength": 21.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 17,
+      "title": "敲门声",
+      "charCount": 2397,
+      "charLength": 2481,
+      "cumulativeCharCount": 41393,
+      "sha256": "b36c76fc6a96ff28d70d3151901f7a11a2ab1a7b81916cf74511d486bb017f81",
+      "fileName": "17.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.247,
+        "paragraphCount": 82,
+        "avgSentenceLength": 20.3,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 18,
+      "title": "白裙子",
+      "charCount": 2318,
+      "charLength": 2391,
+      "cumulativeCharCount": 43711,
+      "sha256": "e735fe39a4867113d51b35d57b253dd7d44e161bfddd51ac7fe70addd4fc0346",
+      "fileName": "18.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.325,
+        "paragraphCount": 71,
+        "avgSentenceLength": 23.6,
+        "sceneCount": null,
+        "endsWithHook": true
+      }
+    },
+    {
+      "index": 19,
+      "title": "半夜来客",
+      "charCount": 2268,
+      "charLength": 2366,
+      "cumulativeCharCount": 45979,
+      "sha256": "7b9724ad459c4dc5b814179581861bdabdaef4456412994f8e784657c31b73b1",
+      "fileName": "19.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.196,
+        "paragraphCount": 96,
+        "avgSentenceLength": 19.3,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 20,
+      "title": "祝你们愉快",
+      "charCount": 2322,
+      "charLength": 2417,
+      "cumulativeCharCount": 48301,
+      "sha256": "dd7abb808eec7efd0aa4881eb8aa3176b6716eb7722a9be368f4902ff0d0b4ed",
+      "fileName": "20.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.156,
+        "paragraphCount": 93,
+        "avgSentenceLength": 18.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 21,
+      "title": "【溟神祭】后视镜里的脸",
+      "charCount": 2632,
+      "charLength": 2717,
+      "cumulativeCharCount": 50933,
+      "sha256": "2d7f638f45f3dc53bbc6834240342df0b285c47340deab6d9427452ff51d4527",
+      "fileName": "21.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.198,
+        "paragraphCount": 83,
+        "avgSentenceLength": 24.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 22,
+      "title": "【溟神祭】招待",
+      "charCount": 2029,
+      "charLength": 2100,
+      "cumulativeCharCount": 52962,
+      "sha256": "e46b248539aff2afad06de4fd415ed07144cc39e694e5e27650b1facf3134056",
+      "fileName": "22.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.284,
+        "paragraphCount": 69,
+        "avgSentenceLength": 24.5,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 23,
+      "title": "【溟神祭】走廊尽头",
+      "charCount": 2388,
+      "charLength": 2471,
+      "cumulativeCharCount": 55350,
+      "sha256": "4e983021c54a44b0126dbd55eb9bc3e6250ff4e3be43da7040608ce27559b625",
+      "fileName": "23.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.182,
+        "paragraphCount": 81,
+        "avgSentenceLength": 26.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 24,
+      "title": "【溟神祭】浴缸",
+      "charCount": 2057,
+      "charLength": 2141,
+      "cumulativeCharCount": 57407,
+      "sha256": "35357638741f91beaae119053c53f7cfbba937f266ff96c57ee901e5b4f7f191",
+      "fileName": "24.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.215,
+        "paragraphCount": 82,
+        "avgSentenceLength": 19.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 25,
+      "title": "【溟神祭】镜子",
+      "charCount": 2340,
+      "charLength": 2453,
+      "cumulativeCharCount": 59747,
+      "sha256": "2a81c0f6275392d4cb325dbe8b751fd2dcaa6ae02f5920a9d07993ecc89dd1a0",
+      "fileName": "25.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.217,
+        "paragraphCount": 111,
+        "avgSentenceLength": 15.7,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 26,
+      "title": "【溟神祭】杀了他",
+      "charCount": 2305,
+      "charLength": 2386,
+      "cumulativeCharCount": 62052,
+      "sha256": "212ccef17407dca5d83cd73537d73249dc1c3f2439244b595b43263478075f4f",
+      "fileName": "26.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.425,
+        "paragraphCount": 79,
+        "avgSentenceLength": 22.8,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 27,
+      "title": "【溟神祭】时间线",
+      "charCount": 2117,
+      "charLength": 2191,
+      "cumulativeCharCount": 64169,
+      "sha256": "50e8f45f5750b7c190a88922a105ad532257ce071a945f13dd3c9902e022fd59",
+      "fileName": "27.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.635,
+        "paragraphCount": 72,
+        "avgSentenceLength": 20.9,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 28,
+      "title": "【溟神祭】死人的眼睛",
+      "charCount": 2423,
+      "charLength": 2501,
+      "cumulativeCharCount": 66592,
+      "sha256": "a21af40cecdb0cb89ab29e2bcc93448011c940e69077daf74d49227dbfbb9b88",
+      "fileName": "28.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.499,
+        "paragraphCount": 76,
+        "avgSentenceLength": 25.2,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 29,
+      "title": "【溟神祭】有人说谎",
+      "charCount": 2282,
+      "charLength": 2360,
+      "cumulativeCharCount": 68874,
+      "sha256": "22a0ccf3193871e1835c59f1555eccf668b5c4064d3f6e608ff2deac31ec2d3f",
+      "fileName": "29.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.536,
+        "paragraphCount": 76,
+        "avgSentenceLength": 22.4,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    },
+    {
+      "index": 30,
+      "title": "【溟神祭】破绽",
+      "charCount": 1793,
+      "charLength": 1862,
+      "cumulativeCharCount": 70667,
+      "sha256": "178e00bb667433c5855d03a18ce0b121bdba82b1238cfd3725bf92dec0faa172",
+      "fileName": "30.txt",
+      "droppedLines": 0,
+      "metrics": {
+        "dialogueRatio": 0.565,
+        "paragraphCount": 67,
+        "avgSentenceLength": 21.6,
+        "sceneCount": null,
+        "endsWithHook": false
+      }
+    }
+  ],
+  "observations": [],
+  "evidences": [],
+  "metrics": [
+    {
+      "metricKey": "reads",
+      "value": 3697755,
+      "unit": null,
+      "period": "current",
+      "observedAt": "2026-12-19T04:32:25Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7617740782291651646/dread-night-getting-rich-in-a-horror-game"
+    },
+    {
+      "metricKey": "reads_all_time",
+      "value": 11558754,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-19T04:32:25Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7617740782291651646/dread-night-getting-rich-in-a-horror-game"
+    },
+    {
+      "metricKey": "shelves",
+      "value": 580840,
+      "unit": null,
+      "period": "current",
+      "observedAt": "2026-12-19T04:32:25Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7617740782291651646/dread-night-getting-rich-in-a-horror-game"
+    },
+    {
+      "metricKey": "score",
+      "value": 9.6,
+      "unit": null,
+      "period": "point_in_time",
+      "observedAt": "2026-12-19T04:32:25Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7617740782291651646/dread-night-getting-rich-in-a-horror-game"
+    },
+    {
+      "metricKey": "listens",
+      "value": 785656,
+      "unit": null,
+      "period": "current",
+      "observedAt": "2026-12-19T04:32:25Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7617740782291651646/dread-night-getting-rich-in-a-horror-game"
+    }
+  ]
+}

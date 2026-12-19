@@ -1,0 +1,79 @@
+{
+  "book": {
+    "id": "qidian-1050032171",
+    "title": "原来我是仙道天骄",
+    "altTitles": [
+      "Turns Out I'm an Immortal Cultivation Prodigy"
+    ],
+    "platformId": "qidian",
+    "platformBookId": "1050032171",
+    "platformCategory": [
+      "仙侠",
+      "幻想修仙"
+    ],
+    "platformTags": [
+      "修仙",
+      "轻松",
+      "玩梗",
+      "思想迪化",
+      "科技修真",
+      "两界穿梭",
+      "思路清奇",
+      "都市修仙"
+    ],
+    "status": "serializing",
+    "genderChannel": "male",
+    "wordCount": 1753222,
+    "publishStartYear": 2026,
+    "synopsis": "仙历14994年，七月。\n\n陈拙考入太清市炼丹职业技术学院，获批人造灵根，成为一名拥有单一木属性的人造灵根修仙者。\n\n原本，陈拙已经看到了自己的未来，老老实实修行个百余年，在流水线上为公司打工，看看有没有机会修炼到炼气巅峰拿点退休金什么的。\n\n但就在植入灵根后不久，陈拙忽然发现自己随身自带破界珠，可以带着自己肉身穿越到另一个古老的修仙世界。\n\n于是，陈拙发现自己的未来好像发生了变化。\n\n“什么叫宗",
+    "importanceTier": "untiered",
+    "includedReason": [
+      "由榜单快照生成，待确认"
+    ],
+    "sourceKind": "api",
+    "sourceUrl": "https://daosearch.io/qidian/book/1050032171/turns-out-im-a-cultivation-prodigy",
+    "createdAt": "2026-12-19",
+    "updatedAt": "2026-12-19",
+    "notes": "由榜单快照生成，待人工确认"
+  },
+  "authors": [
+    {
+      "authorId": "qidian-a434737939",
+      "role": "author",
+      "order": 1
+    }
+  ],
+  "novelSource": null,
+  "chapters": [],
+  "observations": [],
+  "evidences": [],
+  "metrics": [
+    {
+      "metricKey": "monthly_votes",
+      "value": 24368,
+      "unit": null,
+      "period": "month",
+      "observedAt": "2026-12-18T20:54:58Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1050032171/turns-out-im-a-cultivation-prodigy"
+    },
+    {
+      "metricKey": "recommendation_votes",
+      "value": 182843,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-18T20:54:58Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1050032171/turns-out-im-a-cultivation-prodigy"
+    },
+    {
+      "metricKey": "fans",
+      "value": 997281,
+      "unit": null,
+      "period": "all_time",
+      "observedAt": "2026-12-18T20:54:58Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/qidian/book/1050032171/turns-out-im-a-cultivation-prodigy"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 {
   "boardId": "qidian-monthly-ticket",
   "periodKey": "2026-10",
+  "snapshotDate": null,
   "records": [
     {
       "boardId": "qidian-monthly-ticket",
@@ -137,7 +138,7 @@
     {
       "boardId": "qidian-monthly-ticket",
       "platformBookId": "1044818845",
-      "bookId": null,
+      "bookId": "qidian-1044818845",
       "platformTitle": "1984：从川菜馆开始",
       "platformAuthorId": "4159506",
       "platformAuthorName": "轻语江湖",
@@ -269,7 +270,7 @@
     {
       "boardId": "qidian-monthly-ticket",
       "platformBookId": "1050032171",
-      "bookId": null,
+      "bookId": "qidian-1050032171",
       "platformTitle": "原来我是仙道天骄",
       "platformAuthorId": "434737939",
       "platformAuthorName": "醋六香",

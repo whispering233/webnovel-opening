@@ -52,5 +52,32 @@
       "qidian": "401584768"
     },
     "notes": null
+  },
+  {
+    "id": "qidian-a434737939",
+    "name": "醋六香",
+    "aliases": [],
+    "platformAuthorIds": {
+      "qidian": "434737939"
+    },
+    "notes": null
+  },
+  {
+    "id": "qidian-a4159506",
+    "name": "轻语江湖",
+    "aliases": [],
+    "platformAuthorIds": {
+      "qidian": "4159506"
+    },
+    "notes": null
+  },
+  {
+    "id": "fanqie-a1777232844959752",
+    "name": "阿一不是阿二",
+    "aliases": [],
+    "platformAuthorIds": {
+      "fanqie": "1777232844959752"
+    },
+    "notes": null
   }
 ]

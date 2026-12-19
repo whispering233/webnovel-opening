@@ -1,0 +1,343 @@
+{
+  "boardId": "fanqie-completed",
+  "periodKey": null,
+  "snapshotDate": "2026-12-19",
+  "records": [
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7297316760233970688",
+      "bookId": null,
+      "platformTitle": "丹道第一圣",
+      "platformAuthorId": null,
+      "platformAuthorName": "狮驼岭老三",
+      "platformCategory": [
+        "玄幻"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 1,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7297316760233970688/the-supreme-sage-of-alchemy"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7268528075988536378",
+      "bookId": null,
+      "platformTitle": "回京后，神算大小姐名满天下",
+      "platformAuthorId": null,
+      "platformAuthorName": "灿蓝",
+      "platformCategory": [
+        "古代言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 2,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7268528075988536378/back-in-the-capital-the-brilliant-miss-is-famous-across-the"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7613718162839718937",
+      "bookId": null,
+      "platformTitle": "误入寝帐，被疯批反派强取豪夺了",
+      "platformAuthorId": null,
+      "platformAuthorName": "赵小爻",
+      "platformCategory": [
+        "古代言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 3,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7613718162839718937/i-wandered-into-his-bedchamber-and-was-seized-by-a-mad"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7547672257322028056",
+      "bookId": null,
+      "platformTitle": "假千金还在演，我一心搞科研",
+      "platformAuthorId": null,
+      "platformAuthorName": "江山如此多娇",
+      "platformCategory": [
+        "现代言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 4,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7547672257322028056/the-fake-heiress-is-still-putting-on-an-act-while-i-focus"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7410060382737271870",
+      "bookId": null,
+      "platformTitle": "嫁给残废后我成了首辅夫人",
+      "platformAuthorId": null,
+      "platformAuthorName": "番茄炖栗子",
+      "platformCategory": [
+        "古代言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 5,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7410060382737271870/after-marrying-a-disabled-man-i-became-the-chief-ministers"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7506507753850948633",
+      "bookId": null,
+      "platformTitle": "穿成农家长姐后，种田致富养娃娃",
+      "platformAuthorId": null,
+      "platformAuthorName": "天莲噬鬼",
+      "platformCategory": [
+        "古代言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 6,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7506507753850948633/transmigrated-into-a-sister-fortune-on-the-farm"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7591861882936380478",
+      "bookId": null,
+      "platformTitle": "勾太傅，人前不熟人后如做了夫妻",
+      "platformAuthorId": null,
+      "platformAuthorName": "吾非良人",
+      "platformCategory": [
+        "古代言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 7,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7591861882936380478/flirting-with-the-grand-tutor-strangers-in-public-like"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7598500561507322904",
+      "bookId": null,
+      "platformTitle": "被元婴前妻抛弃？我靠女人长生无敌",
+      "platformAuthorId": null,
+      "platformAuthorName": "独白1025",
+      "platformCategory": [
+        "玄幻"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 8,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7598500561507322904/dumped-by-my-nascent-soul-ex-wife-ill-rely-on-women-to"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7455896023752264766",
+      "bookId": null,
+      "platformTitle": "侯府忘恩义？摄政王撑腰，不原谅",
+      "platformAuthorId": null,
+      "platformAuthorName": "初点点",
+      "platformCategory": [
+        "古代言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 9,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7455896023752264766/the-marquiss-estate-forgot-its-gratitude-the-regent-backs"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7241158822671158306",
+      "bookId": null,
+      "platformTitle": "官场：一个小人物的野望",
+      "platformAuthorId": null,
+      "platformAuthorName": "以墨为锋",
+      "platformCategory": [
+        "都市"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 10,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7241158822671158306/the-halls-of-power-a-nobodys-ambition"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7618791500834425880",
+      "bookId": null,
+      "platformTitle": "网游：开局SSS天赋，震惊全球",
+      "platformAuthorId": null,
+      "platformAuthorName": "亦晨",
+      "platformCategory": [
+        "体育"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 11,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7618791500834425880/online-game-sss-talent-from-the-start-shocking-the-world"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7497410581733854233",
+      "bookId": null,
+      "platformTitle": "末世降临，我靠种田带室友杀疯了",
+      "platformAuthorId": null,
+      "platformAuthorName": "一觅千山",
+      "platformCategory": [
+        "科幻末世"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 12,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7497410581733854233/the-apocalypse-arrives-and-i-rely-on-farming-to-lead-my"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7248965284038446120",
+      "bookId": null,
+      "platformTitle": "宠妾灭妻，重生我退婚渣男嫁王爷",
+      "platformAuthorId": null,
+      "platformAuthorName": "之知",
+      "platformCategory": [
+        "古代言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 13,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7248965284038446120/he-spoiled-his-concubine-and-neglected-his-wife-reborn-i"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7683490235899989017",
+      "bookId": null,
+      "platformTitle": "SSS级向导流放黑塔，顶级哨兵被香疯了",
+      "platformAuthorId": null,
+      "platformAuthorName": "春山小狗",
+      "platformCategory": [
+        "幻想言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 14,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7683490235899989017/an-sss-rank-guide-is-exiled-to-the-black-tower-and-the-top"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7265565319438011404",
+      "bookId": null,
+      "platformTitle": "独宠外室？我入东宫转嫁病弱太子",
+      "platformAuthorId": null,
+      "platformAuthorName": "文荒",
+      "platformCategory": [
+        "古代言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 15,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7265565319438011404/he-dotes-on-his-concubine-ill-enter-the-eastern-palace-and"
+    },
+    {
+      "boardId": "fanqie-completed",
+      "platformBookId": "7655261829295246398",
+      "bookId": null,
+      "platformTitle": "嫌我上瘾？我转身敲开男友兄弟的门",
+      "platformAuthorId": null,
+      "platformAuthorName": "尘不到",
+      "platformCategory": [
+        "现代言情"
+      ],
+      "platformStatus": "completed",
+      "periodType": "unknown",
+      "periodKey": null,
+      "rank": 16,
+      "rankBucket": null,
+      "metricKey": null,
+      "metricValue": null,
+      "capturedAt": "2026-12-19T06:08:05.655Z",
+      "sourceKind": "api",
+      "sourceUrl": "https://daosearch.io/fanqie/book/7655261829295246398/you-think-im-addicted-ill-turn-around-and-knock-on-my"
+    }
+  ]
+}
