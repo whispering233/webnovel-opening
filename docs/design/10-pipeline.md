@@ -199,13 +199,14 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 | 要什么 | 来源 | 形态 | 状态 |
 | :--- | :--- | :--- | :--- |
 | 历史月榜 top100 | 起点榜单页面 `year{YYYY}-month{MM}-` | 按榜抓，`sourceKind=crawl` | 已实现 |
+| 番茄总榜当前快照 | DaoSearch `/fanqie/rankings/{board}`（reading / newbook / following / completed，`channel=0`） | 按榜分页抓，`sourceKind=api` | 已接入（阅读榜/新书榜/追更榜/完本榜） |
 | 名次逐日历史（≥ 2026-10-15） | DaoSearch `/rank-history` | 按书抓，`sourceKind=api` | 延后，不在当前接入范围 |
 | 书目元数据 | DaoSearch `/books/{source}/{id}` + 起点官方书籍页 | 按书抓，`sourceKind=api/crawl` | 已接入 |
 | 零散「曾上榜」/补录 | 榜单页手动录入表单（整期 `sourceKind=manual`）或人工录入 | `sourceKind=manual` | 保留 |
 
 触发方式为**手动单次**，不做定时任务：两个数据源都保留历史，不存在「不持续采集就会丢」的数据，而自动 commit 会污染事实源的 diff 质量。
 
-榜单配置由 `data/library/platforms.json` 的 `boards` 手工维护，`/sources/sync` 保留 `boards` 不变；可采集性由来源适配器与榜单元数据共同派生，起点官方页已接入月票榜（历史月份）与畅销榜、阅读指数榜、签约新书榜（经页面核实仅当前榜，改配 rolling/unknown 按当前日期快照），其他平台按核实结果逐个增加适配器，未接入来源保持中性空态。周期模型：`month` 期号 `YYYY-MM`、`day` 期号 `YYYY-MM-DD`、`week` 期号 `YYYY-Www`（ISO 周），日期边界统一按 Asia/Shanghai 自然日/月/ISO 周计算并在服务端、CLI、后台前端共用同一日期工具；`rolling`/`unknown` 记录 `periodType=unknown`、`periodKey=null`，快照以当前日期 `YYYY-MM-DD` 为文件键；后台支持按周期的期号选择与整期 manual 表单录入，静态站单书页名次曲线按榜单分节展示。
+榜单配置由 `data/library/platforms.json` 的 `boards` 手工维护，`/sources/sync` 保留 `boards` 不变；可采集性由来源适配器与榜单元数据共同派生，起点官方页已接入月票榜（历史月份）与畅销榜、阅读指数榜、签约新书榜（经页面核实仅当前榜，改配 rolling/unknown 按当前日期快照）；番茄只保留阅读榜/新书榜/追更榜/完本榜四个总榜（`periodType=rolling`，经 DaoSearch `/fanqie/rankings/{board}` 当前快照接入：`channel=0`、按 `page.next_url` 同源翻页并限制页数、30 分钟缓存（注入时钟/损坏回落/无缓存 304 报错）、`sourceKind=api`、平台书号取 `book.source_book_id`、作者平台 ID 为空、`platformTitle←title.zh`、`platformAuthorName←author.zh`、`platformCategory←[genre.zh]｜[]`、`platformStatus` 按 `ongoing→serializing`/`completed→completed`/其余 `unknown`、`rank←position`、`rankBucket/metricKey/metricValue=null`、`sourceUrl←book.url`、`capturedAt←now`；`source_book_id` 与 `title` 非空，`position` 正整数且跨页唯一，空值落 `null` 不落空串；单页 0 条或后续页失败不写盘；同一快照键重采改名只更新 `platformTitle` 不触发换人/缺号/收缩，身份始终按 `platformBookId`；API 仅当前快照，CLI 不接受非今日快照日期）；其他平台按核实结果逐个增加适配器，未接入来源保持中性空态。周期模型：`month` 期号 `YYYY-MM`、`day` 期号 `YYYY-MM-DD`、`week` 期号 `YYYY-Www`（ISO 周），日期边界统一按 Asia/Shanghai 自然日/月/ISO 周计算并在服务端、CLI、后台前端共用同一日期工具；`rolling`/`unknown` 记录 `periodType=unknown`、`periodKey=null`，快照以当前日期 `YYYY-MM-DD` 为文件键；后台支持按周期的期号选择与整期 manual 表单录入，静态站单书页名次曲线按榜单分节展示。
 
 历史月榜回填按批离线执行（后台不提供区间入口）：
 
@@ -216,7 +217,7 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 
 #### 8.2.1 起点页面必须经真实浏览器
 
-起点对非浏览器请求返回 `202` 与约 200 字节挑战页（`probe.js`），实测榜单、书籍、目录、章节页均如此；`robots.txt` 同样被挡住。因此采集只能经真实浏览器，且**不做**：伪造 UA 硬闯、解析挑战脚本、维护 cookie 池、引入 Playwright。浏览器可执行文件路径来自 `collect.browserPath`（环境变量 `COLLECT_BROWSER_PATH` 优先），找不到时报错并给出候选路径，不自动下载浏览器。浏览器进程的 stdout/stderr 必须按完整 UTF-8 字节流解码，不得逐个 chunk 独立转字符串，避免多字节字符被管道分块切断后产生 `U+FFFD`。
+起点对非浏览器请求返回 `202` 与约 200 字节挑战页（`probe.js`），实测榜单、书籍、目录、章节页均如此；`robots.txt` 同样被挡住。因此网页采集只能经真实浏览器（DaoSearch 榜单与元数据按 §8.1 的官方 API、密钥与限额访问），且**不做**：伪造 UA 硬闯、解析挑战脚本、维护 cookie 池、引入 Playwright。浏览器可执行文件路径来自 `collect.browserPath`（环境变量 `COLLECT_BROWSER_PATH` 优先），找不到时报错并给出候选路径，不自动下载浏览器。浏览器进程的 stdout/stderr 必须按完整 UTF-8 字节流解码，不得逐个 chunk 独立转字符串，避免多字节字符被管道分块切断后产生 `U+FFFD`。
 
 #### 8.2.2 榜单解析口径
 
@@ -243,19 +244,18 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 
 一期/一快照一个文件：周期榜 `data/library/ranks/{boardId}-{periodKey}.json`，滚动/无周期榜 `{boardId}-{YYYY-MM-DD}.json`；快照文件含 `boardId`/`periodKey`/`snapshotDate`/`records`（周期榜 `snapshotDate=null`，滚动/无周期榜 `periodKey=null`、`snapshotDate=采集日期`；既有缺字段文件按 `null` 兼容），整体校验 schema 后原子写入。
 
-- **同源替换**：重采只替换 `sourceKind=crawl` 记录；`capturedAt` 按**期级常量**；同一期重跑若除 `capturedAt` 外逐字段相同，沿用旧值、不写盘（零 diff）。
+- **同源替换**：重采只替换当前来源的 `sourceKind` 记录（起点页面为 `crawl`、番茄 DaoSearch 榜单为 `api`，`manual` 及其他来源保留）；`capturedAt` 按**期级常量**；同一期重跑若除 `capturedAt` 外逐字段相同，沿用旧值、不写盘（零 diff）。
 - **收缩保护**：新集合真子集、名次缺号、同排名换人 → 拒绝并退出码 1，需显式 `--force-shrink`；不提供泛化 `--force`。后台单期采集同样默认拒绝，页内展示差异后由用户显式二次确认，等价本次 `force-shrink`，不保存常驻开关。
 - **统一自动绑定与重抓保留**：按 `(platformId, platformBookId)` 精确匹配唯一书目，只回填 `bookId === null` 的记录、不覆盖非空绑定；多书目/绑定不一致/悬空跳过并交 `data:check` 报错；书目换键先清旧绑定再回填；采集、手动录入、书目保存/新建写入后统一执行，写入前计算全部变更并校验；书目保存先按预计算结果写榜单文件、最后写书目 JSON 作为提交点（校验失败 1004 不写盘，写盘失败 1006 可幂等重试）；读取与 `data:check` 保持只读，另提供 `pnpm data:ranks:bind` 一次性回填命令（自测覆盖只补空、不覆盖非空、冲突跳过、重复执行零 diff）。重抓沿用同源同键既有 `bookId`，零 diff 比较在回填之后，重抓不得把既有 `bookId` 覆盖为 `null`。
 - **字段比较**：幂等判定须比较除 `capturedAt` 外的全部字段（含 `platformAuthorId` / `platformAuthorName` / `platformCategory` / `platformStatus`），避免字段漂移被误判为无变化。
-- **失败策略**：单页失败重试 1 次，仍失败则该期失败；区间采集停止后续期；已完成的期保留。
-- **限速**：默认 20 次/分（3 秒一笔）。
-- **bookId 与书名**：不维护单独 `book_id → book_name` 映射表；`book.title` 是当前书名权威值，`book.altTitles` 收别名/曾用名，`rank_record.platformTitle` 保留采集时原值。
+- **失败策略与限速**：网页单页失败重试 1 次，仍失败则该期失败；区间采集停止后续期；已完成的期保留；网页采集默认 20 次/分（3 秒一笔），DaoSearch API 按官方限额与缓存（429 不重试，错误按状态映射，网络/5xx 重试一次，请求带超时）。
+- **bookId 与书名**：不维护单独 `book_id → book_name` 映射表；`book.title` 是当前书名权威值，`book.altTitles` 收别名/曾用名，`rank_record.platformTitle` 保留采集时原值；同一 `platformBookId` 跨期改名只更新 `platformTitle`，不触发书目减少/名次换人/名次缺号。
 
 ### 8.3 由榜单快照生成书目草稿
 
-`pnpm data:books --from-rank <书名>` 在已采快照中按书名精确匹配，后台从榜单行生成按 `(platformId, platformBookId)` 精确匹配；两者都取最新一期记录，生成书目与作者草稿；已有同 `(platformId, platformBookId)` 书目时不覆盖也不新建，改为回填榜单 `bookId` 并返回已绑定（`linked`）；仅同 slug 文件被其他平台书号占用时跳过。CLI 与后台共用 `createBookFromRank`：命中已有同平台书目时 CLI 输出「已绑定已有书目 <id>」并以退出码 0 结束，不新建、不报错；同 slug 被其他平台书号占用时按错误退出。
+`pnpm data:books --from-rank <书名>` 或 `--platform-id <id> --platform-book-id <平台书号>` 在已采快照中定位（前者按书名精确匹配、后者按平台键精确匹配，二选一），后台从榜单行生成按 `(platformId, platformBookId)` 精确匹配；两者都取最新一期记录，生成书目与作者草稿；已有同 `(platformId, platformBookId)` 书目时不覆盖也不新建，改为回填榜单 `bookId` 并返回已绑定（`linked`）；仅同 slug 文件被其他平台书号占用时跳过。CLI 与后台共用 `createBookFromRank`：命中已有同平台书目时 CLI 输出「已绑定已有书目 <id>」并以退出码 0 结束，不新建、不报错；同 slug 被其他平台书号占用时按错误退出。
 
-- 字段来源：`book.title`、`platformId`、`platformBookId`、`platformCategory`、`status` 取自快照；`platformTags`/`wordCount`/`publishStartYear`/`synopsis`/`sourceUrl` 后续由 DaoSearch/官方页补齐；`importanceTier=untiered`；`includedReason=["由榜单快照生成，待确认"]`；`notes` 标注待人工确认；作者按 §9 规则匹配。
+- 字段来源：`book.title`、`platformId`、`platformBookId`、`platformCategory`、`status` 取自快照；`sourceKind` 取快照记录的来源（`api` / `crawl`）；`platformTags`/`wordCount`/`publishStartYear`/`synopsis`/`sourceUrl` 后续由 DaoSearch/官方页补齐；`importanceTier=untiered`；`includedReason=["由榜单快照生成，待确认"]`；`notes` 标注待人工确认；作者按 §9 规则匹配——缺少平台作者 ID 且名称未命中已有作者时生成 `authors: []` 并在 `notes` 标注「作者待补」，不发起外部请求，后续由 enrich/人工补齐。
 - `slug`：CLI 的 `--slug` 必填；后台生成默认 `{platformId}-{platformBookId}`，可逐行修改，须满足 `fileId`（小写字母/数字/连字符，1–40）；不自动音译书名。
 - 批量生成：逐本独立校验与写入，单本失败不影响其他本，逐行返回结果；不做批事务。
 - 生成或命中已有同平台书目后按统一自动绑定规则回填：仅补空 `bookId`，不覆盖非空；冲突跳过交体检；名次等其他字段不改。
@@ -295,7 +295,7 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 1. 已有作者 `platformAuthorIds[platformId] === 平台作者 ID` → 直接使用；若同名冲突/不同名 → 报错并由人工确认，不覆盖；
 2. 否则已有作者 `name` 精确匹配且缺少此平台 ID → 回填 `platformAuthorIds`；若已有不同 ID → 冲突报错；
 3. 否则平台作者 ID 存在 → 新建 `{platformId}-a{platformAuthorId}`；
-4. 无平台作者 ID 且无法精确匹配 → 不自动新建，要求人工补录或先补抓官方书籍页元数据。
+4. 无平台作者 ID 且无法精确匹配 → 不自动新建，要求人工补录或先补抓官方书籍页元数据；从榜单生成书目草稿时记 `authors: []` 并在 `notes` 标注「作者待补」。
 
 补充：`name` 全库唯一、`platformAuthorIds` 同一平台 ID 只能归属一个 author；别名/曾用名进 `aliases`；同一平台 ID 名称变化需人工确认；多作者按平台页面实际写入多条 `book_author`，不臆造；仅使用身份字段（id/name/aliases/platformAuthorIds/notes），不采集作者简介/粉丝/等级等。
 
@@ -466,8 +466,8 @@ pnpm data:annotate:import --book <slug> --file <draft.json>
 | :--- | :--- | :--- |
 | `pnpm data:split --book <id>` | 切章并产出 `_report.json` + 样本 + 写回事实源（仅判据通过） | 已实现（前缀判据、OR 判据、112000、派生指标与本地 meta） |
 | `pnpm data:check` | 全量校验事实源 | 已实现（`--strict` 本机语料复核 / `--ci` 无原文档） |
-| `pnpm data:ranks ...` | 采起点历史月榜 | 已实现 |
-| `pnpm data:books --from-rank <书名> --slug <id>` | 由榜快照生成书目草稿 | 已实现（作者归属规则；已有同平台书目返回 `linked` 并回填绑定） |
+| `pnpm data:ranks ...` | 采起点历史月榜与番茄 DaoSearch 总榜 | 已实现 |
+| `pnpm data:books --from-rank <书名>` 或 `--platform-id <id> --platform-book-id <平台书号>` `--slug <id>` | 由榜快照生成书目草稿 | 已实现（作者归属规则；已有同平台书目返回 `linked` 并回填绑定；缺平台作者 ID 时作者待补） |
 | `pnpm data:sources` / `data:enrich` | DaoSearch 平台字典/核心元数据 | 已实现 |
 | `pnpm data:download ...` | 非官方来源整本 TXT 获取/人工导入/raw 清洗与状态记录 | 已实现 |
 | `pnpm data:clean --book <id>` | 用 `.source` 原件重跑 raw 清洗并回写 `.txt`/meta | 已实现 |

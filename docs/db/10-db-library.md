@@ -90,7 +90,7 @@
 | genderChannel | enum | 是 | both | `male` / `female` / `both` |
 | periodType | enum | 是 | unknown | `month` / `day` / `week` / `rolling` / `unknown`；周期榜按期号寻址（`week` 用 ISO 周 `YYYY-Www`），滚动榜与无周期榜无期号 |
 | categoryScope | enum | 是 | all | v1 固定为 `all`，只采全部总榜 |
-| sourceUrlTemplate | string | 否 | null | 该榜的寻址模板：`month` 用 `{YYYY}`/`{MM}`，`day` 用 `{YYYY}`/`{MM}`/`{DD}`，`week` 用 `{YYYY}`/`{WW}`；`rolling` / `unknown` 用不含日期占位符的固定 URL；如 `https://www.qidian.com/rank/yuepiao/year{YYYY}-month{MM}-/` |
+| sourceUrlTemplate | string | 否 | null | 该榜的寻址模板：`month` 用 `{YYYY}`/`{MM}`，`day` 用 `{YYYY}`/`{MM}`/`{DD}`，`week` 用 `{YYYY}`/`{WW}`；`rolling` / `unknown` 用不含日期占位符的固定 URL（如 `https://www.qidian.com/rank/yuepiao/...`）；由来源适配器按榜单 id/API 寻址的榜（如番茄 DaoSearch 总榜）可为 `null` |
 | notes | string | 否 | null | ≤300 字 |
 
 - 索引/约束：`id` 唯一；`(platformId, boardKind, genderChannel, categoryScope)` 唯一
@@ -221,4 +221,4 @@
 
 **不设单一合成分。** 榜单名次、在读人数、人工分层三者的口径不可比，加权求和会把差异掩盖成一个无法辩护的数字。多源并置、逐条标注来源，是本表的立表理由。
 
-**字段口径。** `metricKey` 的合法取值依赖 `/sources` 的返回（同步到 `platform.metricKeys`），不硬编码；`period` 映射：DaoSearch `month → month`、`all_time → all_time`、`week → week`、`current → current`、`null`（如番茄 `score`）`→ point_in_time`。当前 DaoSearch 接入仅使用 `/sources` 与 `/books/{source}/{id}`（含批量），不接 `/details`、评论、书单等；`book_metric` 保留来源与时间，不合成单一分数。`latest_chapter` 不采作章节进度。
+**字段口径。** `metricKey` 的合法取值依赖 `/sources` 的返回（同步到 `platform.metricKeys`），不硬编码；`period` 映射：DaoSearch `month → month`、`all_time → all_time`、`week → week`、`current → current`、`null`（如番茄 `score`）`→ point_in_time`。当前 DaoSearch 接入使用 `/sources`、`/books/{source}/{id}`（含批量）与番茄总榜 `/fanqie/rankings/{board}`，不接 `/details`、评论、书单等；`book_metric` 保留来源与时间，不合成单一分数。`latest_chapter` 不采作章节进度。

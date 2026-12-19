@@ -10,7 +10,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 起点榜单页 | 历史月榜名次、书名、作者、主类·子类、简介片段、最新章节、更新时间、状态、封面；月票数被字体混淆 | 真实无头浏览器抓 HTML，URL 模板 | 无 | 页面无公开限额，保守 20 次/分 | 已实测（2026-12-14） |
 | 起点官方书籍页 | 官方元数据（字数、推荐、标签、简介、首发日期、章节数等）；不抓取章节正文 | 真实无头浏览器读取书籍页；非浏览器请求返回 202 挑战页 | 匿名可读元数据 | 同上 | 已实测（仅元数据） |
-| DaoSearch API | 书目元数据、当前指标、每日指标历史、逐日名次、来源说明、分类标签、榜单、书单等 | HTTPS GET，JSON | `Authorization: Bearer <key>` + 工具名 User-Agent | 60 次/分/账号；新账号当前实测 2,000 点/天；默认 5,000 点/天；8 并发；API 全局 100 万点/天 | 已实跑（21 个接口文档与核心接口响应） |
+| DaoSearch API | 书目元数据、当前指标、每日指标历史、逐日名次、来源说明、分类标签、榜单（含番茄总榜）、书单等 | HTTPS GET，JSON | `Authorization: Bearer <key>` + 工具名 User-Agent | 60 次/分/账号；新账号当前实测 2,000 点/天；默认 5,000 点/天；8 并发；API 全局 100 万点/天 | 已实跑（21 个接口文档与核心接口响应） |
 | qishuxia.com（奇书网） | 第三方转载书籍的整本 TXT（书页识别下载链接） | 真实无头浏览器打开书籍页并经浏览器下载行为取得 TXT；直接 curl 返回 403 | 无（公开站点） | 页面保守限速（20 次/分） | 已实测书籍页 TXT 链接与下载（GBK） |
 | 番茄官方网页 | 书籍页元数据（书名、作者名与作者 ID、目录、章节锁定标记）；第 1 章正文 | 真实无头浏览器 | 匿名 | 未测试节流；仅元数据使用 | 已实测（2026-12-15） |
 | 本地语料 | 章节正文、章节指纹 | 本地文件读取 | 无 | 无（本地磁盘） | 下载/导入与切章流程已实现 |
@@ -150,9 +150,19 @@
 - 实测 `details`：`author_card` 含 `pen_name/bio/tier/book_count/followers/badges/...`，**不含平台作者 ID**；`honours` 36 条；`hall_of_fame`、`breakout`、`milestones`、`circle`、`figures` 等。
 - `/sources` 实测 11 平台：`qidian`、`fanqie`、`jjwxc`、`faloo`、`qimao`、`zongheng`、`seventeenk`、`sfacg`、`ciweimao`、`changpei`、`shuqi`；qidian 统计 967,279 本书；fanqie 2,969,959 本（as_of 2026-12-14）。
 
+#### 番茄总榜（2026-12-19 实测，本机接入口径）
+
+- 官方网页 `/rank` 只有 4 个榜单家族（男/女频 × 阅读榜/新书榜）拆分的 74 个分类榜、无总榜（见 3.4）；手机端口径总榜经 DaoSearch 提供。
+- `GET /fanqie/rankings`（1 点 / 30 分钟）实测返回 9 个榜：`reading`（阅读榜，depth 64，16 个频道含全部/都市/现代言情/古代言情/玄幻/科幻末世/东方玄幻/奇幻仙侠/架空/穿越/系统/重生/打脸/衍生/都市脑洞/玄幻脑洞）、`recommend`（推荐榜，15）、`peak`（巅峰榜，30）、`darkhorse`（黑马榜，64）、`newbook`（新书榜，16）、`following`（追更榜，16）、`friends`（书友榜，16）、`completed`（完本榜，16）、`gifts`（礼物榜，40）。本机只接 `reading` / `newbook` / `following` / `completed` 四榜的 `channel=0`（全部）。
+- `GET /fanqie/rankings/{board}`（5 点 / 30 分钟）每页 50 条，按响应 `page.next_url` 翻页；实测四榜条数：reading 64（2 页）、newbook 16、following 16、completed 16；`refreshed_at` 约 2026-12-19T04:00Z；只有当前快照，无 `periodKey` 或历史期。
+- 条目字段：`position`、`previous_position`、`movement`、`change`、`book.source_book_id`、`book.title.zh`、`book.author.zh`、`book.genre.zh`、`book.status`（`ongoing` / `completed`）、`book.word_count`、`book.url`（DaoSearch 单书链接）、`book.metrics`、`book.updated_at`；**无作者平台 ID**。
+- `book.source_book_id` 即番茄平台书籍 ID（19 位字符串，不能转 Number）；实测 `7617740782291651646` 与番茄官方页 `https://fanqienovel.com/page/7617740782291651646` 的 `page.bookId` 一致（官方页另有 `authorId = 1777232844959752`，需 enrich 时补）。书名可能变动，身份一律用 `(fanqie, source_book_id)`，`title.zh` 只作当次快照 `platformTitle`。
+- 落地口径：`sourceKind=api`；四榜 `periodType=rolling`，快照键为采集当日 Asia/Shanghai `YYYY-MM-DD`；字段映射与校验按 `docs/design/10-pipeline.md` §8.2；rank 记录写 `metricKey/metricValue=null`；缺作者平台 ID 且名称未命中已有作者时，书目草稿生成 `authors: []` 并备注「作者待补」。
+
 #### 已知坑与条款
 
 - `status`、`period` 与现有 schema 不一致（见 `docs/db/10-db-library.md` 映射）。
+- 番茄总榜仅当前快照、无历史期；书名可变，不按书名识别；DaoSearch 榜单条目无作者平台 ID。
 - `latest_chapter` 实测与平台不符（见 3.1.4），不单独作为章节进度依据。
 - 缺失验证：`rank-history` 分类频道、`/details`、书单、评论等未纳入当前核心接入。
 - 使用条款（第 4 版，2026-11-12 生效）：
@@ -196,7 +206,8 @@
 - 页面内嵌完整目录 JSON（`__INITIAL_STATE__` 中 `chapterListWithVolume`）：`itemId`、`needPay`、`title`、`isChapterLock`、`isPaidPublication`、`isPaidStory`、`volume_name`、`realChapterOrder`、`firstPassTime`。
 - 实测 `十日终焉` 1496 章：**前 10 章 `isChapterLock: false`，第 11 章起 `isChapterLock: true`**（`needPay` 均为 0）；第 1 章 `/reader/{itemId}` 可读正文。
 - 书籍页可取得作者名与平台作者 ID：`page.authorId`（`66292947550`）与 JSON-LD `author.url`（`https://fanqienovel.com/author-page/66292947550`）；另有 `originalAuthors[].AuthorId` 为内部 ID，不作为平台作者 ID。
-- 结论：匿名网页不足以取得 30 章，且不尝试登录/绕过锁定；只用于元数据/作者 ID 核对（不访问锁定章节）。
+- 官方网页榜单 `/rank` 实测只有 4 个榜单家族（男频阅读榜/男频新书榜/女频阅读榜/女频新书榜）拆分的 74 个分类榜，无总榜、礼物榜、推荐榜；每榜 SSR 仅前 10 条，同源 API `/api/rank/category/list` 可取 top100，但书名/作者为 PUA 字体混淆（需逐本 `/api/book/info` 或字体映射解码）；`category_id=0` 返回空列表、`-1` 返回空榜、省略返回「分类类型错误」。番茄总榜改由 DaoSearch API 获取（见 3.2）。
+- 结论：匿名网页不足以取得 30 章，且不尝试登录/绕过锁定；只用于元数据/作者 ID 核对与分类榜核实（不访问锁定章节）。
 
 ### 3.5 so-novel 参考评估
 
@@ -265,7 +276,7 @@ pnpm data:annotate:import --book <slug> --file <draft.json>   # 外部草稿校�
 ```
 
 - 起点按榜横切：`year{YYYY}-month{MM}-` + 分页，历史可回溯到 2020-06，仅月粒度、仅起点；
-- DaoSearch 核心接入：`/sources`、`/books/{source}/{id}`（及批量）、归因链接；`rank-history`/`history`/`details` 延后；
+- DaoSearch 核心接入：`/sources`、`/books/{source}/{id}`（及批量）、番茄总榜 `/fanqie/rankings/{reading|newbook|following|completed}`、归因链接；`rank-history`/`history`/`details` 延后；
 - 下载范围：非官方来源整本 TXT 经真实浏览器下载并清洗，`.source` 保留原件、`.txt` 保留整本清洗底稿；切章只取从第 1 章起连续覆盖样本（`30 章 OR ≥100000 非空白字`，硬上限 112000，跨线章节完整保留）的前缀；
 - 获取/清洗/样本状态写 `data/raw-novel/{slug}.meta.json`；重新获取/导入入口可重复执行，失败不覆盖上一版可用原件与工作底稿。
 

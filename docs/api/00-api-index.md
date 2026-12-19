@@ -76,7 +76,7 @@
 | PUT | `/novels/{id}/split/exclusions` | 保存排除清单 | 10-api-admin | 已实现 |
 | GET | `/ranks` | 查询榜单快照（按期视图） | 10-api-admin | 已实现 |
 | GET | `/ranks/history` | 按书查询跨期名次 | 10-api-admin | 已实现 |
-| POST | `/ranks/collect` | 按周期单期同步采集（top100） | 10-api-admin | 已实现 |
+| POST | `/ranks/collect` | 按周期单期同步采集（最多 top100） | 10-api-admin | 已实现 |
 | PUT | `/ranks/manual` | 榜单页整期手动录入表单（manual 来源整组替换） | 10-api-admin | 已实现 |
 | GET | `/check` | 数据体检报告 | 10-api-admin | 已实现 |
 | GET | `/review/{name}` | 读综述章节 | 10-api-admin | 未实现 |

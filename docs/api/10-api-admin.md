@@ -90,14 +90,15 @@
 规则：
 
 - 按 `(platformId, platformBookId)` 在所有已采快照中取最新一期记录（周期榜按 `periodKey` 最大；滚动/无周期榜按快照采集日期最大；同期按 `sourceKind` 优先级 `api > crawl > manual`）；不存在则该行失败（1002）。
-- 生成字段与 `data:books` 一致：`title`/`platformCategory`/`status` 取快照记录，`importanceTier=untiered`、`includedReason=["由榜单快照生成，待确认"]`、`notes` 标注待确认；其余分析字段为空；作者按作者匹配规则处理。
+- 生成字段与 `data:books` 一致：`title`/`platformCategory`/`status`/`sourceKind` 取快照记录（`sourceKind` 可为 `api` / `crawl` / `manual`），`importanceTier=untiered`、`includedReason=["由榜单快照生成，待确认"]`、`notes` 标注待确认；其余分析字段为空；作者按作者匹配规则处理——缺少平台作者 ID 且名称未命中已有作者时生成 `authors: []` 并在 `notes` 标注「作者待补」，不发起外部请求。
 - slug 判定顺序：先检查请求 slug 对应文件是否存在——存在且 `(platformId, platformBookId)` 与请求一致 → `linked`；存在但归属其他平台书号或无法解析 → 冲突，返回 `status: "skipped"`，不自动改名也不回填。请求 slug 未被占用时，再按 `(platformId, platformBookId)` 扫描已有书目，命中则 `linked` 到已有 owner id，未命中才新建。
 - `linked` 不覆盖也不新建书目、不写 `authors.json`，按统一自动绑定规则回填所有期、所有来源中同平台书号记录的空 `bookId`（只补空、不覆盖非空；冲突跳过交体检）；`slug` 返回已有书目 id，`periodKey` 返回所取最新已采期，不返回 `authorId`，不自动 enrich。 滚动/无周期榜记录 `periodKey=null`，结果额外返回 `snapshotDate`（所取快照日期）；
-- 批内 slug 重复、slug 非法、作者无法匹配等以逐行失败/跳过返回。
+- 批内 slug 重复、slug 非法等以逐行失败/跳过返回；`platformAuthorName` 为空时无法匹配作者，生成书目草稿时按作者待补处理（`authors: []`）。
+- 滚动/无周期榜记录 `periodKey=null`，结果额外返回 `snapshotDate`（所取快照日期，周期榜为 `null`）；`created` 与 `linked` 结果均返回 `periodKey: string | null`（滚动/无周期榜为 `null`）与 `snapshotDate: string | null`。
 - 新建成功或命中已有同平台书目（`linked`）后，按统一自动绑定规则回填所有期、所有来源中同 `(platformId, platformBookId)` 记录的空 `bookId`；榜单名次等其他字段不改。 滚动/无周期榜以 `snapshotDate` 作为取数快照日期。
 - 逐本独立校验与写入，单本失败不影响其他本；请求体非法（空数组、超 100 项、缺字段）返回 1001。
 
-`data`：`{ results: [{ platformBookId, platformId, slug, status: "created" | "linked" | "skipped" | "failed", code?, reason?, periodKey?, authorId? }] }`。顶层 `code` 为 `"0"` 表示批处理完成，逐项结果以 `results` 为准。
+`data`：`{ results: [{ platformBookId, platformId, slug, status: "created" | "linked" | "skipped" | "failed", code?, reason?, periodKey?: string | null, snapshotDate?: string | null, authorId? }] }`。顶层 `code` 为 `"0"` 表示批处理完成，逐项结果以 `results` 为准。
 
 ## POST /books/{id}/enrich
 
@@ -298,7 +299,7 @@
 
 `data`：`{ boards, platforms, boardId, periodKey, snapshotDate, periods, records, books }`
 
-- `boards`：`platforms.json.boards` 的榜单定义（`id`、`platformId`、`name`、`periodType`、`notes`），每项另含服务端派生的 `collectible` 布尔值（是否支持后台采集，不落事实源；由来源适配器与榜单元数据共同派生，当前起点月票榜（历史月份）与畅销榜、阅读指数榜、签约新书榜（当前快照）已接入，其余平台按核实结果扩展，未接入来源保持中性空态）；`periodType` 支持 `month` / `day` / `week` / `rolling` / `unknown`；
+- `boards`：`platforms.json.boards` 的榜单定义（`id`、`platformId`、`name`、`periodType`、`notes`），每项另含服务端派生的 `collectible` 布尔值（是否支持后台采集，不落事实源；由来源适配器与榜单元数据共同派生，当前起点月票榜（历史月份）与畅销榜、阅读指数榜、签约新书榜（当前快照）及番茄阅读榜/新书榜/追更榜/完本榜（DaoSearch API 当前快照）已接入，其余平台按核实结果扩展，未接入来源保持中性空态）；`periodType` 支持 `month` / `day` / `week` / `rolling` / `unknown`；
 - `platforms`：`[{ id, name, syncedAt }]`，供榜单页左栏「平台来源」折叠区展示；
 - `periods`：该榜已有快照键数组（升序；周期榜为期号，滚动/无周期榜为采集日期 `YYYY-MM-DD`）；`periodKey` 为选中真实期号（滚动/无周期榜为 `null`）；`snapshotDate` 为滚动/无周期榜选中快照日期（周期榜为 `null`），页面以 `snapshotDate ?? periodKey` 作为选中快照键；
 - `records`：选中快照的 `RankRecord` 数组（每项附来自快照文件的 `snapshotDate: string | null`，周期榜为 `null`，滚动/无周期榜为快照日期）；按 `rank` 升序，同一键多源记录全部并列返回，不自动取舍；不提供分页；
@@ -323,7 +324,7 @@
 
 ## POST /ranks/collect
 
-后台按周期单期同步采集（top100）。可采集范围由来源适配器与 `collectible` 派生（当前起点月票榜（历史月份）与畅销榜、阅读指数榜、签约新书榜（当前快照）已接入，其余平台按核实结果扩展，未接入来源不开放采集）；不提供区间批量、top 可选、分类榜，也不接入 DaoSearch `rank-history`/`/history`。
+后台按周期单期同步采集（最多 top100，榜单实际不足 100 条时取全部）。可采集范围由来源适配器与 `collectible` 派生（当前起点月票榜（历史月份）与畅销榜、阅读指数榜、签约新书榜（当前快照）及番茄阅读榜/新书榜/追更榜/完本榜（DaoSearch API 当前快照）已接入，其余平台按核实结果扩展，未接入来源不开放采集）；不提供区间批量、top 可选、分类榜，也不接入 DaoSearch `rank-history`/`/history`。
 
 | 字段 | 必选 | 说明 |
 | :--- | :--- | :--- |
@@ -334,12 +335,12 @@
 约束与行为：
 
 - `collectible` 由服务端单一判定函数按来源适配器与榜单元数据派生；`/ranks` 的 `boards[].collectible`、`/ranks/collect` 校验与采集器共用该判定，非 collectible 榜拒绝采集返回 1001；`period` 格式/日历/ISO 周非法或超过上限返回 1001，日期边界按 Asia/Shanghai（UTC+8）计算；
-- 复用 CLI 采集逻辑与参数：top 固定 100（`COLLECT.topN`）、限速 20 次/分、单页失败重试 1 次、`capturedAt` 期级常量、同源替换、零 diff 不写盘、schema 校验后原子写；
+- 复用 CLI 采集逻辑与参数：top 上限 100（`COLLECT.topN`；榜单不足时取全部）、网页采集限速 20 次/分、单页失败重试 1 次、DaoSearch API 按官方限额与 30 分钟缓存、`capturedAt` 期级常量、同源替换、零 diff 不写盘、schema 校验后原子写；
 - 同步执行；同一时间仅允许一个采集请求（并发请求返回 1006，`data.kind: "collect-busy"`）；服务端请求超时须覆盖正常抓取与单页重试的最坏时长；
 - 成功写盘或无变化返回 `code: "0"`，`data`：`{ boardId, periodKey, snapshotDate, status: "written" | "unchanged", recordCount }`（周期榜 `snapshotDate=null`；滚动/无周期榜 `periodKey=null`、`snapshotDate=YYYY-MM-DD`）；
 - 收缩保护拒绝（新集合真子集 / 名次缺号 / 同排名换人）返回 `code: "1006"`，`data`：`{ boardId, periodKey, snapshotDate, kind: "shrink-refusal", reasons: string[] }`，不写盘；页面展示差异，用户确认后带 `confirmShrink: true` 重新请求；`kind` 非 `shrink-refusal` 时页面不展示收缩确认；
 - 二次确认会重新采集并接受本次结果，写入以该次采集为准；
-- 首页 0 条、页面结构异常或浏览器/外部页面不可用返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间。
+- 首页 0 条、页面结构异常或浏览器/外部页面不可用（含 DaoSearch 密钥缺失、响应异常）返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间。
 
 ## PUT /ranks/manual
 
