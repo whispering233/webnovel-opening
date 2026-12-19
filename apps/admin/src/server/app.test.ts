@@ -8,6 +8,7 @@ import type { BookFile, RankRecord } from '@webnovel/schema';
 import { createApp } from './app.ts';
 import type { Envelope } from './io.ts';
 import { DaoSearchError, type DaoSearchBookData } from '../../../../scripts/collect/daosearch.ts';
+import { DownloadAdapterError, type DownloadSearchCandidate, type DownloadSourceAdapter } from '../../../../scripts/download/types.ts';
 
 const repoRoot = resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 const PARAGRAPH = '这是用于后台自测的构造文本，不含任何真实作品内容，仅用于验证管线接口。';
@@ -248,30 +249,27 @@ test('后台服务与管线 API 集成', async () => {
     expectCode(arbitraryName, '0');
     assert.equal(dataOf<{ clean: { profileId: string } }>(arbitraryName).clean.profileId, 'generic');
 
-    const manualFile = join(root, 'manual-source.txt');
-    writeFileSync(manualFile, rawText, 'utf8');
-    const manualDownload = await jsonCall(app, '/api/novels/test-book/download', postJson({ source: 'manual', file: manualFile }));
-    expectCode(manualDownload, '0');
-    const manualMeta = dataOf<{ status: string; source: string; reason: string }>(manualDownload);
-    assert.equal(manualMeta.status, 'unqualified');
-    assert.equal(manualMeta.source, 'manual');
-
     const acquisition = await jsonCall(app, '/api/novels/test-book/acquisition');
     expectCode(acquisition, '0');
-    const acquiredMeta = dataOf<{ status: string; attempts: unknown[] }>(acquisition);
+    const acquiredMeta = dataOf<{ status: string; source: string; reason: string; attempts: unknown[] }>(acquisition);
     assert.equal(acquiredMeta.status, 'unqualified');
+    assert.equal(acquiredMeta.source, 'manual');
+    assert.equal(acquiredMeta.reason, '已上传，待切章');
     assert.ok(acquiredMeta.attempts.length >= 2);
 
     const rawBeforeFail = readFileSync(join(root, 'data/raw-novel/test-book.txt'), 'utf8');
-    const rateLimited = await jsonCall(app, '/api/novels/test-book/download', postJson({ source: 'qishuxia', url: 'https://www.qishuxia.com/book/181483/' }));
+    const rateLimited = await jsonCall(app, '/api/novels/test-book/download', postJson({ url: 'https://www.qishuxia.com/book/181483/' }));
     expectCode(rateLimited, '1008');
     assert.equal((rateLimited.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 60);
     fetchError = 'network down';
-    const unavailable = await jsonCall(app, '/api/novels/test-book/download', postJson({ source: 'qishuxia', url: 'https://www.qishuxia.com/book/181483/' }));
+    const unavailable = await jsonCall(app, '/api/novels/test-book/download', postJson({ url: 'https://www.qishuxia.com/book/181483/' }));
     expectCode(unavailable, '1007');
+    const unavailableReason = String((unavailable.body.data as { reason?: string }).reason);
+    assert.equal(unavailableReason, '打开书籍页失败');
+    assert.ok(!/qishuxia|奇书网|network down/iu.test(unavailableReason));
     assert.equal(readFileSync(join(root, 'data/raw-novel/test-book.txt'), 'utf8'), rawBeforeFail);
-    const badSource = await jsonCall(app, '/api/novels/test-book/download', postJson({ source: 'unknown' }));
-    expectCode(badSource, '1001');
+    expectCode(await jsonCall(app, '/api/novels/test-book/download', postJson({ url: 'https://example.test/book/1/' })), '1001');
+    expectCode(await jsonCall(app, '/api/novels/test-book/download', postJson({ source: 'qishuxia' })), '1001');
 
     const dryRun = await jsonCall(app, '/api/novels/test-book/split', postJson({ dryRun: true }));
     expectCode(dryRun, '0');
@@ -568,13 +566,13 @@ test('POST /novels/:id/download 使用 qishuxia 适配器下载整本 TXT 并清
       },
     });
 
-    const sources = dataOf<{ sources: Array<{ id: string; label: string }> }>(await jsonCall(app, '/api/download-sources'));
-    assert.deepEqual(sources.sources.map((source) => source.id), ['qishuxia']);
+    const capabilities = dataOf<{ searchable: boolean }>(await jsonCall(app, '/api/download-capabilities'));
+    assert.deepEqual(capabilities, { searchable: true });
 
     const success = await jsonCall(
       app,
       '/api/novels/derive-book/download',
-      postJson({ source: 'qishuxia', url: 'https://www.qishuxia.com/book/181483/' }),
+      postJson({ source: 'ignored', url: 'https://www.qishuxia.com/book/181483/' }),
     );
     expectCode(success, '0');
     const meta = dataOf<{
@@ -616,7 +614,7 @@ test('POST /novels/:id/download 使用 qishuxia 适配器下载整本 TXT 并清
     const failed = await jsonCall(
       app,
       '/api/novels/derive-book/download',
-      postJson({ source: 'qishuxia', url: 'https://www.qishuxia.com/book/181483/' }),
+      postJson({ url: 'https://www.qishuxia.com/book/181483/' }),
     );
     expectCode(failed, '1007');
     assert.equal(readFileSync(rawPath, 'utf8'), rawBefore);
@@ -626,23 +624,20 @@ test('POST /novels/:id/download 使用 qishuxia 适配器下载整本 TXT 并清
     };
     assert.ok(failedMeta.attempts.length >= 2);
     assert.equal(failedMeta.rawSha256, meta.rawSha256);
+    const failedReason = String((failed.body.data as { reason?: string }).reason);
+    assert.equal(failedReason, '下载整本 TXT 失败');
+    assert.ok(!/qishuxia|奇书网/iu.test(failedReason));
 
     const requestCount = pageRequests.length;
     expectCode(
-      await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'qidian', url: 'https://www.qidian.com/book/1050460263/' })),
+      await jsonCall(app, '/api/novels/derive-book/download', postJson({ url: 'https://www.qidian.com/book/1050460263/' })),
       '1001',
     );
-    expectCode(await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'qishuxia' })), '1001');
-    expectCode(await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'nope', url: 'https://example.test/' })), '1001');
+    expectCode(await jsonCall(app, '/api/novels/derive-book/download', postJson({})), '1001');
+    expectCode(await jsonCall(app, '/api/novels/derive-book/download', postJson({ url: 'https://example.test/' })), '1001');
     assert.equal(pageRequests.length, requestCount);
-
-    const manualFile = join(root, 'manual-book.txt');
-    writeFileSync(manualFile, '第1章 手工\n正文\n', 'utf8');
-    const manual = await jsonCall(app, '/api/novels/derive-book/download', postJson({ source: 'manual', file: manualFile }));
-    expectCode(manual, '0');
-    const manualMeta = dataOf<{ source: string; sourceFileName: string }>(manual);
-    assert.equal(manualMeta.source, 'manual');
-    assert.equal(manualMeta.sourceFileName, 'manual-book.txt');
+    const oldSources = await app.request('/api/download-sources');
+    assert.equal(oldSources.status, 404);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -681,16 +676,17 @@ test('GET /novels/:id/download/progress 返回下载/清洗阶段', async () => 
     const pending = jsonCall(
       app,
       '/api/novels/progress-book/download',
-      postJson({ source: 'qishuxia', url: 'https://www.qishuxia.com/book/181483/' }),
+      postJson({ url: 'https://www.qishuxia.com/book/181483/' }),
     );
     await started;
-    const during = dataOf<{ active: boolean; phase: string; message: string; source: string }>(
+    const during = dataOf<{ active: boolean; phase: string; message: string }>(
       await jsonCall(app, '/api/novels/progress-book/download/progress'),
     );
     assert.equal(during.active, true);
     assert.equal(during.phase, 'downloading');
-    assert.equal(during.source, 'qishuxia');
+    assert.equal('source' in during, false);
     assert.ok(during.message.includes('下载'));
+    assert.ok(!/qishuxia|奇书网/iu.test(during.message));
 
     release();
     expectCode(await pending, '0');
@@ -1611,71 +1607,82 @@ test('下载搜索 API 与限流/单飞', async () => {
       },
     });
 
-    const sources = dataOf<{ sources: Array<{ id: string; label: string; searchable: boolean }> }>(
-      await jsonCall(app, '/api/download-sources'),
-    );
-    assert.deepEqual(sources.sources, [{ id: 'qishuxia', label: '奇书网（整本 TXT）', searchable: true }]);
+    const capabilities = dataOf<{ searchable: boolean }>(await jsonCall(app, '/api/download-capabilities'));
+    assert.deepEqual(capabilities, { searchable: true });
 
-    const found = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: ' 捞尸人 ' }));
+    const found = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'ignored', query: ' 捞尸人 ' }));
     expectCode(found, '0');
     const foundData = dataOf<{
-      source: string;
       query: string;
       target: { title: string; authors: string[] };
       candidates: Array<Record<string, unknown>>;
+      cooldownSeconds: number;
+      partial: boolean;
     }>(found);
-    assert.equal(foundData.source, 'qishuxia');
+    assert.equal('source' in foundData, false);
     assert.equal(foundData.query, '捞尸人');
     assert.deepEqual(foundData.target, { title: '捞尸人', authors: ['纯洁滴小龙'] });
     assert.equal(foundData.candidates.length, 3);
+    assert.equal(foundData.cooldownSeconds, 30);
+    assert.equal(foundData.partial, false);
+    assert.equal(foundData.candidates[0]?.key, 'qishuxia:49375');
+    assert.equal(foundData.candidates[0]?.sourceLabel, '奇书网');
     assert.equal(foundData.candidates[0]?.titleMatch, true);
     assert.equal(foundData.candidates[0]?.authorMatch, true);
     assert.equal(foundData.candidates[0]?.bookUrl, 'https://www.qishuxia.com/book/49375/');
     assert.equal(foundData.candidates[0]?.category, '科幻灵异');
     assert.equal(foundData.candidates[0]?.updatedAt, '03-26');
+    assert.equal(foundData.candidates[1]?.key, 'qishuxia:344011');
+    assert.equal(foundData.candidates[1]?.sourceLabel, '奇书网');
     assert.equal(foundData.candidates[1]?.titleMatch, true);
     assert.equal(foundData.candidates[1]?.authorMatch, false);
+    assert.equal(foundData.candidates[2]?.key, 'qishuxia:53192');
     assert.equal(foundData.candidates[2]?.titleMatch, false);
     assert.equal(foundData.candidates[2]?.authorMatch, true);
     assert.equal(searchCalls, 1);
 
-    const cooldownNow = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    const cooldownNow = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ query: '捞尸人' }));
     expectCode(cooldownNow, '1008');
     assert.equal((cooldownNow.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 30);
     currentNow = '2026-12-15T00:00:10Z';
-    const cooldownMid = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    const cooldownMid = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ query: '捞尸人' }));
     expectCode(cooldownMid, '1008');
     assert.equal((cooldownMid.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 20);
     assert.equal(searchCalls, 1);
 
     currentNow = '2026-12-15T00:00:30Z';
     nextHtml = '<ul class="txt-list txt-list-row5"></ul>';
-    const empty = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '不存在' }));
+    const empty = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ query: '不存在' }));
     expectCode(empty, '0');
-    assert.deepEqual(dataOf<{ candidates: unknown[] }>(empty).candidates, []);
+    const emptyData = dataOf<{ candidates: unknown[]; cooldownSeconds: number; partial: boolean }>(empty);
+    assert.deepEqual(emptyData.candidates, []);
+    assert.equal(emptyData.cooldownSeconds, 30);
+    assert.equal(emptyData.partial, false);
 
     currentNow = '2026-12-15T00:01:00Z';
-    searchError = new Error('network down');
-    const unavailable = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    searchError = new Error('browser failed https://www.qishuxia.com/');
+    const unavailable = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ query: '捞尸人' }));
     expectCode(unavailable, '1007');
-    assert.match(String((unavailable.body.data as { reason?: string }).reason), /network down/);
+    const unavailableReason = String((unavailable.body.data as { reason?: string }).reason);
+    assert.equal(unavailableReason, '搜索页加载失败');
+    assert.ok(!/qishuxia|奇书网|https?:/iu.test(unavailableReason));
     searchError = null;
 
     currentNow = '2026-12-15T00:01:30Z';
     nextHtml = '<html><body>两次搜索的间隔时间不得少于 30 秒</body></html>';
-    const siteRateLimit = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    const siteRateLimit = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ query: '捞尸人' }));
     expectCode(siteRateLimit, '1008');
     assert.equal((siteRateLimit.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 30);
 
     currentNow = '2026-12-15T00:02:00Z';
     nextHtml = '<html><body>no list</body></html>';
-    const broken = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    const broken = await jsonCall(app, '/api/novels/search-book/download/search', postJson({ query: '捞尸人' }));
     expectCode(broken, '1007');
+    assert.equal(String((broken.body.data as { reason?: string }).reason), '搜索结果页缺少结果列表');
 
-    expectCode(await jsonCall(app, '/api/novels/missing/download/search', postJson({ source: 'qishuxia', query: 'x' })), '1002');
-    expectCode(await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '  ' })), '1001');
-    expectCode(await jsonCall(app, '/api/novels/search-book/download/search', postJson({ source: 'unknown', query: 'x' })), '1001');
-    expectCode(await jsonCall(app, '/api/novels/search-book/download/search', postJson({ query: 'x' })), '1001');
+    expectCode(await jsonCall(app, '/api/novels/missing/download/search', postJson({ query: 'x' })), '1002');
+    expectCode(await jsonCall(app, '/api/novels/search-book/download/search', postJson({ query: '  ' })), '1001');
+    expectCode(await jsonCall(app, '/api/novels/search-book/download/search', postJson({})), '1001');
     expectCode(await jsonCall(app, '/api/novels/search-book/download/search', postJson([])), '1001');
 
     let enteredResolve: () => void = () => {};
@@ -1696,9 +1703,9 @@ test('下载搜索 API 与限流/单飞', async () => {
         return pendingSearch;
       },
     });
-    const firstPromise = jsonCall(slowApp, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    const firstPromise = jsonCall(slowApp, '/api/novels/search-book/download/search', postJson({ query: '捞尸人' }));
     await entered;
-    const busy = await jsonCall(slowApp, '/api/novels/search-book/download/search', postJson({ source: 'qishuxia', query: '捞尸人' }));
+    const busy = await jsonCall(slowApp, '/api/novels/search-book/download/search', postJson({ query: '捞尸人' }));
     expectCode(busy, '1008');
     assert.equal((busy.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 30);
     assert.equal(slowCalls, 1);
@@ -1709,6 +1716,176 @@ test('下载搜索 API 与限流/单飞', async () => {
     assert.deepEqual(readdirSync(join(root, 'data/library/books')).sort(), booksBefore);
     assert.equal(existsSync(join(root, 'data/raw-novel')), false);
     assert.equal(existsSync(join(root, '.data')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('下载搜索多源聚合、部分失败与 URL 路由', async () => {
+  const root = makeRoot();
+  try {
+    writeFileSync(join(root, 'data/library/books/multi-book.json'), `${JSON.stringify(baseBook('multi-book'), null, 2)}\n`, 'utf8');
+    let currentNow = '2026-12-15T00:00:00Z';
+    let alphaMode: 'ok' | 'fail' | 'rate' = 'ok';
+    let betaMode: 'ok' | 'fail' | 'rate' = 'ok';
+    const calls: string[] = [];
+    const candidate = (bookId: string, title: string, author: string): DownloadSearchCandidate => ({
+      bookId,
+      bookUrl: `https://example.test/book/${bookId}/`,
+      title,
+      author,
+      category: '',
+      latestChapter: '',
+      updatedAt: '',
+    });
+    const baseAdapter = (
+      id: string,
+      label: string,
+      cooldownMs: number,
+      search: DownloadSourceAdapter['search'],
+    ): DownloadSourceAdapter => ({
+      id,
+      label,
+      cleanProfileId: 'generic',
+      searchCooldownMs: cooldownMs,
+      matchUrl: (url) => url.startsWith(`https://${id}.example/`),
+      fetchDocument: async ({ sourceUrl }) => ({ bytes: new TextEncoder().encode('第1章 测试\n正文\n'), fileName: null, sourceUrl }),
+      ...(search === undefined ? {} : { search }),
+    });
+    const alpha = baseAdapter('alpha', '来源甲', 5_000, async () => {
+      calls.push('alpha');
+      if (alphaMode === 'fail') throw new DownloadAdapterError('unavailable', '来源甲暂时不可用');
+      if (alphaMode === 'rate') throw new DownloadAdapterError('rate-limit', '搜索触发限流，请稍后重试', { retryAfterSeconds: 7 });
+      return [candidate('1', '临时后台验收', '作者甲'), candidate('2', '另一本', '作者乙')];
+    });
+    const beta = baseAdapter('beta', '来源乙', 30_000, async () => {
+      calls.push('beta');
+      if (betaMode === 'fail') throw new DownloadAdapterError('unavailable', '来源乙暂时不可用');
+      if (betaMode === 'rate') throw new DownloadAdapterError('rate-limit', '搜索触发限流，请稍后重试', { retryAfterSeconds: 9 });
+      return [candidate('1', '临时后台验收', '作者甲'), candidate('3', '第三本', '作者丙')];
+    });
+    const app = createApp({ root, now: () => currentNow, downloadAdapters: [alpha, beta] });
+
+    const capabilities = dataOf<{ searchable: boolean }>(await jsonCall(app, '/api/download-capabilities'));
+    assert.deepEqual(capabilities, { searchable: true });
+
+    const first = await jsonCall(app, '/api/novels/multi-book/download/search', postJson({ query: '临时后台验收' }));
+    expectCode(first, '0');
+    const firstData = dataOf<{ candidates: Array<Record<string, unknown>>; cooldownSeconds: number; partial: boolean }>(first);
+    assert.equal(firstData.partial, false);
+    assert.equal(firstData.cooldownSeconds, 5);
+    assert.equal(firstData.candidates.length, 4);
+    assert.deepEqual(firstData.candidates.map((candidateRow) => candidateRow.key), ['alpha:1', 'beta:1', 'alpha:2', 'beta:3']);
+    assert.deepEqual(firstData.candidates.map((candidateRow) => candidateRow.sourceLabel), ['来源甲', '来源乙', '来源甲', '来源乙']);
+    assert.equal(firstData.candidates[0]?.titleMatch, true);
+    assert.equal(firstData.candidates[1]?.titleMatch, true);
+    assert.equal(firstData.candidates[2]?.titleMatch, false);
+    assert.deepEqual(calls, ['alpha', 'beta']);
+
+    const allCooling = await jsonCall(app, '/api/novels/multi-book/download/search', postJson({ query: '临时后台验收' }));
+    expectCode(allCooling, '1008');
+    assert.equal((allCooling.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 5);
+
+    currentNow = '2026-12-15T00:00:05Z';
+    const partial = await jsonCall(app, '/api/novels/multi-book/download/search', postJson({ query: '临时后台验收' }));
+    expectCode(partial, '0');
+    const partialData = dataOf<{ candidates: Array<Record<string, unknown>>; cooldownSeconds: number; partial: boolean }>(partial);
+    assert.equal(partialData.partial, true);
+    assert.equal(partialData.cooldownSeconds, 5);
+    assert.deepEqual(partialData.candidates.map((candidateRow) => candidateRow.key), ['alpha:1', 'alpha:2']);
+    assert.deepEqual(calls, ['alpha', 'beta', 'alpha']);
+
+    currentNow = '2026-12-15T00:00:10Z';
+    alphaMode = 'fail';
+    const failed = await jsonCall(app, '/api/novels/multi-book/download/search', postJson({ query: '临时后台验收' }));
+    expectCode(failed, '1007');
+    const failedReason = String((failed.body.data as { reason?: string }).reason);
+    assert.equal(failedReason, '暂时不可用');
+    assert.ok(!/来源甲|来源乙|alpha|beta/iu.test(failedReason));
+    assert.deepEqual(calls, ['alpha', 'beta', 'alpha', 'alpha']);
+    const failedCooling = await jsonCall(app, '/api/novels/multi-book/download/search', postJson({ query: '临时后台验收' }));
+    expectCode(failedCooling, '1008');
+    assert.equal((failedCooling.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 5);
+
+    currentNow = '2026-12-15T00:00:15Z';
+    alphaMode = 'rate';
+    const rateLimited = await jsonCall(app, '/api/novels/multi-book/download/search', postJson({ query: '临时后台验收' }));
+    expectCode(rateLimited, '1008');
+    assert.equal((rateLimited.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 7);
+
+    currentNow = '2026-12-15T00:00:25Z';
+    alphaMode = 'ok';
+    betaMode = 'ok';
+    const partialAgain = await jsonCall(app, '/api/novels/multi-book/download/search', postJson({ query: '临时后台验收' }));
+    expectCode(partialAgain, '0');
+    const partialAgainData = dataOf<{ candidates: Array<Record<string, unknown>>; cooldownSeconds: number; partial: boolean }>(partialAgain);
+    assert.equal(partialAgainData.partial, true);
+    assert.equal(partialAgainData.cooldownSeconds, 5);
+    assert.deepEqual(partialAgainData.candidates.map((candidateRow) => candidateRow.key), ['alpha:1', 'alpha:2']);
+
+    const downloaded = await jsonCall(app, '/api/novels/multi-book/download', postJson({ url: 'https://alpha.example/book/1' }));
+    expectCode(downloaded, '0');
+    assert.equal(dataOf<{ source: string }>(downloaded).source, 'alpha');
+    expectCode(await jsonCall(app, '/api/novels/multi-book/download', postJson({ url: 'https://unknown.example/book/1' })), '1001');
+
+    const noSearchApp = createApp({ root, now: () => currentNow, downloadAdapters: [] });
+    assert.deepEqual(dataOf<{ searchable: boolean }>(await jsonCall(noSearchApp, '/api/download-capabilities')), { searchable: false });
+    expectCode(await jsonCall(noSearchApp, '/api/novels/multi-book/download/search', postJson({ query: 'x' })), '1001');
+    expectCode(await jsonCall(noSearchApp, '/api/novels/multi-book/download', postJson({ url: 'https://alpha.example/book/1' })), '1001');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('下载原因展示层脱敏', async () => {
+  const root = makeRoot();
+  try {
+    const book = baseBook('legacy-reason');
+    writeFileSync(join(root, 'data/library/books/legacy-reason.json'), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
+    const meta = {
+      bookId: 'legacy-reason',
+      source: 'qishuxia',
+      sourceUrl: 'https://www.qishuxia.com/book/1/',
+      fetchedAt: '2026-12-15T00:00:00Z',
+      sourceFileName: null,
+      sourceSha256: null,
+      rawFileName: null,
+      rawSha256: null,
+      clean: null,
+      status: 'unqualified',
+      reason: '下载失败：qishuxia 书籍页没有找到 TXT 下载链接',
+      attempts: [
+        {
+          at: '2026-12-15T00:00:00Z',
+          action: 'download',
+          source: 'qishuxia',
+          outcome: 'failed',
+          status: 'unqualified',
+          reason: '下载失败：奇书网 搜索触发限流',
+        },
+      ],
+    };
+    mkdirSync(join(root, 'data/raw-novel'), { recursive: true });
+    writeFileSync(join(root, 'data/raw-novel/legacy-reason.meta.json'), `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
+    const app = createApp({ root, now: () => '2026-12-15T00:00:00Z' });
+    const books = dataOf<Array<{ id: string; sampleReason: string }>>(await jsonCall(app, '/api/books'));
+    const row = books.find((entry) => entry.id === 'legacy-reason');
+    assert.ok(row);
+    assert.equal(row.sampleReason, '下载失败：书籍页没有找到 TXT 下载链接');
+    assert.ok(!/qishuxia|奇书网/iu.test(row.sampleReason));
+    const acquisition = dataOf<{ source: string; sourceUrl: string; reason: string; attempts: Array<{ reason: string }> }>(
+      await jsonCall(app, '/api/novels/legacy-reason/acquisition'),
+    );
+    assert.equal(acquisition.source, 'qishuxia');
+    assert.equal(acquisition.sourceUrl, 'https://www.qishuxia.com/book/1/');
+    assert.equal(acquisition.reason, '下载失败：书籍页没有找到 TXT 下载链接');
+    assert.equal(acquisition.attempts[0]?.reason, '下载失败：搜索触发限流');
+    const check = await jsonCall(app, '/api/check');
+    expectCode(check, '0');
+    const checkData = dataOf<Record<string, { ok: boolean; items: Array<{ message: string }> }>>(check);
+    const messages = checkData.sampleStatus?.items.map((item) => item.message).join('\n') ?? '';
+    assert.ok(messages.includes('sampleStatus=unqualified：下载失败：书籍页没有找到 TXT 下载链接'));
+    assert.ok(!/qishuxia|奇书网/iu.test(messages));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

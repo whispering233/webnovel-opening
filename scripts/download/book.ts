@@ -12,7 +12,13 @@ import { runRawCleaning, type RawEncoding } from '../raw/index.ts';
 import { sha256Bytes, sha256Text } from './common.ts';
 import { DOWNLOAD } from './config.ts';
 import { resolveDownloadSource } from './sources.ts';
-import type { DownloadNetwork, DownloadProgressEvent } from './types.ts';
+import {
+  DownloadAdapterError,
+  type DownloadErrorKind,
+  type DownloadNetwork,
+  type DownloadProgressEvent,
+  type DownloadSourceAdapter,
+} from './types.ts';
 
 export type DownloadFileDeps = {
   rawDir: string;
@@ -32,6 +38,7 @@ export type WebDownloadInput = {
   network: DownloadNetwork;
   forcedEncoding?: RawEncoding | null;
   onProgress?: (event: DownloadProgressEvent) => void;
+  downloadAdapters?: DownloadSourceAdapter[];
 };
 
 export type ManualDownloadInput = {
@@ -56,6 +63,8 @@ export type DownloadOutcome = {
   rawPath: string;
   sourcePath: string;
   error?: string;
+  errorKind?: DownloadErrorKind;
+  retryAfterSeconds?: number | null;
 };
 
 export type CleanSourceOutcome = {
@@ -85,6 +94,8 @@ const failOutcome = (input: {
   action: 'download' | 'import';
   error: string;
   existing: AcquisitionMeta | null;
+  errorKind?: DownloadErrorKind;
+  retryAfterSeconds?: number | null;
 }): DownloadOutcome => {
   const { bookId, source, sourceUrl, files, action, error, existing } = input;
   const metaPath = metaPathFor(files, bookId);
@@ -105,7 +116,15 @@ const failOutcome = (input: {
     : { ...emptyMeta({ bookId, source, sourceUrl, fetchedAt: now, reason: `${failureLabel}：${error}` }), attempts: [attempt] };
   writeAcquisitionMeta(metaPath, meta, files.writeTextAtomic);
   files.log(`[FAIL] ${error}`);
-  return { ok: false, meta, rawPath, sourcePath, error };
+  return {
+    ok: false,
+    meta,
+    rawPath,
+    sourcePath,
+    error,
+    ...(input.errorKind === undefined ? {} : { errorKind: input.errorKind }),
+    ...(input.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: input.retryAfterSeconds }),
+  };
 };
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -118,7 +137,7 @@ export const runWebDownload = async (input: WebDownloadInput): Promise<DownloadO
   const existing = readExistingMeta(files, bookId);
   try {
     onProgress?.({ phase: 'preparing', message: '正在准备下载…' });
-    const adapter = resolveDownloadSource(source);
+    const adapter = resolveDownloadSource(source, input.downloadAdapters);
     const document = await adapter.fetchDocument({ sourceUrl, network, onProgress });
     onProgress?.({ phase: 'cleaning', message: '正在清洗文本…' });
     const cleaned = runRawCleaning({
@@ -166,6 +185,7 @@ export const runWebDownload = async (input: WebDownloadInput): Promise<DownloadO
       action: 'download',
       error: errorText(error),
       existing,
+      ...(error instanceof DownloadAdapterError ? { errorKind: error.kind, retryAfterSeconds: error.retryAfterSeconds } : {}),
     });
   }
 };

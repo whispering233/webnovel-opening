@@ -4,6 +4,7 @@ const QISHUXIA_HOME_URL = 'https://www.qishuxia.com/';
 const QISHUXIA_SEARCH_FIELD = 'searchkey';
 const QISHUXIA_SEARCH_COOLDOWN_MS = 30_000;
 const QISHUXIA_RATE_LIMIT = /两次搜索的间隔时间不得少于\s*30\s*秒|间隔时间不得少于\s*30\s*秒/u;
+const NETWORK_RATE_LIMIT = /429|too many|rate limit|限流|速率|额度|quota/iu;
 
 const decodeHtml = (text: string): string =>
   text
@@ -120,6 +121,14 @@ const unavailableError = (error: unknown, fallback: string): DownloadAdapterErro
   return new DownloadAdapterError('unavailable', message);
 };
 
+const networkError = (error: unknown, fallback: string): DownloadAdapterError => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (NETWORK_RATE_LIMIT.test(message)) {
+    return new DownloadAdapterError('rate-limit', '请求触发限流，请稍后重试', { retryAfterSeconds: 60 });
+  }
+  return new DownloadAdapterError('unavailable', fallback);
+};
+
 export const qishuxiaAdapter: DownloadSourceAdapter = {
   id: 'qishuxia',
   label: '奇书网',
@@ -140,8 +149,8 @@ export const qishuxiaAdapter: DownloadSourceAdapter = {
     let html: string;
     try {
       html = await network.searchForm({ pageUrl: QISHUXIA_HOME_URL, fieldName: QISHUXIA_SEARCH_FIELD, query: trimmed });
-    } catch {
-      throw new DownloadAdapterError('unavailable', '搜索页加载失败');
+    } catch (error) {
+      throw networkError(error, '搜索页加载失败');
     }
     if (QISHUXIA_RATE_LIMIT.test(html)) {
       throw new DownloadAdapterError('rate-limit', '搜索触发限流，请稍后重试', { retryAfterSeconds: 30 });
@@ -163,8 +172,8 @@ export const qishuxiaAdapter: DownloadSourceAdapter = {
     let html: string;
     try {
       html = await network.fetchPage(bookUrl);
-    } catch {
-      throw new DownloadAdapterError('unavailable', '打开书籍页失败');
+    } catch (error) {
+      throw networkError(error, '打开书籍页失败');
     }
     let txtUrl: string;
     try {
@@ -176,8 +185,8 @@ export const qishuxiaAdapter: DownloadSourceAdapter = {
     let downloaded: { bytes: Uint8Array; fileName: string | null };
     try {
       downloaded = await network.fetchBytes({ url: txtUrl, pageUrl: bookUrl });
-    } catch {
-      throw new DownloadAdapterError('unavailable', '下载整本 TXT 失败');
+    } catch (error) {
+      throw networkError(error, '下载整本 TXT 失败');
     }
     if (downloaded.bytes.length === 0) throw new DownloadAdapterError('unavailable', '整本 TXT 下载结果为空');
     return { bytes: downloaded.bytes, fileName: downloaded.fileName, sourceUrl: bookUrl };

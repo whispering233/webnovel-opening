@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { bookFileSchema } from '@webnovel/schema';
 import { checkLibrary, type CheckMode, type Issue } from '@webnovel/schema/check';
 import { parseAcquisitionMeta } from '../../../../scripts/acquisition-meta.ts';
+import { sanitizeUserFacingReason } from './download-reason.ts';
 
 export type CheckItem = { severity: 'error' | 'warning'; path: string; message: string };
 export type CheckSection = { ok: boolean; items: CheckItem[] };
@@ -68,10 +69,11 @@ const collectSampleStatus = (root: string): CheckSection => {
       try {
         const meta = parseAcquisitionMeta(readFileSync(metaPath, 'utf8'));
         if (meta.status !== 'qualified') {
+          const reason = sanitizeUserFacingReason(meta.reason, { source: meta.source, sourceUrl: meta.sourceUrl });
           addItem(section, {
             severity: 'error',
             path: metaPath,
-            message: `sampleStatus=${meta.status}：${meta.reason}`,
+            message: `sampleStatus=${meta.status}：${reason}`,
           });
         }
       } catch (error) {

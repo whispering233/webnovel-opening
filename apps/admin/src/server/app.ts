@@ -1,27 +1,43 @@
 import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { authorsFileSchema, bookFileSchema, platformsFileSchema } from '@webnovel/schema';
-import { parseAcquisitionMeta, type DownloadSource } from '../../../../scripts/acquisition-meta.ts';
+import { parseAcquisitionMeta } from '../../../../scripts/acquisition-meta.ts';
 import { fetchBytesViaBrowser, fetchDom, resolveBrowser, searchFormViaBrowser } from '../../../../scripts/collect/browser.ts';
 import {
   runManualBytesImport,
-  runManualImport,
   runWebDownload,
   type DownloadFileDeps,
+  type DownloadOutcome,
 } from '../../../../scripts/download/book.ts';
 import { DOWNLOAD } from '../../../../scripts/download/config.ts';
-import { listDownloadSources, resolveDownloadSource } from '../../../../scripts/download/sources.ts';
-import type { DownloadNetwork, DownloadSearchFormInput } from '../../../../scripts/download/types.ts';
+import {
+  DOWNLOAD_SOURCE_ADAPTERS,
+  assertDownloadAdapters,
+  hasSearchableDownloadSource,
+  listSearchableDownloadSources,
+  resolveDownloadSourceByUrl,
+} from '../../../../scripts/download/sources.ts';
+import {
+  DownloadAdapterError,
+  type DownloadNetwork,
+  type DownloadSearchCandidate,
+  type DownloadSearchFormInput,
+  type DownloadSourceAdapter,
+} from '../../../../scripts/download/types.ts';
 import { runImport } from '../../../../scripts/annotate/store.ts';
 import { validateBookForApi } from './book-validation.ts';
 import { validateCommentaryMarkdown } from './commentary.ts';
 import {
+  adapterSearchCooldownSeconds,
   annotateSearchCandidates,
+  beginAdapterSearch,
   createDownloadSearchState,
-  searchCooldownSeconds,
+  endAdapterSearch,
+  isAdapterSearchInFlight,
 } from './download-search.ts';
+import { sanitizeUserFacingReason } from './download-reason.ts';
 import { ApiError } from './api-error.ts';
 import { deleteBook } from './book-delete.ts';
 import { buildCheckData } from './check-service.ts';
@@ -44,6 +60,7 @@ export type AdminAppDeps = {
   fetchPage?: (url: string) => Promise<string>;
   fetchBytes?: (input: { url: string; pageUrl?: string }) => Promise<{ bytes: Uint8Array; fileName: string | null }>;
   searchForm?: (input: DownloadSearchFormInput) => Promise<string>;
+  downloadAdapters?: DownloadSourceAdapter[];
   sleep?: (ms: number) => Promise<void>;
   browserPath?: string | null;
   writeFile?: (path: string, content: string) => void;
@@ -142,6 +159,7 @@ const sampleStageFromMeta = (status: 'qualified' | 'unqualified', reason: string
 const sampleStatusOf = (
   root: string,
   bookId: string,
+  adapters: DownloadSourceAdapter[] = DOWNLOAD_SOURCE_ADAPTERS,
 ): { sampleStatus: 'qualified' | 'unqualified' | 'missing'; sampleReason: string; sampleStage: SampleStage } => {
   const metaPath = join(root, 'data', 'raw-novel', `${bookId}.meta.json`);
   if (!existsSync(metaPath)) {
@@ -149,7 +167,11 @@ const sampleStatusOf = (
   }
   try {
     const meta = parseAcquisitionMeta(readFileSync(metaPath, 'utf8'));
-    return { sampleStatus: meta.status, sampleReason: meta.reason, sampleStage: sampleStageFromMeta(meta.status, meta.reason) };
+    return {
+      sampleStatus: meta.status,
+      sampleReason: sanitizeUserFacingReason(meta.reason, { source: meta.source, sourceUrl: meta.sourceUrl, adapters }),
+      sampleStage: sampleStageFromMeta(meta.status, meta.reason),
+    };
   } catch (error) {
     return {
       sampleStatus: 'unqualified',
@@ -172,13 +194,25 @@ const makeDownloadFiles = (root: string, now: () => string): DownloadFileDeps =>
 const isFileLike = (value: unknown): value is { arrayBuffer: () => Promise<ArrayBuffer>; name: string } =>
   typeof value === 'object' && value !== null && 'arrayBuffer' in value && typeof (value as { arrayBuffer?: unknown }).arrayBuffer === 'function';
 
-const errorFromOutcome = (source: DownloadSource, message: string): { code: string; data: Record<string, unknown> } => {
-  if (source !== 'manual' && /429|too many|rate limit|限流|速率|额度|quota/i.test(message)) {
-    return { code: '1008', data: { retryAfterSeconds: 60, reason: message } };
+const failureFromWebOutcome = (
+  outcome: DownloadOutcome,
+  adapters: DownloadSourceAdapter[],
+): { code: string; data: Record<string, unknown> } => {
+  const message = sanitizeUserFacingReason(outcome.error ?? outcome.meta.reason, {
+    source: outcome.meta.source,
+    sourceUrl: outcome.meta.sourceUrl,
+    adapters,
+  });
+  if (outcome.errorKind === 'rate-limit') {
+    return { code: '1008', data: { retryAfterSeconds: Math.max(1, outcome.retryAfterSeconds ?? 60), reason: message } };
   }
-  if (source !== 'manual') return { code: '1007', data: { reason: message } };
-  return { code: '1004', data: { reason: message } };
+  return { code: '1007', data: { reason: message } };
 };
+
+const failureFromManualOutcome = (message: string): { code: string; data: Record<string, unknown> } => ({
+  code: '1004',
+  data: { reason: message },
+});
 
 type DownloadProgressPhase = 'idle' | 'preparing' | 'book-page' | 'downloading' | 'cleaning' | 'writing' | 'done' | 'failed';
 
@@ -186,7 +220,6 @@ type DownloadProgressState = {
   active: boolean;
   phase: DownloadProgressPhase;
   message: string;
-  source: DownloadSource | null;
   startedAt: string | null;
   updatedAt: string | null;
 };
@@ -195,7 +228,6 @@ const IDLE_DOWNLOAD_PROGRESS: DownloadProgressState = {
   active: false,
   phase: 'idle',
   message: '当前没有进行中的下载。',
-  source: null,
   startedAt: null,
   updatedAt: null,
 };
@@ -204,6 +236,8 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
   const root = deps.root ?? defaultRoot();
   const now = deps.now ?? (() => new Date().toISOString());
   const writeFileForPut = deps.writeFile ?? writeFileAtomic;
+  const adapters = deps.downloadAdapters ?? DOWNLOAD_SOURCE_ADAPTERS;
+  assertDownloadAdapters(adapters);
   const app = new Hono();
   let collectInFlight = false;
   const downloadProgress = new Map<string, DownloadProgressState>();
@@ -235,7 +269,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         const authorText = data.authors.map((entry) => authorNames.get(entry.authorId) ?? '').join(' ').toLowerCase();
         if (!data.book.title.toLowerCase().includes(q) && !authorText.includes(q)) continue;
       }
-      const local = sampleStatusOf(root, data.book.id);
+      const local = sampleStatusOf(root, data.book.id, adapters);
       books.push({
         id: data.book.id,
         title: data.book.title,
@@ -516,7 +550,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     return c.json(ok(data));
   });
 
-  app.get('/api/download-sources', (c) => c.json(ok({ sources: listDownloadSources() })));
+  app.get('/api/download-capabilities', (c) => c.json(ok({ searchable: hasSearchableDownloadSource(adapters) })));
 
   app.post('/api/novels/:id/download/search', async (c) => {
     const id = c.req.param('id');
@@ -527,19 +561,6 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       return c.json(fail('1001', { message: '请求体必须是对象' }));
     }
     const record = body as Record<string, unknown>;
-    if (typeof record.source !== 'string' || record.source.trim() === '') {
-      return c.json(fail('1001', { path: 'source', message: 'source 必须是来源适配器 id' }));
-    }
-    const source = record.source.trim();
-    let adapter: ReturnType<typeof resolveDownloadSource>;
-    try {
-      adapter = resolveDownloadSource(source);
-    } catch (error) {
-      return c.json(fail('1001', { path: 'source', message: (error as Error).message }));
-    }
-    if (adapter.search === undefined) {
-      return c.json(fail('1001', { path: 'source', message: `来源 ${source} 不支持搜索` }));
-    }
     if (typeof record.query !== 'string') {
       return c.json(fail('1001', { path: 'query', message: 'query 必须是非空字符串' }));
     }
@@ -556,41 +577,98 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     } catch (error) {
       return c.json(fail('1004', { path: bookPath, message: `书目解析失败：${(error as Error).message}` }));
     }
-    const nowMs = new Date(now()).getTime();
-    const remaining = searchCooldownSeconds(downloadSearch, nowMs);
-    if (downloadSearch.inFlight || remaining > 0) {
-      return c.json(
-        fail('1008', {
-          kind: downloadSearch.inFlight ? 'search-busy' : 'search-cooldown',
-          retryAfterSeconds: Math.max(1, remaining > 0 ? remaining : 30),
-        }),
-      );
+    const searchableAdapters = listSearchableDownloadSources(adapters);
+    if (searchableAdapters.length === 0) {
+      return c.json(fail('1001', { path: 'query', message: '当前不支持搜索' }));
     }
-    downloadSearch.inFlight = true;
-    downloadSearch.lastSearchAt = Number.isFinite(nowMs) ? nowMs : 0;
-    try {
-      const candidates = await adapter.search({ query, network: makeDownloadNetwork(deps) });
-      const authorNames = loadAuthorNames(root);
-      const targetAuthors = currentBook.authors
-        .map((author) => authorNames.get(author.authorId))
-        .filter((name): name is string => typeof name === 'string' && name.trim() !== '');
-      return c.json(
-        ok({
-          source,
-          query,
-          target: { title: currentBook.book.title, authors: targetAuthors },
-          candidates: annotateSearchCandidates({ candidates, targetTitle: currentBook.book.title, targetAuthors }),
-        }),
+    const parsedNow = new Date(now()).getTime();
+    const nowMs = Number.isFinite(parsedNow) ? parsedNow : 0;
+    const ready = searchableAdapters.filter(
+      (adapter) =>
+        !isAdapterSearchInFlight(downloadSearch, adapter.id) &&
+        adapterSearchCooldownSeconds(downloadSearch, adapter.id, adapter.searchCooldownMs, nowMs) <= 0,
+    );
+    if (ready.length === 0) {
+      const waits = searchableAdapters.map((adapter) =>
+        Math.max(1, adapterSearchCooldownSeconds(downloadSearch, adapter.id, adapter.searchCooldownMs, nowMs)),
       );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (/间隔时间不得少于|搜索限流/u.test(message)) {
-        return c.json(fail('1008', { kind: 'source-rate-limit', retryAfterSeconds: 30, reason: message }));
+      return c.json(fail('1008', { retryAfterSeconds: Math.max(1, Math.min(...waits)) }));
+    }
+    const network = makeDownloadNetwork(deps);
+    const skipped = searchableAdapters.length - ready.length;
+    const settled = await Promise.allSettled(
+      ready.map(async (adapter) => {
+        beginAdapterSearch(downloadSearch, adapter.id, nowMs);
+        try {
+          return await adapter.search({ query, network });
+        } finally {
+          endAdapterSearch(downloadSearch, adapter.id);
+        }
+      }),
+    );
+    const successes: Array<{ adapter: (typeof ready)[number]; candidates: DownloadSearchCandidate[] }> = [];
+    const failures: Array<{ adapter: (typeof ready)[number]; error: unknown }> = [];
+    for (let index = 0; index < ready.length; index += 1) {
+      const adapter = ready[index];
+      const result = settled[index];
+      if (!adapter || !result) continue;
+      if (result.status === 'fulfilled') successes.push({ adapter, candidates: result.value });
+      else failures.push({ adapter, error: result.reason });
+    }
+    if (successes.length === 0) {
+      const allRateLimited =
+        failures.length > 0 &&
+        failures.every(({ error }) => error instanceof DownloadAdapterError && error.kind === 'rate-limit');
+      if (allRateLimited) {
+        const waits = searchableAdapters.map((adapter) => {
+          const slotWait = Math.max(1, adapterSearchCooldownSeconds(downloadSearch, adapter.id, adapter.searchCooldownMs, nowMs));
+          const failure = failures.find((entry) => entry.adapter.id === adapter.id);
+          const errorWait =
+            failure?.error instanceof DownloadAdapterError && failure.error.retryAfterSeconds !== null
+              ? Math.max(1, failure.error.retryAfterSeconds)
+              : 0;
+          return Math.max(slotWait, errorWait);
+        });
+        return c.json(fail('1008', { retryAfterSeconds: Math.max(1, Math.min(...waits)) }));
       }
-      return c.json(fail('1007', { reason: message }));
-    } finally {
-      downloadSearch.inFlight = false;
+      const firstFailure = failures[0]?.error;
+      const rawMessage = firstFailure instanceof Error ? firstFailure.message : firstFailure === undefined ? '搜索暂不可用' : String(firstFailure);
+      return c.json(fail('1007', { reason: sanitizeUserFacingReason(rawMessage, { adapters }) }));
     }
+    const authorNames = loadAuthorNames(root);
+    const targetAuthors = currentBook.authors
+      .map((author) => authorNames.get(author.authorId))
+      .filter((name): name is string => typeof name === 'string' && name.trim() !== '');
+    const candidates = successes.flatMap(({ adapter, candidates: rawCandidates }) => {
+      const seen = new Set<string>();
+      const unique: Array<DownloadSearchCandidate & { key: string; sourceLabel: string }> = [];
+      for (const candidate of rawCandidates) {
+        if (seen.has(candidate.bookId)) continue;
+        seen.add(candidate.bookId);
+        unique.push({ ...candidate, key: `${adapter.id}:${candidate.bookId}`, sourceLabel: adapter.label });
+      }
+      return unique;
+    });
+    const annotated = annotateSearchCandidates({ candidates, targetTitle: currentBook.book.title, targetAuthors });
+    const matchRank = (candidate: (typeof annotated)[number]): number => {
+      if (candidate.titleMatch && candidate.authorMatch) return 0;
+      if (candidate.titleMatch) return 1;
+      if (candidate.authorMatch) return 2;
+      return 3;
+    };
+    const sorted = [...annotated].sort((left, right) => matchRank(left) - matchRank(right));
+    const cooldownSeconds = Math.min(
+      ...searchableAdapters.map((adapter) => adapterSearchCooldownSeconds(downloadSearch, adapter.id, adapter.searchCooldownMs, nowMs)),
+    );
+    return c.json(
+      ok({
+        query,
+        target: { title: currentBook.book.title, authors: targetAuthors },
+        candidates: sorted,
+        cooldownSeconds: Number.isFinite(cooldownSeconds) ? Math.max(0, cooldownSeconds) : 0,
+        partial: skipped > 0 || failures.length > 0,
+      }),
+    );
   });
 
   app.get('/api/novels/:id/acquisition', (c) => {
@@ -605,7 +683,15 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     }
     try {
       const meta = parseAcquisitionMeta(readFileSync(metaPath, 'utf8'));
-      return c.json(ok(meta));
+      const sanitized = {
+        ...meta,
+        reason: sanitizeUserFacingReason(meta.reason, { source: meta.source, sourceUrl: meta.sourceUrl, adapters }),
+        attempts: meta.attempts.map((attempt) => ({
+          ...attempt,
+          reason: sanitizeUserFacingReason(attempt.reason, { source: attempt.source, adapters }),
+        })),
+      };
+      return c.json(ok(sanitized));
     } catch (error) {
       return c.json(fail('1004', { path: metaPath, message: `读取本地状态失败：${(error as Error).message}` }));
     }
@@ -618,61 +704,18 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
 
   app.post('/api/novels/:id/download', async (c) => {
     const id = c.req.param('id');
-    const contentType = c.req.header('content-type') ?? '';
-    let source: unknown;
-    let url: unknown;
-    let file: unknown;
-    if (contentType.includes('multipart/form-data')) {
-      const form = await c.req.formData();
-      source = form.get('source') ?? 'manual';
-      url = form.get('url');
-      file = form.get('file');
-    } else {
-      const body = await readJsonBody(c.req.raw);
-      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-        return c.json(fail('1001', { message: '请求体必须是对象' }));
-      }
-      const record = body as Record<string, unknown>;
-      source = record.source;
-      url = record.url;
-      file = record.file;
+    const body = await readJsonBody(c.req.raw);
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return c.json(fail('1001', { message: '请求体必须是对象' }));
     }
-    if (typeof source !== 'string' || source.trim() === '') {
-      return c.json(fail('1001', { path: 'source', message: 'source 必须是来源适配器 id 或 manual' }));
+    const record = body as Record<string, unknown>;
+    if (typeof record.url !== 'string' || record.url.trim() === '') {
+      return c.json(fail('1001', { path: 'url', message: '缺少书籍页 url' }));
     }
+    const resolvedUrl = record.url.trim();
+    const adapter = resolveDownloadSourceByUrl(resolvedUrl, adapters);
+    if (adapter === null) return c.json(fail('1001', { path: 'url', message: '该链接不受支持' }));
     const files = makeDownloadFiles(root, now);
-    if (source === 'manual') {
-      if (isFileLike(file)) {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        if (bytes.length === 0) return c.json(fail('1004', { path: 'file', message: '上传文件为空' }));
-        if (bytes.length > DOWNLOAD.maxBytes) return c.json(fail('1004', { path: 'file', message: '文件超过 50 MB 上限' }));
-        const outcome = runManualBytesImport({ bookId: id, fileName: file.name, bytes, origin: 'upload', files });
-        if (!outcome.ok) {
-          const mapped = errorFromOutcome('manual', outcome.error ?? outcome.meta.reason);
-          return c.json(fail(mapped.code, { ...mapped.data, meta: outcome.meta }));
-        }
-        return c.json(ok(outcome.meta));
-      }
-      if (typeof file !== 'string' || file.trim() === '') {
-        return c.json(fail('1001', { path: 'file', message: 'manual 需要 file 路径或上传文件' }));
-      }
-      const filePath = isAbsolute(file) ? file : resolve(root, file);
-      const outcome = runManualImport({ bookId: id, filePath, files });
-      if (!outcome.ok) {
-        const mapped = errorFromOutcome('manual', outcome.error ?? outcome.meta.reason);
-        return c.json(fail(mapped.code, { ...mapped.data, meta: outcome.meta }));
-      }
-      return c.json(ok(outcome.meta));
-    }
-    try {
-      resolveDownloadSource(source);
-    } catch (error) {
-      return c.json(fail('1001', { path: 'source', message: (error as Error).message }));
-    }
-    if (typeof url !== 'string' || url.trim() === '') {
-      return c.json(fail('1001', { path: 'url', message: `${source} 需要书籍页 url` }));
-    }
-    const resolvedUrl = url.trim();
     const network = makeDownloadNetwork(deps);
     const startedAt = now();
     const reportProgress = (patch: Partial<DownloadProgressState>): void => {
@@ -680,41 +723,47 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
       downloadProgress.set(id, {
         ...previous,
         active: true,
-        source,
         startedAt,
         updatedAt: now(),
         ...patch,
       });
     };
     reportProgress({ phase: 'preparing', message: '正在准备下载…' });
-    let outcome: Awaited<ReturnType<typeof runWebDownload>>;
+    let outcome: DownloadOutcome;
     try {
       outcome = await runWebDownload({
         bookId: id,
-        source,
+        source: adapter.id,
         sourceUrl: resolvedUrl,
         files,
         network,
+        downloadAdapters: adapters,
         onProgress: (event) => reportProgress({ phase: event.phase, message: event.message }),
       });
     } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : String(error);
       reportProgress({
         active: false,
         phase: 'failed',
-        message: `下载失败：${error instanceof Error ? error.message : String(error)}`,
+        message: `下载失败：${sanitizeUserFacingReason(rawMessage, { adapters })}`,
       });
       throw error;
     }
     const previous = downloadProgress.get(id) ?? IDLE_DOWNLOAD_PROGRESS;
+    const failureMessage = sanitizeUserFacingReason(outcome.error ?? outcome.meta.reason, {
+      source: outcome.meta.source,
+      sourceUrl: outcome.meta.sourceUrl,
+      adapters,
+    });
     downloadProgress.set(id, {
       ...previous,
       active: false,
       phase: outcome.ok ? 'done' : 'failed',
-      message: outcome.ok ? '下载并清洗完成' : `下载失败：${outcome.error ?? outcome.meta.reason}`,
+      message: outcome.ok ? '下载并清洗完成' : `下载失败：${failureMessage}`,
       updatedAt: now(),
     });
     if (!outcome.ok) {
-      const mapped = errorFromOutcome(source, outcome.error ?? outcome.meta.reason);
+      const mapped = failureFromWebOutcome(outcome, adapters);
       return c.json(fail(mapped.code, { ...mapped.data, meta: outcome.meta }));
     }
     return c.json(ok(outcome.meta));
@@ -746,7 +795,7 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     const files = makeDownloadFiles(root, now);
     const outcome = runManualBytesImport({ bookId: id, fileName, bytes, origin: 'upload', files });
     if (!outcome.ok) {
-      const mapped = errorFromOutcome('manual', outcome.error ?? outcome.meta.reason);
+      const mapped = failureFromManualOutcome(outcome.error ?? outcome.meta.reason);
       return c.json(fail(mapped.code, { ...mapped.data, meta: outcome.meta }));
     }
     const clean = outcome.meta.clean;
