@@ -179,7 +179,7 @@ export const CollectPanel = ({
         </div>
         {canCollect ? (
           <>
-            <p className="small muted">固定采集 top100；采集约 40–55 秒。</p>
+            <p className="small muted">最多 top100（榜单不足 100 条时取全部）。</p>
             <Button
               type="primary"
               className="collect-button"

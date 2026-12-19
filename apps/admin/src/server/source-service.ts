@@ -30,12 +30,13 @@ export type SourcesSyncResponse = {
   platforms: Array<{ id: string; name: string; syncedAt: string | null }>;
 };
 
-const mapExternalError = (error: unknown): ApiError => {
+export const mapExternalError = (error: unknown): ApiError => {
   if (error instanceof DaoSearchError) {
     if (error.status === 429) {
-      const data: Record<string, unknown> = { reason: error.message };
-      if (error.retryAfterSeconds !== null) data.retryAfterSeconds = error.retryAfterSeconds;
-      return new ApiError('1008', '额度或速率受限', data);
+      return new ApiError('1008', '额度或速率受限', {
+        reason: error.message,
+        retryAfterSeconds: error.retryAfterSeconds ?? 60,
+      });
     }
     return new ApiError('1007', '外部数据源不可用', { reason: error.message });
   }

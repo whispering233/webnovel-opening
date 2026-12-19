@@ -860,6 +860,156 @@ test('榜单查询与采集 API', async () => {
   }
 });
 
+test('番茄总榜采集 API（DaoSearch）', async () => {
+  const root = makeRoot();
+  const entry = (position: number, id: string, title = `番茄书${position}`): Record<string, unknown> => ({
+    position,
+    book: {
+      source: 'fanqie',
+      source_book_id: id,
+      url: `https://daosearch.io/fanqie/book/${id}/slug`,
+      title: { zh: title },
+      author: { zh: `番茄作者${position}` },
+      genre: { zh: '玄幻' },
+      status: 'ongoing',
+    },
+  });
+  let currentNow = '2026-12-19T04:00:00Z';
+  let entries = [entry(1, '1001'), entry(2, '1002'), entry(3, '1003')];
+  const calls: string[] = [];
+  const env = {
+    DAO_SEARCH_API_KEY: 'test-key',
+    DAO_SEARCH_USER_AGENT: 'admin-test/1.0',
+    DAO_SEARCH_BASE_URL: 'https://daosearch.test/api/v1',
+  };
+  const httpGet = async (url: string) => {
+    calls.push(url);
+    return {
+      status: 200,
+      headers: {
+        get: (name: string) => (name.toLowerCase() === 'etag' ? '"fanqie-e1"' : null),
+      },
+      text: async () => JSON.stringify({ data: { entries, refreshed_at: '2026-12-19T04:00:00Z' }, page: { number: 1, next_url: null } }),
+    };
+  };
+  try {
+    const app = createApp({ root, now: () => currentNow, env, httpGet });
+    const view = dataOf<{
+      boards: Array<{ id: string; platformId: string; collectible: boolean; periodType: string }>;
+    }>(await jsonCall(app, '/api/ranks?board=fanqie-reading'));
+    const fanqieBoards = view.boards.filter((board) => board.platformId === 'fanqie');
+    assert.deepEqual(
+      fanqieBoards.map((board) => board.id).sort(),
+      ['fanqie-completed', 'fanqie-following', 'fanqie-new-book', 'fanqie-reading'],
+    );
+    assert.ok(fanqieBoards.every((board) => board.collectible && board.periodType === 'rolling'));
+
+    const written = dataOf<{ boardId: string; periodKey: string | null; snapshotDate: string | null; status: string; recordCount: number }>(
+      await jsonCall(app, '/api/ranks/collect', postJson({ boardId: 'fanqie-reading' })),
+    );
+    assert.deepEqual(written, {
+      boardId: 'fanqie-reading',
+      periodKey: null,
+      snapshotDate: '2026-12-19',
+      status: 'written',
+      recordCount: 3,
+    });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0], 'https://daosearch.test/api/v1/fanqie/rankings/reading?channel=0');
+    const rankPath = join(root, 'data/library/ranks/fanqie-reading-2026-12-19.json');
+    const stored = JSON.parse(readFileSync(rankPath, 'utf8')) as { records: RankRecord[] };
+    assert.equal(stored.records.length, 3);
+    assert.ok(stored.records.every((record) => record.sourceKind === 'api' && record.periodKey === null && record.platformAuthorId === null));
+    assert.equal(stored.records[0]?.platformBookId, '1001');
+    assert.equal(stored.records[0]?.platformTitle, '番茄书1');
+    assert.equal(stored.records[0]?.platformAuthorName, '番茄作者1');
+    assert.deepEqual(stored.records[0]?.platformCategory, ['玄幻']);
+    assert.equal(stored.records[0]?.sourceUrl, 'https://daosearch.io/fanqie/book/1001/slug');
+    assert.equal(stored.records[0]?.metricKey, null);
+    assert.ok(existsSync(join(root, '.data/daosearch/fanqie-rankings-reading-0.json')));
+
+    const second = dataOf<{ status: string; recordCount: number }>(
+      await jsonCall(app, '/api/ranks/collect', postJson({ boardId: 'fanqie-reading' })),
+    );
+    assert.equal(second.status, 'unchanged');
+    assert.equal(second.recordCount, 3);
+    assert.equal(calls.length, 1);
+    expectCode(await jsonCall(app, '/api/ranks/collect', postJson({ boardId: 'fanqie-reading', period: '2026-12-18' })), '1001');
+
+    currentNow = '2026-12-19T05:00:00Z';
+    entries = [entry(1, '1001')];
+    const refused = await jsonCall(app, '/api/ranks/collect', postJson({ boardId: 'fanqie-reading' }));
+    expectCode(refused, '1006');
+    assert.equal((refused.body.data as { kind?: string }).kind, 'shrink-refusal');
+    const confirmed = dataOf<{ status: string; recordCount: number }>(
+      await jsonCall(app, '/api/ranks/collect', postJson({ boardId: 'fanqie-reading', confirmShrink: true })),
+    );
+    assert.equal(confirmed.status, 'written');
+    assert.equal(confirmed.recordCount, 1);
+    assert.equal(calls.length, 2);
+
+    const missingRoot = makeRoot();
+    try {
+      let missingCalls = 0;
+      const missingApp = createApp({
+        root: missingRoot,
+        now: () => currentNow,
+        env: { DAO_SEARCH_API_KEY: '', DAO_SEARCH_USER_AGENT: 'admin-test/1.0' },
+        httpGet: async () => {
+          missingCalls += 1;
+          throw new Error('不应请求外部 API');
+        },
+      });
+      const missing = await jsonCall(missingApp, '/api/ranks/collect', postJson({ boardId: 'fanqie-reading' }));
+      expectCode(missing, '1007');
+      assert.ok(String((missing.body.data as { reason?: string }).reason).includes('DAO_SEARCH_API_KEY'));
+      assert.equal(missingCalls, 0);
+    } finally {
+      rmSync(missingRoot, { recursive: true, force: true });
+    }
+
+    const rateRoot = makeRoot();
+    try {
+      const rateApp = createApp({
+        root: rateRoot,
+        now: () => '2026-12-19T04:00:00Z',
+        env,
+        httpGet: async () => ({
+          status: 429,
+          headers: { get: (name: string) => (name.toLowerCase() === 'retry-after' ? '12' : null) },
+          text: async () => 'slow down',
+        }),
+      });
+      const limited = await jsonCall(rateApp, '/api/ranks/collect', postJson({ boardId: 'fanqie-reading' }));
+      expectCode(limited, '1008');
+      assert.equal((limited.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 12);
+    } finally {
+      rmSync(rateRoot, { recursive: true, force: true });
+    }
+
+    const rateNoHeaderRoot = makeRoot();
+    try {
+      const rateNoHeaderApp = createApp({
+        root: rateNoHeaderRoot,
+        now: () => '2026-12-19T04:00:00Z',
+        env,
+        httpGet: async () => ({
+          status: 429,
+          headers: { get: () => null },
+          text: async () => 'slow down',
+        }),
+      });
+      const limited = await jsonCall(rateNoHeaderApp, '/api/ranks/collect', postJson({ boardId: 'fanqie-reading' }));
+      expectCode(limited, '1008');
+      assert.equal((limited.body.data as { retryAfterSeconds?: number }).retryAfterSeconds, 60);
+    } finally {
+      rmSync(rateNoHeaderRoot, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('榜单快照查询与按书历史', async () => {
   const root = makeRoot();
   const ranksDir = join(root, 'data', 'library', 'ranks');

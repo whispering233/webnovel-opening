@@ -533,6 +533,8 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
         fetchPage: deps.fetchPage,
         sleep: deps.sleep,
         browserPath: deps.browserPath,
+        env: deps.env,
+        httpGet: deps.httpGet,
         boardId: record.boardId,
         ...(typeof record.period === 'string' ? { period: record.period } : {}),
         confirmShrink: record.confirmShrink === true,

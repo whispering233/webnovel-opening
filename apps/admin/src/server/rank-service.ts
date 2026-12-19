@@ -18,9 +18,17 @@ import { BookDraftError, createBookFromRank, type BookDraftDeps } from '../../..
 import { fetchDomWithRetry, resolveBrowser } from '../../../../scripts/collect/browser.ts';
 import { collectBoard, isCollectibleBoard, type CollectDeps } from '../../../../scripts/collect/collect.ts';
 import { COLLECT } from '../../../../scripts/collect/config.ts';
+import {
+  createDaoSearchClient,
+  loadDotEnv,
+  resolveDaoSearchConfig,
+  type DaoSearchClient,
+  type HttpGet,
+} from '../../../../scripts/collect/daosearch.ts';
 import { bindRankFile, buildOwnerIndex, loadBookBindings } from '../../../../scripts/collect/rank-binding.ts';
 import { ApiError } from './api-error.ts';
 import { readTextIfExists, writeFileAtomic } from './io.ts';
+import { mapExternalError } from './source-service.ts';
 
 const FILE_ID_RE = /^[a-z0-9-]{1,40}$/u;
 
@@ -349,6 +357,8 @@ export const collectRankPeriod = async (input: {
   fetchPage?: (url: string) => Promise<string>;
   sleep?: (ms: number) => Promise<void>;
   browserPath?: string | null;
+  env?: Record<string, string | undefined>;
+  httpGet?: HttpGet;
   boardId: string;
   period?: string;
   confirmShrink: boolean;
@@ -357,19 +367,37 @@ export const collectRankPeriod = async (input: {
   const board = platforms.boards.find((candidate) => candidate.id === input.boardId);
   if (!board) throw new ApiError('1001', '未知榜单', { path: 'boardId' });
   if (!isCollectibleBoard(board)) throw new ApiError('1001', '该榜单不支持后台采集', { path: 'boardId' });
-  if (board.sourceUrlTemplate === null || board.sourceUrlTemplate === '') {
-    throw new ApiError('1001', '榜单缺少来源模板', { path: 'boardId' });
-  }
   const nowIso = input.now();
   const target = resolvePeriodTarget({ board, period: input.period, nowIso, required: true });
   if (!target.ok) throw new ApiError('1001', target.message, { path: 'period' });
   const targetKey = target.periodKey ?? target.snapshotDate ?? '';
 
   const libraryRoot = libraryRootOf(input.root);
+  let daoSearchClient: DaoSearchClient | null = null;
+  const getDaoSearchClient = (): DaoSearchClient => {
+    if (daoSearchClient !== null) return daoSearchClient;
+    const config = resolveDaoSearchConfig({
+      fileEnv: loadDotEnv(input.root),
+      env: (input.env ?? process.env) as NodeJS.ProcessEnv,
+    });
+    daoSearchClient = createDaoSearchClient(
+      config,
+      input.httpGet === undefined ? {} : { httpGet: input.httpGet },
+    );
+    return daoSearchClient;
+  };
   const deps: CollectDeps = {
     fetchPage:
       input.fetchPage ??
       ((url: string) => fetchDomWithRetry(url, { browserPath: input.browserPath ?? resolveBrowser() })),
+    fetchFanqieRankingPage: (request) =>
+      getDaoSearchClient().getRankingPage('fanqie', {
+        board: request.apiBoard,
+        channel: request.channel,
+        ...(request.nextUrl === undefined ? {} : { nextUrl: request.nextUrl }),
+        ...(request.ifNoneMatch === undefined ? {} : { ifNoneMatch: request.ifNoneMatch }),
+      }),
+    cacheDir: join(input.root, '.data', 'daosearch'),
     sleep: input.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms))),
     readFile: readTextIfExists,
     writeFile: writeFileAtomic,
@@ -392,11 +420,7 @@ export const collectRankPeriod = async (input: {
       deps,
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/429|too many|rate limit|限流|速率|额度|quota/i.test(message)) {
-      throw new ApiError('1008', '额度或速率受限', { retryAfterSeconds: 60, reason: message });
-    }
-    throw new ApiError('1007', '外部数据源不可用', { reason: message });
+    throw mapExternalError(error);
   }
 
   const outcome = result.periods.find((period) => period.periodKey === targetKey);
