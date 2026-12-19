@@ -44,7 +44,6 @@ export type DownloadProgress = {
   active: boolean;
   phase: 'idle' | 'preparing' | 'book-page' | 'downloading' | 'cleaning' | 'writing' | 'done' | 'failed';
   message: string;
-  source: string | null;
   startedAt: string | null;
   updatedAt: string | null;
 };
@@ -64,9 +63,9 @@ export type AcquisitionMeta = {
   attempts: Attempt[];
 };
 
-export type DownloadSourceInfo = { id: string; label: string; searchable: boolean };
-
 export type DownloadSearchCandidate = {
+  key: string;
+  sourceLabel: string;
   bookId: string;
   bookUrl: string;
   title: string;
@@ -79,10 +78,11 @@ export type DownloadSearchCandidate = {
 };
 
 export type DownloadSearchResult = {
-  source: string;
   query: string;
   target: { title: string; authors: string[] };
   candidates: DownloadSearchCandidate[];
+  cooldownSeconds: number;
+  partial: boolean;
 };
 
 export type SplitCandidate = {
@@ -414,8 +414,8 @@ export const saveCommentary = (
 export const getAcquisition = (id: string): Promise<AcquisitionMeta> =>
   apiFetch<AcquisitionMeta>(`/novels/${encodeURIComponent(id)}/acquisition`);
 
-export const getDownloadSources = (): Promise<{ sources: DownloadSourceInfo[] }> =>
-  apiFetch<{ sources: DownloadSourceInfo[] }>('/download-sources');
+export const getDownloadCapabilities = (): Promise<{ searchable: boolean }> =>
+  apiFetch<{ searchable: boolean }>('/download-capabilities');
 
 export const getSplitReport = (id: string): Promise<SplitReportData> =>
   apiFetch<SplitReportData>(`/novels/${encodeURIComponent(id)}/split/report`);
@@ -430,12 +430,12 @@ export const uploadRaw = (id: string, file: File, overwrite: boolean): Promise<u
   });
 };
 
-export const downloadNovel = (id: string, payload: { source: string; url?: string }): Promise<AcquisitionMeta> =>
+export const downloadNovel = (id: string, payload: { url: string }): Promise<AcquisitionMeta> =>
   apiFetch(`/novels/${encodeURIComponent(id)}/download`, jsonInit('POST', payload));
 
 export const searchDownloadVersions = (
   id: string,
-  payload: { source: string; query: string },
+  payload: { query: string },
 ): Promise<DownloadSearchResult> =>
   apiFetch<DownloadSearchResult>(`/novels/${encodeURIComponent(id)}/download/search`, jsonInit('POST', payload));
 

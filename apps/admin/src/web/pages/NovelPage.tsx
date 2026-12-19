@@ -8,7 +8,6 @@ import {
   Input,
   InputNumber,
   Progress,
-  Select,
   Space,
   Table,
   Tag,
@@ -21,7 +20,6 @@ import type { SplitPolicy } from '@webnovel/schema';
 import type {
   AcquisitionMeta,
   DownloadProgress,
-  DownloadSourceInfo,
   RawCleanReport,
   SplitCandidate,
   SplitJudgment,
@@ -32,8 +30,8 @@ import {
   downloadNovel,
   getAcquisition,
   getBook,
+  getDownloadCapabilities,
   getDownloadProgress,
-  getDownloadSources,
   getSplitReport,
   saveExclusions,
   splitNovel,
@@ -140,15 +138,6 @@ const ActionErrorNotice = ({ error }: { error: unknown }) => {
   return <Alert type="error" showIcon title="输入有误" description={error instanceof Error ? error.message : String(error)} />;
 };
 
-const SOURCE_LABELS: Record<string, string> = {
-  qishuxia: '奇书网（整本 TXT）',
-  manual: '手动上传',
-  qidian: '起点官方页（旧记录）',
-};
-
-const sourceLabel = (source: string, sources: DownloadSourceInfo[]): string =>
-  sources.find((item) => item.id === source)?.label ?? SOURCE_LABELS[source] ?? source;
-
 const cleanSummary = (clean: RawCleanReport | null | undefined): string => {
   if (!clean) return '尚无清洗记录';
   const parts = [`删除噪声行 ${clean.counts.droppedLines}`, `规范化标题 ${clean.counts.headingNormalized}`];
@@ -170,11 +159,9 @@ const ACQUISITION_STATUS_LABELS: Record<string, string> = {
 const AcquisitionPanel = ({
   meta,
   error,
-  sources,
 }: {
   meta: AcquisitionMeta | null;
   error: unknown;
-  sources: DownloadSourceInfo[];
 }) => {
   if (error) {
     if (isMissingCorpus(error)) return null;
@@ -183,19 +170,7 @@ const AcquisitionPanel = ({
   if (!meta) return <Alert type="info" showIcon title="正在读取获取状态…" />;
   const sourceFileName = meta.sourceFileName?.trim() ?? '';
   const detailItems = [
-    { key: 'source', label: '来源', children: sourceLabel(meta.source, sources) },
     ...(sourceFileName === '' ? [] : [{ key: 'sourceFileName', label: '原始文件名', children: sourceFileName }]),
-    {
-      key: 'sourceUrl',
-      label: '来源页面',
-      children: meta.sourceUrl ? (
-        <a href={meta.sourceUrl} target="_blank" rel="noreferrer">
-          {meta.sourceUrl}
-        </a>
-      ) : (
-        '—'
-      ),
-    },
     { key: 'clean', label: '清洗结果', children: cleanSummary(meta.clean) },
     { key: 'time', label: '处理时间', children: formatTime(meta.fetchedAt) },
   ];
@@ -376,8 +351,7 @@ export const NovelPage = ({ id }: { id: string }) => {
   const [metaError, setMetaError] = useState<unknown>(null);
   const [report, setReport] = useState<SplitReportData | null>(null);
   const [reportError, setReportError] = useState<unknown>(null);
-  const [downloadSources, setDownloadSources] = useState<DownloadSourceInfo[]>([]);
-  const [downloadSourceId, setDownloadSourceId] = useState('');
+  const [canSearchDownloads, setCanSearchDownloads] = useState(true);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
   const [nextStep, setNextStep] = useState<'split' | 'annotate' | null>(null);
@@ -427,13 +401,9 @@ export const NovelPage = ({ id }: { id: string }) => {
 
   useEffect(() => {
     let cancelled = false;
-    getDownloadSources()
+    getDownloadCapabilities()
       .then((result) => {
-        if (cancelled) return;
-        setDownloadSources(result.sources);
-        if (result.sources.length > 0) {
-          setDownloadSourceId((previous) => (previous !== '' ? previous : (result.sources[0]?.id ?? '')));
-        }
+        if (!cancelled) setCanSearchDownloads(result.searchable);
       })
       .catch((requestError: unknown) => {
         if (!cancelled) setActionError(requestError);
@@ -510,18 +480,13 @@ export const NovelPage = ({ id }: { id: string }) => {
   };
 
   const handleDownload = async (targetUrl: string): Promise<void> => {
-    const selectedSource = downloadSourceId !== '' ? downloadSourceId : (downloadSources[0]?.id ?? '');
     const url = targetUrl.trim();
-    if (selectedSource === '') {
-      setActionError(new Error('当前没有可用的下载来源'));
-      return;
-    }
     if (url === '') {
       setActionError(new Error('请填写书籍页 URL'));
       return;
     }
     await runAction('download', async () => {
-      const result = await downloadNovel(id, { source: selectedSource, url });
+      const result = await downloadNovel(id, { url });
       return {
         message: `下载并清洗完成：${result.reason}（${cleanSummary(result.clean)}）。`,
         nextStep: 'split',
@@ -578,8 +543,6 @@ export const NovelPage = ({ id }: { id: string }) => {
     }
   };
 
-  const selectedSource = downloadSourceId !== '' ? downloadSourceId : (downloadSources[0]?.id ?? '');
-  const selectedSourceInfo = downloadSources.find((source) => source.id === selectedSource);
   const progress = downloadProgress
     ? {
         percent: PHASE_PERCENT[downloadProgress.phase] ?? 20,
@@ -624,33 +587,20 @@ export const NovelPage = ({ id }: { id: string }) => {
 
       {!(meta === null && isMissingCorpus(metaError)) ? (
         <Card title="获取与样本状态">
-          <AcquisitionPanel meta={meta} error={metaError} sources={downloadSources} />
+          <AcquisitionPanel meta={meta} error={metaError} />
         </Card>
       ) : null}
 
       <div id="download-section" className="stack">
         <Card title={downloadLabel}>
           <Typography.Paragraph type="secondary">
-            优先按书名搜索非官方来源的整本 TXT 候选，确认后再下载并自动清洗；也可展开手动填写书籍页链接或直接上传本地 TXT。
+            优先按书名搜索可下载的整本 TXT 候选，确认后再下载并自动清洗；也可展开手动填写书籍页链接或直接上传本地 TXT。
           </Typography.Paragraph>
           <div className="stack">
-            <div className="stack">
-              <Typography.Text>来源</Typography.Text>
-              {downloadSources.length > 1 ? (
-                <Select
-                  value={selectedSource}
-                  onChange={(value) => setDownloadSourceId(value)}
-                  options={downloadSources.map((source) => ({ value: source.id, label: source.label }))}
-                />
-              ) : (
-                <Typography.Text>{downloadSources[0]?.label ?? '尚无可用下载来源'}</Typography.Text>
-              )}
-            </div>
             <DownloadSearchPanel
               bookId={id}
               bookTitle={title ?? ''}
-              sourceId={selectedSource}
-              searchable={selectedSourceInfo?.searchable === true}
+              searchable={canSearchDownloads}
               hasLocalCorpus={meta !== null}
               disabled={busy !== null}
               downloadLabel={downloadLabel}

@@ -7,7 +7,6 @@ import { ErrorNotice } from '../ErrorNotice.tsx';
 type DownloadSearchPanelProps = {
   bookId: string;
   bookTitle: string;
-  sourceId: string;
   searchable: boolean;
   hasLocalCorpus: boolean;
   disabled: boolean;
@@ -20,18 +19,23 @@ type SearchResultView = {
   candidates: DownloadSearchCandidate[];
 };
 
-const SEARCH_COOLDOWN_SECONDS = 30;
-
 const candidateColumns: TableProps<DownloadSearchCandidate>['columns'] = [
-  { title: '书名', dataIndex: 'title', key: 'title', width: 180 },
-  { title: '作者', dataIndex: 'author', key: 'author', width: 130, render: (value: string) => value || '—' },
-  { title: '分类', dataIndex: 'category', key: 'category', width: 110, render: (value: string) => value || '—' },
+  { title: '书名', dataIndex: 'title', key: 'title', width: 170 },
+  {
+    title: '来源',
+    dataIndex: 'sourceLabel',
+    key: 'sourceLabel',
+    width: 96,
+    render: (value: string) => <Tag>{value}</Tag>,
+  },
+  { title: '作者', dataIndex: 'author', key: 'author', width: 120, render: (value: string) => value || '—' },
+  { title: '分类', dataIndex: 'category', key: 'category', width: 104, render: (value: string) => value || '—' },
   { title: '最新章节', dataIndex: 'latestChapter', key: 'latestChapter', ellipsis: true, render: (value: string) => value || '—' },
-  { title: '更新时间', dataIndex: 'updatedAt', key: 'updatedAt', width: 90, render: (value: string) => value || '—' },
+  { title: '更新时间', dataIndex: 'updatedAt', key: 'updatedAt', width: 84, render: (value: string) => value || '—' },
   {
     title: '匹配',
     key: 'match',
-    width: 150,
+    width: 140,
     render: (_, candidate) => (
       <Space size={4} wrap>
         {candidate.titleMatch ? <Tag color="success">书名一致</Tag> : null}
@@ -53,7 +57,6 @@ const mismatchText = (candidate: DownloadSearchCandidate): string => {
 export const DownloadSearchPanel = ({
   bookId,
   bookTitle,
-  sourceId,
   searchable,
   hasLocalCorpus,
   disabled,
@@ -63,10 +66,11 @@ export const DownloadSearchPanel = ({
   const [query, setQuery] = useState(bookTitle);
   const [result, setResult] = useState<SearchResultView | null>(null);
   const [target, setTarget] = useState<DownloadSearchResult['target'] | null>(null);
-  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<unknown>(null);
   const [emptyQuery, setEmptyQuery] = useState<string | null>(null);
+  const [partialNotice, setPartialNotice] = useState(false);
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
   const [cooldownNow, setCooldownNow] = useState(() => Date.now());
   const [confirmCandidate, setConfirmCandidate] = useState<DownloadSearchCandidate | null>(null);
@@ -76,10 +80,11 @@ export const DownloadSearchPanel = ({
     setQuery(bookTitle);
     setResult(null);
     setTarget(null);
-    setSelectedBookId(null);
+    setSelectedKey(null);
     setSearching(false);
     setSearchError(null);
     setEmptyQuery(null);
+    setPartialNotice(false);
     setCooldownUntil(null);
     setConfirmCandidate(null);
     setManualUrl('');
@@ -99,7 +104,7 @@ export const DownloadSearchPanel = ({
     if (cooldownUntil !== null && cooldownSeconds === 0) setCooldownUntil(null);
   }, [cooldownSeconds, cooldownUntil]);
 
-  const selectedCandidate = result?.candidates.find((candidate) => candidate.bookId === selectedBookId) ?? null;
+  const selectedCandidate = result?.candidates.find((candidate) => candidate.key === selectedKey) ?? null;
   const staleResult = result !== null && (searchError !== null || emptyQuery !== null);
 
   const executeSearch = async (): Promise<void> => {
@@ -112,25 +117,28 @@ export const DownloadSearchPanel = ({
     setSearching(true);
     setSearchError(null);
     setEmptyQuery(null);
-    setSelectedBookId(null);
+    setSelectedKey(null);
+    setPartialNotice(false);
     try {
-      const response = await searchDownloadVersions(bookId, { source: sourceId, query: trimmed });
+      const response = await searchDownloadVersions(bookId, { query: trimmed });
       setTarget(response.target);
+      setPartialNotice(response.partial);
+      setCooldownUntil(response.cooldownSeconds > 0 ? Date.now() + response.cooldownSeconds * 1000 : null);
       if (response.candidates.length === 0) {
+        setResult(null);
         setEmptyQuery(response.query);
       } else {
         setResult({ query: response.query, candidates: response.candidates });
         const exact = response.candidates.filter((candidate) => candidate.titleMatch && candidate.authorMatch);
-        setSelectedBookId(exact.length === 1 ? (exact[0]?.bookId ?? null) : null);
+        setSelectedKey(exact.length === 1 ? (exact[0]?.key ?? null) : null);
       }
-      setCooldownUntil(Date.now() + SEARCH_COOLDOWN_SECONDS * 1000);
     } catch (error) {
       setSearchError(error);
       if (error instanceof ApiError && error.code === '1008') {
         const retry = error.data?.retryAfterSeconds;
-        setCooldownUntil(Date.now() + (retry ?? SEARCH_COOLDOWN_SECONDS) * 1000);
+        setCooldownUntil(Date.now() + (retry ?? 30) * 1000);
       } else {
-        setCooldownUntil(Date.now() + SEARCH_COOLDOWN_SECONDS * 1000);
+        setCooldownUntil(null);
       }
     } finally {
       setSearching(false);
@@ -155,10 +163,9 @@ export const DownloadSearchPanel = ({
               <Input
                 value={manualUrl}
                 onChange={(event) => setManualUrl(event.target.value)}
-                placeholder="https://www.qishuxia.com/book/..."
+                placeholder="粘贴书籍页链接"
                 aria-label="书籍页 URL"
               />
-              <Typography.Text type="secondary">例如 https://www.qishuxia.com/book/181483/</Typography.Text>
               <div>
                 <Button
                   onClick={() => void onDownload(manualUrl.trim())}
@@ -188,9 +195,7 @@ export const DownloadSearchPanel = ({
               placeholder="输入书名或作者"
               aria-label="搜索书名或作者"
             />
-            <Typography.Text type="secondary">
-              默认使用当前书名，可改为作者名；站内搜索有 30 秒间隔。
-            </Typography.Text>
+            <Typography.Text type="secondary">默认使用当前书名，可改为作者名。</Typography.Text>
           </div>
           <Space wrap size={8} align="center">
             <Button
@@ -206,6 +211,9 @@ export const DownloadSearchPanel = ({
             ) : null}
           </Space>
           {searchError ? <ErrorNotice title="搜索失败" error={searchError} /> : null}
+          {partialNotice && searchError === null ? (
+            <Alert type="info" showIcon title="部分搜索源暂不可用" description="已显示当前可用来源的搜索结果。" />
+          ) : null}
           {emptyQuery && searchError === null ? (
             <Alert
               type="info"
@@ -220,17 +228,17 @@ export const DownloadSearchPanel = ({
                 {staleResult ? `上次搜索（${result.query}）` : `搜索结果（${result.query}）：${result.candidates.length} 条`}
               </Typography.Text>
               <Table<DownloadSearchCandidate>
-                rowKey="bookId"
+                rowKey="key"
                 columns={candidateColumns}
                 dataSource={result.candidates}
                 rowSelection={{
                   type: 'radio',
-                  selectedRowKeys: selectedBookId !== null ? [selectedBookId] : [],
-                  onChange: (keys) => setSelectedBookId(keys.length > 0 ? String(keys[0]) : null),
+                  selectedRowKeys: selectedKey !== null ? [selectedKey] : [],
+                  onChange: (keys) => setSelectedKey(keys.length > 0 ? String(keys[0]) : null),
                 }}
                 pagination={false}
                 size="small"
-                scroll={{ x: 760 }}
+                scroll={{ x: 820 }}
               />
               <div className="row-between">
                 <Typography.Text type="secondary" className="small">
