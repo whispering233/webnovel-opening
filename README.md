@@ -26,14 +26,14 @@
 ## 数据流
 
 ```text
-外部来源：起点榜单/官方页（仅元数据）· DaoSearch API · qishuxia 搜索候选/整本 TXT · 人工导入
+外部来源：起点榜单/官方页（仅元数据）· DaoSearch API · qishuxia 搜索候选/整本 TXT · nhf2tj 章节页前 30 章前缀（手动 URL）· 人工导入
         │ data:sources / data:ranks / data:books / data:enrich
         ▼
 data/library/{platforms,authors,ranks,books}.json   事实源（入库）
         ▲
-        │ data:download：来源适配器取原始文档 → raw 清洗管线（.source 保留原件）
+        │ data:download：来源适配器取原始文档或前缀文本 → raw 清洗管线（.source 保留原件或前缀）
         ▼
-data/raw-novel/{slug}.source · {slug}.txt · {slug}.meta.json   原件 / 清洗底稿 / 本地状态（不入库）
+data/raw-novel/{slug}.source · {slug}.txt · {slug}.meta.json   原件或前缀 / 清洗底稿 / 本地状态（不入库）
         │ data:split：只取开头连续前缀 → 切章 → 判据 → 样本（30 章 OR ≥100000 字）→ 派生指标
         ▼
 data/preprocess-novel/{slug}/{01..30}.txt + _report.json   切章产物（不入库）
@@ -76,7 +76,7 @@ pnpm --filter ./apps/admin build             # 本地构建（不部署）
 
 自测（全部离线）：`pnpm data:check:test`、`pnpm data:split:test`、`pnpm data:collect:test`、`pnpm data:raw:test`、`pnpm data:download:test`、`pnpm data:annotate:test`、`pnpm --filter ./apps/web test`、`pnpm --filter ./apps/admin test`、`pnpm gate:test`。
 
-采集只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认限速 20 次/分，手动单次运行。起点官方页只读元数据，不抓取章节正文；非官方渠道整本 TXT 只落本机 `data/raw-novel/`（不入库、不进静态产物），经 raw 清洗管线后只对开头连续前缀切章与判据。后台正文获取支持经来源适配器搜索候选（奇书网搜索间隔至少 30 秒，人工选择确认后才下载），并保留手动 URL 与上传 TXT 兜底。
+采集与正文获取只经真实无头浏览器，不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认限速 20 次/分，手动单次运行。起点官方页只读元数据，不抓取章节正文；非官方渠道整本 TXT 或章节页来源的开头前缀文本只落本机 `data/raw-novel/`（不入库、不进静态产物），经 raw 清洗管线后只对开头连续前缀切章与判据。后台正文获取支持经来源适配器搜索候选（奇书网搜索间隔至少 30 秒，人工选择确认后才获取；年后小说网仅手动 URL，按前 30 章前缀获取），页面统一为「获取正文」文案，并保留手动 URL 与上传 TXT 兜底。
 
 配置：`.env.local`（不入库）保存 `DAO_SEARCH_API_KEY`；`DAO_SEARCH_USER_AGENT` 需写明工具名（建议 `webnovel-opening-research/0.1`），`DAO_SEARCH_BASE_URL` 默认 `https://daosearch.io/api/v1`；浏览器路径可用 `COLLECT_BROWSER_PATH` 覆盖。`.env.example` 只放占位名。
 
@@ -90,7 +90,7 @@ packages/
 ├── schema/    Zod schema + 类型 + data:check 校验
 └── ui/        共享版式 token（tokens.css）
 data/
-├── raw-novel/            原始字节 .source、清洗底稿 .txt 与 {slug}.meta.json（不入库）
+├── raw-novel/            原始字节或前缀文本 .source、清洗底稿 .txt 与 {slug}.meta.json（不入库）
 ├── preprocess-novel/     切章产物与 _report.json（不入库）
 └── library/              唯一事实源（入库）
 scripts/                  切章、校验、采集、下载、草稿校验、门禁的 CLI
@@ -115,7 +115,7 @@ docs/                     设计文档，入口见 docs/docs-map.md
 | 项 | 现状 |
 | :--- | :--- |
 | CI / 站点 | `ci.yml` 三 job 绿；站点已发布，产物不含原文 |
-| 数据管线 | DaoSearch 来源/元数据、起点榜单采集、非官方整本 TXT 获取与 raw 清洗、切章前缀判据/派生指标、草稿校验导入均可用 |
+| 数据管线 | DaoSearch 来源/元数据、起点榜单采集、非官方整本 TXT 或章节页前缀获取与 raw 清洗、切章前缀判据/派生指标、草稿校验导入均可用 |
 | 本机后台 | 一级导航「榜单 / 书目 / 数据体检」与单书工作区五页 Tabs（元数据 / 正文获取与切章 / 标注工作台 / 单书评述 / 草稿审核）；书目列表统一承载书目/正文获取/批注入口（单行表格、`sampleStage` 六态徽标、标注完成度与图标操作）；榜单页按平台分组的平台多榜、按周期（月/日/周/当前快照）选择期号、期号记忆、整期手动录入表单、采集与差异确认；按书历史榜单筛选与手写 SVG 名次曲线/可展开数据明细；静态站单书页名次曲线按榜单分节；书目/榜单写入自动绑定已有书目（只补空、冲突交体检）；书目删除（本机产物清理、榜单解绑、引用阻断）；单书正文获取与切章页切章文案统一；正文搜索候选下载与手动 URL/上传兜底；单书 enrich 与数据体检；紧凑书目编辑与只读标识 ID；双态手动暗色模式；仅绑定 127.0.0.1，单次操作全部页内闭环；Ant Design v6 控件、标注页固定两栏（≈7:3）章节全文 + sticky 批注面板、章号平铺选择器与字号工具栏（默认 18px、14–28px 可调并记忆）、选区信息置顶与选中自动展开、raw 清洗、切章书名页眉告警静默与页面文案清理已落地 |
 | 榜单配置 | 11 平台 43 个已登记榜（`platforms.json.boards` 手工维护；起点月票榜支持历史月份，起点畅销榜/阅读指数榜/签约新书榜按当前快照采集；所有已登记榜可手动录入，其余平台按核实结果扩展，不可采集且无快照的榜为空态展示） |
 | 榜单快照 | 2025-01..2026-11 共 23 期 × top100（起点月票榜，2300 条） |

@@ -14,13 +14,13 @@
 | `pnpm data:check:test` | 数据校验自测 |
 | `pnpm data:collect:test` | 采集 / DaoSearch / 作者与标题归属自测（全离线） |
 | `pnpm data:raw:test` | raw 清洗纯函数、规则、编码探测与幂等性自测（全离线） |
-| `pnpm data:download:test` | 非官方来源整本 TXT 获取、raw 清洗规则与本地状态文件自测（全离线） |
+| `pnpm data:download:test` | 非官方来源整本 TXT 或章节页前缀获取、raw 清洗规则与本地状态文件自测（全离线） |
 | `pnpm data:annotate:import --book <id> --file <draft.json>` | 校验并导入外部标注草稿到 `.data/annotation-drafts/`（不写事实源） |
 | `pnpm data:annotate:test` | 标注草稿校验、坐标换算与导入 CLI 自测（全离线） |
 | `pnpm --filter ./apps/web test` | 静态站累计坐标渲染与 H1/H2/H3 纯函数自测 |
 | `pnpm --filter ./apps/admin test` | 后台服务与管道 API 集成测试（临时目录，不碰真实事实源） |
 | `pnpm data:sources` / `pnpm data:enrich --book <id>` | DaoSearch 平台字典同步 / 元数据补齐 |
-| `pnpm data:download --book <id> ...` | 非官方来源整本 TXT 获取或人工导入并清洗（本机，不入库） |
+| `pnpm data:download --book <id> ...` | 非官方来源整本 TXT 或章节页前缀获取/人工导入并清洗（本机，不入库） |
 | `pnpm --filter ./apps/admin serve` | 启动后台 Hono 服务（仅绑定 `127.0.0.1:4322`） |
 | `pnpm --filter ./apps/admin dev` | 启动后台前端开发服务器（仅绑定 `127.0.0.1:5173`，`/api` 代理到 4322） |
 | `pnpm --filter ./apps/admin build` / `preview` | 构建 / 预览后台前端（本地工具，不部署） |
