@@ -156,9 +156,9 @@
 
 该接口只写语料目录与本地状态文件（标记为待切章的 `unqualified`，原因如「已上传，待切章」），不写事实源；成功才原子替换上一版 `.source` / `.txt` / meta，失败保留上一版可用文件。落盘后才能调用 `POST /novels/{id}/split`。上传文件走通用清洗 profile。
 
-## GET /download-sources
+## GET /download-capabilities
 
-列出来源适配器注册表中的网页下载来源（不含人工上传）：`data`：`{ sources: [{ id, label, searchable }] }`。`searchable` 表示该适配器实现了可选 `search` 能力；当前仅 `qishuxia`（`searchable: true`）；后台页面只读展示或下拉、以及是否展示搜索区均以此为准。
+查询后台下载能力，不返回来源 id、展示名或来源列表：`data`：`{ searchable: boolean }`。`searchable` 表示注册表中至少存在一个实现可选 `search` 能力的来源适配器；后台页面据此决定是否展示搜索区，不展示来源范围或来源选择。
 
 ## GET /novels/{id}/acquisition
 
@@ -166,52 +166,55 @@
 
 `data`：`{ bookId, source, sourceUrl, fetchedAt, sourceFileName, sourceSha256, rawFileName, rawSha256, clean: { ruleVersion, profileId, encoding, detectedBy, counts: { droppedLines, inlineRemovedChars, headingNormalized }, ruleHits: [{ id, hits }] } | null, status, reason, attempts }`；`attempts` 元素为 `{ at, action, source, outcome, status, reason }`（与 `docs/design/10-pipeline.md` §10.4 一致）。`rawSha256` 是清洗后工作底稿 `{id}.txt` 的哈希；`sourceSha256` 是原始 `.source` 的哈希；历史本地 meta 缺少 `clean` 或 `sourceSha256` 时读取方按缺省值处理。
 
+- `source`、`sourceUrl` 与 `attempts[].source` 为本地审计字段，后台页面不展示；新写入的 `reason` 与 `attempts[].reason` 为用户可读且不含站点名，读取历史 meta 时服务端对展示用 `reason` 做兜底脱敏。
 - `status` 为 `qualified` 或 `unqualified`；`reason` 说明样本合格或不合格原因（不足 30 章**且**未达 100000 字、切章判据失败、下载失败、待切章等）；切章判据失败时以中文判据名、实际值与阈值记录。
 - 文件不存在返回 1003，`data.hint` 为自然语言提示（先获取/上传并切章），不含 CLI 命令；页面不以红色错误渲染该状态。
 
 ## POST /novels/{id}/download
 
-通过来源适配器下载整本 TXT 并运行 raw 清洗管线；等价于 CLI 的 `pnpm data:download`。成功才原子替换 `.source`、`.txt` 与 meta；失败保留上一版可用文件并更新尝试记录。
+按书籍页 URL 自动匹配来源适配器下载整本 TXT 并运行 raw 清洗管线；等价于 CLI 的 `pnpm data:download`。成功才原子替换 `.source`、`.txt` 与 meta；失败保留上一版可用文件并更新尝试记录。
 
 | 字段 | 说明 |
 | :--- | :--- |
-| `source` | 来源适配器 id（当前 `qishuxia`）/ `manual`（等价本地上传，详见 `POST /novels/{id}/raw`）；来源注册表未声明的 id 返回 1001 |
-| `url` | `source` 为网页适配器时必填，传入书籍页 URL（当前 qishuxia 书籍页） |
-| `file` | `manual` 或人工兜底时的本地 txt（JSON 中为路径或 multipart 字段） |
+| `url` | 必填，书籍页 URL；后端按各适配器的 URL 匹配规则自动路由到唯一来源适配器，无法匹配返回 1001（通用输入提示，不含来源名） |
 
+- 请求体仅接受 JSON 的 `url` 字段，不再接受 `multipart/form-data`、`source` 或 `manual` 标记（多余字段忽略）；人工上传走 `POST /novels/{id}/raw`，人工本地导入走 CLI `--from`。
 - 起点官方页不抓取章节正文；不提供起点官方章节抓取来源。适配器通过真实无头浏览器打开书籍页、识别下载链接（当前 qishuxia 经浏览器下载整本 TXT），失败返回 1007。
 - 红线：非官方整本 TXT 只落本机 `data/raw-novel/`（不入库、不进静态产物）；不提供绕过登录/付费墙的抓取能力；样本只取从第 1 章起连续覆盖样本的前缀。
 - 成功返回 `data`：与 `GET /novels/{id}/acquisition` 相同结构（此时 `status` 可能仍为 `unqualified`，需再切章判定样本）。
-- 外部站点不可用/结构变化返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间；`data.reason` 给出具体失败原因。
+- 外部站点不可用/结构变化返回 1007；额度或速率受限返回 1008，`data.retryAfterSeconds` 给出建议等待时间；`data.reason` 给出具体失败原因但不含站点名。
 
 ## POST /novels/{id}/download/search
 
-通过来源适配器的可选 `search` 能力按关键词搜索候选下载版本（当前 qishuxia 经真实无头浏览器填写表单、点击搜索按钮并等待结果列表渲染后读取 DOM）。不写事实源，不下载文件、不写语料目录。
+聚合注册表中所有具备可选 `search` 能力的来源适配器，按关键词并行搜索候选下载版本（各适配器经真实无头浏览器等自身方式取得结果）。不写事实源，不下载文件、不写语料目录。
 
 | 字段 | 必选 | 说明 |
 | :--- | :--- | :--- |
-| source | 是 | 来源适配器 id；来源未声明或不支持搜索返回 1001 |
 | query | 是 | 非空搜索词（书名或作者），去空白后 1–100 字 |
 
-`data`：`{ source, query, target: { title, authors }, candidates: [{ bookId, bookUrl, title, author, category, latestChapter, updatedAt, titleMatch, authorMatch }] }`。
+`data`：`{ query, target: { title, authors }, candidates: [{ key, sourceLabel, bookId, bookUrl, title, author, category, latestChapter, updatedAt, titleMatch, authorMatch }], cooldownSeconds, partial }`。
 
-- `target` 为当前书目书名与作者名列表；`titleMatch` / `authorMatch` 为候选与当前书目去掉首尾空白、不区分大小写后的精确比较；`candidates` 按 `bookId` 去重并保持站点结果顺序；`category` 去掉站点方括号；`bookUrl` 归一为绝对 `https://www.qishuxia.com/book/{id}/`；`updatedAt` 原样保留站点 `MM-DD` 文本不做日期解析；`latestChapter` 缺失为空串。
-- 结果列表容器存在但 0 行 → 成功返回 `candidates: []`；容器缺失或提取不到预期节点 → 1007。
-- 书目不存在返回 1002；参数非法或来源不支持搜索返回 1001；浏览器/外部站点不可用或结果页结构异常返回 1007（`data.reason` 给出具体失败原因）。
-- 服务端进程内全局单飞 + 30 秒冷却：从实际发起浏览器搜索起算，失败也计入冷却；冷却中或已有搜索进行中返回 1008，`data.retryAfterSeconds` 为建议等待秒数（≥1）。站点自身返回「两次搜索的间隔时间不得少于 30 秒」提示时也映射为 1008，`data.retryAfterSeconds` 取剩余等待秒数（上限 30）。
+- `target` 为当前书目书名与作者名列表；`titleMatch` / `authorMatch` 为候选与当前书目去掉首尾空白、不区分大小写后的精确比较。
+- 候选全部保留、不跨源合并；每个适配器内部按书号去重并保持来源内顺序；排序为「书名+作者均匹配」优先，其后书名匹配、作者匹配、未匹配，同档保持适配器注册顺序与来源内顺序。
+- `key` 为候选唯一标识（含来源维度），前端只用于行标识与单选，不展示；`sourceLabel` 为候选列表展示的来源标签（如「奇书网」），**来源标签只在候选列表展示**；`bookUrl` 为来源可下载书籍页地址；`category` 去掉来源方括号；`updatedAt` 原样保留来源文本不做日期解析；`latestChapter` 缺失为空串。
+- 注册表中没有任何可搜索适配器时返回 1001（通用提示，不含来源名）；页面由 `GET /download-capabilities` 的 `searchable: false` 隐藏搜索区。
+- 并行与冷却：每个适配器按自身声明独立维护单飞与冷却（实现 `search` 必须声明 `searchCooldownMs`；qishuxia 为 30 秒，从实际发起搜索起算，失败也计入冷却）；只查询当前可搜索且未冷却的适配器。冷却状态为服务端进程内状态、按适配器 id 维护、跨书共享、进程重启清零。
+- 至少一个适配器正常完成（含 0 结果）→ 返回 200；存在被跳过（冷却/单飞）或失败的适配器时 `partial: true`，页面展示中性提示（不含站点名）；`cooldownSeconds` 为距离下一次至少一个可搜索适配器可用的最短剩余秒数（≥0），前端据此倒计时；不同冷却时长下再次搜索仍可能返回 `partial: true`。
+- 全部可搜索适配器都不可用时：全部处于冷却/单飞/限流返回 1008，`data.retryAfterSeconds` 取各适配器剩余等待秒数的最小值（≥1）；否则返回 1007，`data.reason` 取首个失败适配器的具体原因（不含站点名）。1007 不带冷却字段；因失败已计入冷却，冷却期内立即重试会按规则返回 1008。
+- 结果容器存在但 0 行 → 视为正常完成并返回 `candidates: []`；容器缺失或提取不到预期节点 → 该适配器失败。书目不存在返回 1002；参数非法返回 1001。适配器以结构化错误区分限流（`rate-limit`，可带 `retryAfterSeconds`）与不可用（`unavailable`），服务端不靠错误文案正则判定；对外 `reason` 为不含站点名的用户可读原因。
 - 候选确认后仍由 `POST /novels/{id}/download` 传入候选 `bookUrl` 执行下载与清洗。
 
 ## GET /novels/{id}/download/progress
 
 读取后台当前进程内该书的下载与清洗进度，供页面阶段提示轮询；仅内存状态，不落盘、不属于事实源。同步 `POST /novels/{id}/download` 执行期间可读取阶段；空闲或进程重启后返回 `phase: "idle"`、`active: false`。
 
-`data`：`{ active, phase, message, source, startedAt, updatedAt }`。
+`data`：`{ active, phase, message, startedAt, updatedAt }`。
 
 | 字段 | 说明 |
 | :--- | :--- |
 | `phase` | `idle` / `preparing` / `book-page` / `downloading` / `cleaning` / `writing` / `done` / `failed` |
-| `message` | 当前阶段的中文状态说明 |
-| `source` / `startedAt` / `updatedAt` | 来源适配器 id 与时间戳；空闲时为 `null` |
+| `message` | 当前阶段的通用中文状态说明，不含站点名 |
+| `startedAt` / `updatedAt` | 时间戳；空闲时为 `null` |
 
 ## GET /novels/{id}/chapter/{no}
 

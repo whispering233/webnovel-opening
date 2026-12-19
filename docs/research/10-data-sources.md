@@ -258,7 +258,7 @@ pnpm data:sources                          # 同步 DaoSearch /sources → platf
 pnpm data:enrich --book <slug>             # DaoSearch 核心元数据/metrics 补齐与归因链接
 pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
 pnpm data:books --from-rank "书名" --slug <slug>
-pnpm data:download --book <slug> --source qishuxia --url <bookUrl>
+pnpm data:download --book <slug> --url <bookUrl>          # 按 URL 自动匹配来源适配器；--source qishuxia 可选强制指定
 pnpm data:download --book <slug> --from <local.txt>
 pnpm data:split --book <slug>
 pnpm data:annotate:import --book <slug> --file <draft.json>   # 外部草稿校验导入

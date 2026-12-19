@@ -19,7 +19,7 @@ pnpm data:enrich --book <id>                  # DaoSearch 元数据/metrics/归�
 pnpm data:ranks --board <id> [--period <期号|期号区间>]   # 榜单快照（month YYYY-MM / day YYYY-MM-DD / week YYYY-Www；rolling/unknown 省略）
 pnpm data:ranks:bind                          # 一次性回填已有书目与榜单空 bookId 绑定
 pnpm data:books --from-rank "<书名>" --slug <id>
-pnpm data:download --book <id> --source qishuxia --url <url>
+pnpm data:download --book <id> --url <url>      # 按 URL 自动匹配来源适配器；--source <id> 可选强制指定
 pnpm data:download --book <id> --from <local.txt>
 pnpm data:clean --book <id>                   # 用 .source 重跑 raw 清洗（规则升级/审计）
 pnpm data:split --book <id> [--raw <path>]    # 只读清洗后 UTF-8 底稿；切章 + _report.json
@@ -40,7 +40,7 @@ pnpm --filter ./apps/admin dev                # 后台 Vite，仅 127.0.0.1:5173
 - 切章与判据只作用于从第 1 章起连续覆盖样本所需的前缀（30 章 OR ≥100000 非空白字，跨线章完整）；样本之后的尾部保留在工作底稿中但不参与判据。切章报告对首个章节标题前的书名页眉行不触发区间外告警，其余区间外字符仍告警并列出最多 5 条行号与原文片段（文案不含内部字段名）。
 - 榜单绑定与删除：`rank_record.bookId` 由统一自动绑定规则维护——书目保存/新建（`PUT /books/{id}`、`data:books --from-rank`）与榜单采集/手动录入写入后自动回填同 `(platformId, platformBookId)` 的空 `bookId`，只补空不覆盖非空，多书目/不一致/悬空冲突跳过交体检，书目换键先清旧绑定再回填；读取与 `data:check` 只读；另提供 `pnpm data:ranks:bind` 一次性回填。`from-rank` 命中已有同平台书目返回 `linked` 且不覆盖书目；删除书目需清理该书本机语料/切章产物/规则暂存/标注草稿，榜单历史保留且仅置空 `bookId`，`authors.json` 保留；其他 Markdown 引用该书或所属观测时拒绝删除（1005）。
 - 采集只经真实无头浏览器（整本 TXT 也经浏览器下载取得），不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright。默认限速 20 次/分，手动单次运行。
-- 后台正文获取可经来源适配器搜索候选（当前 qishuxia 站内搜索，真实无头浏览器填表提交；两次搜索至少间隔 30 秒，服务端全局冷却与单飞），候选须人工选择并确认后才复用下载/清洗；保留手动 URL 与上传 TXT 兜底。
+- 后台正文获取可经来源适配器搜索候选：服务端并行聚合所有可搜索适配器，按适配器独立冷却与单飞（当前 qishuxia 站内搜索经真实无头浏览器填表提交，两次搜索至少间隔 30 秒）；候选表显示来源标签（如「奇书网」），来源只在候选列表展示；候选须人工选择并确认后才复用下载/清洗；保留手动 URL（按 URL 自动匹配适配器）与上传 TXT 兜底。
 - 榜单周期模型：`month` 期号 `YYYY-MM`、`day` 期号 `YYYY-MM-DD`、`week` 期号 `YYYY-Www`（ISO 周）；`rolling` / `unknown` 记录 `periodType=unknown`、`periodKey=null`，快照按当前日期（Asia/Shanghai 自然日）`YYYY-MM-DD` 命名并在快照标题注明无固定周期。榜单页在 `localStorage` 键 `wn-ranks-selection-v1` 记忆 `{ boardId, period }`；所有已登记 `month`/`day`/`week` 榜（不论是否可采集）按周期格式与上限校验（月=上一已结束月份、日=昨日、周=上一完整周），`rolling`/`unknown` 榜 `period` 为 `null`；非法值/读取异常/未知榜单回退默认规则；切换榜单按新榜单默认期号重置后保存。
 - 榜单读侧与录入：`platforms.json.boards` 手工维护，`/sources/sync` 保留 `boards`；可采集性由来源适配器与榜单元数据共同派生（当前起点月票榜支持历史月份，起点畅销榜、阅读指数榜、签约新书榜经核实为当前榜并按 rolling/unknown 当前日期快照采集；其余平台按核实结果扩展，未接入来源保持中性空态）；后台按平台分组展示多榜，所有 `month`/`day`/`week` 榜均按期号选择并传 `period`、`rolling`/`unknown` 固定当前日期快照，`collectible` 只控制采集入口；所有已登记榜支持页内「手动录入榜单」整期表单（`sourceKind=manual` 整组替换，保留 crawl/api 来源，保存即自动绑定）；按书历史按平台分组筛选、书内按榜分节，以手写 SVG 名次曲线（完整期号/快照日期轴、缺期与主记录 `rank=null` 断线、单点只画点、多来源按 `api > crawl > manual` 取主记录）+ 默认收起的「数据明细」表展示；不引入图表库；静态站单书页名次曲线按榜单分节展示。
 - 后台删除书目使用 `/books` 行内危险图标 + Popconfirm 二次确认；成功刷新列表，被 Markdown 引用时页面给出引用阻断提示。

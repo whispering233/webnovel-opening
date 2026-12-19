@@ -14,7 +14,7 @@
 data/library/books/{slug}.json · books/{slug}.md · authors.json · platforms.json · ranks/*.json   ← 唯一事实源（入库）
         │
 [正文获取（不入库）]
-  非官方来源适配器（当前 qishuxia 整本 TXT；真实无头浏览器下载）；人工 --from/上传兜底
+  非官方来源适配器（整本 TXT；真实无头浏览器下载）；人工 --from/上传兜底
         → data/raw-novel/{slug}.source（原始字节，只读保留）
         → raw 清洗管线（解码 → 归一化 → 通用规则 + 来源 profile → 标题规范化 → 报告）
         → data/raw-novel/{slug}.txt（清洗后 UTF-8 工作底稿，保留整本）
@@ -304,7 +304,7 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 ### 10.1 来源与红线
 
 - **起点官方页**：只用于书目元数据/enrich（官方书籍页交叉校验），**不抓取章节正文、不请求章节页**；不提供绕过登录/付费墙的抓取。
-- **非官方渠道**：当前为 qishuxia，未来通过来源适配器扩展；允许经真实无头浏览器搜索候选并下载整本 TXT 到本机 `data/raw-novel/`（不入库、不进 CI、不进静态产物）；搜索结果只作候选，须人工确认后复用下载流程。
+- **非官方渠道**：通过来源适配器扩展（当前 qishuxia）；允许经真实无头浏览器搜索候选并下载整本 TXT 到本机 `data/raw-novel/`（不入库、不进 CI、不进静态产物）；搜索结果只作候选，须人工确认后复用下载流程。
 - **样本范围**：无论来源，切章与判据只作用于从第 1 章起连续覆盖样本的连续前缀（30 章 OR ≥100,000 非空白字，总上限 112,000）；前缀之后的尾部保留在工作底稿中但不参与判据。来源不足 30 章**且**不足 100,000 字时记 `unqualified`。
 - **人工兜底**：`--from`/上传 TXT 走同一 raw 清洗管线，来源记为 `manual`；不强制整本。
 - **采集手段**：只经真实无头浏览器；不做伪造 UA、不解析挑战脚本、不维护 cookie 池、不引入 Playwright；默认限速 20 次/分（页面请求），手动单次运行。浏览器临时 profile 用后清理，清理失败不得覆盖真实结果。
@@ -312,8 +312,11 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 
 ### 10.2 来源适配器与人工兜底
 
-- 来源适配器声明 `id`、展示名、URL 匹配、书页解析/下载链接识别、可选搜索能力（搜索表单字段与结果解析）、浏览器下载与清洗 profile；命令行与后台的来源列表从注册表读取（仅一个来源时只读展示，多个时显示下拉）。新增来源只需增加适配器与 profile，不改编排与清洗骨架。
-- **qishuxia**：只经真实无头浏览器打开用户提供的书籍页 URL（`--url`），识别书页上的整本 TXT 下载链接（如 `/modules/article/txtarticle.php?id=...`），通过浏览器下载行为（CDP）取得原始字节；搜索需在浏览器封装中增加可交互 CDP 会话（`--dump-dom` 无法填表）：打开首页、填写 `input[name=searchkey]`、点击搜索按钮（页面脚本提交）、等待结果列表渲染后读取 DOM，解析 `ul.txt-list.txt-list-row5 > li` 的 `s1` 分类、`s2` 书名/书页链接、`s3` 最新章节、`s4` 作者、`s5` 更新时间；两次搜索至少间隔 30 秒（服务端全局冷却与单飞），候选需人工确认后才下载；不再逐章抓取目录/章节页。TXT 实测为 GB18030（响应头误标 UTF-8），原始字节交 raw 清洗管线解码。
+- 来源适配器声明 `id`、`label`（候选列表来源标签，如「奇书网」）、`cleanProfileId`、`matchUrl`（与下载 URL 归一化为同一谓词）、书页解析/下载链接识别、可选搜索能力（搜索表单字段与结果解析；实现 `search` 时必须声明 `searchCooldownMs`）与下载行为；注册表按声明顺序排列，多个适配器同时匹配 URL 时取注册顺序首个。新增来源只需增加适配器与 profile，不改编排与清洗骨架。
+- 多源入口：页面不展示来源选择、来源名称与来源页面；搜索由服务端并行聚合所有可搜索且未冷却的适配器，每个适配器独立维护单飞与冷却（搜索失败也计入冷却）；部分来源跳过或失败时返回可用候选并给中性提示，全部不可用才报错。候选全部保留、不跨源合并，同源内按书号去重并保持来源内顺序，匹配书名+作者优先，其后按书名匹配、作者匹配、未匹配分档；候选表以来源标签区分，**来源标签只在候选列表展示**，获取状态、确认弹窗、下载进度、错误提示与手动 URL 区域均不出现站点名。
+- 下载路由：后台下载接口只接收 URL，后端按适配器 `matchUrl` 自动路由；CLI `--source` 为可选强制指定，省略时同样按 URL 匹配；无匹配返回通用输入错误。
+- 用户可读文案：适配器错误与进度消息必须用户可读且不含站点名（如「书籍页未找到 TXT 下载链接」「搜索触发限流，请 30 秒后重试」）；适配器（或统一包装层）必须将浏览器/网络错误包装为不含站点名、URL、host、stderr 的中性原因，不直接透传底层错误文本；错误以结构化类型区分限流（`rate-limit`，可带 `retryAfterSeconds`）与不可用（`unavailable`），不靠文案匹配；`meta.reason` 与 `attempts[].reason` 新写入同样不含站点名，历史 meta 展示层兜底脱敏；`meta.source`/`sourceUrl` 仅保留在本地 meta 内部审计，不展示。raw 清洗 profile 从适配器声明的 `cleanProfileId` 读取。
+- **qishuxia**：只经真实无头浏览器打开用户提供的书籍页 URL（`--url`），识别书页上的整本 TXT 下载链接（如 `/modules/article/txtarticle.php?id=...`），通过浏览器下载行为（CDP）取得原始字节；搜索需在浏览器封装中增加可交互 CDP 会话（`--dump-dom` 无法填表）：打开首页、填写 `input[name=searchkey]`、点击搜索按钮（页面脚本提交）、等待结果列表渲染后读取 DOM，解析 `ul.txt-list.txt-list-row5 > li` 的 `s1` 分类、`s2` 书名/书页链接、`s3` 最新章节、`s4` 作者、`s5` 更新时间；两次搜索至少间隔 30 秒（按来源维护冷却与单飞），候选需人工确认后才下载；不再逐章抓取目录/章节页。TXT 实测为 GB18030（响应头误标 UTF-8），原始字节交 raw 清洗管线解码。
 - 已知质量风险：转载滞后、缺章、章节顺序错乱、标题前缀（如 ` 1 第1章 绯红`）、站点广告行与乱序尾部；清洗管线只做确定性去噪与标题规范化，结构异常交切章判据报告。
 - 人工 `--from <file>` / 后台上传：接受任意文件名，原始字节保存为 `.source`，清洗结果写入 `.txt`；来源记为 `manual`，使用通用清洗 profile；单本上限 50MB。
 
@@ -365,7 +368,7 @@ raw 清洗管线在解码后、规则清洗前完成文本归一化：
 }
 ```
 
-- `source` 为来源适配器 id 或 `manual`；`sourceSha256` 为 `.source` 原始字节哈希；`rawSha256` 为清洗后 `.txt` 哈希；`clean.ruleVersion`/`profileId` 记录清洗规则与来源 profile。
+- `source` 为来源适配器 id 或 `manual`（内部审计字段，页面不展示）；`sourceUrl` 同样仅内部保留；`reason` 与 `attempts[].reason` 为用户可读且不含站点名；`sourceSha256` 为 `.source` 原始字节哈希；`rawSha256` 为清洗后 `.txt` 哈希；`clean.ruleVersion`/`profileId` 记录清洗规则与来源 profile。
 - `novel_source` 写回规则：`encoding` 取 `meta.clean.encoding`（meta 缺失 `clean` 时回退 `utf-8`）；`droppedLineCount` = `meta.clean.counts.droppedLines` + 本次切章策略丢弃行数（守恒判据只使用后者）；`rawCleanRuleVersion` 取 `meta.clean.ruleVersion`（缺失时为 null）。
 - 每次获取/切章尝试追加到 `attempts`（元素固定六字段：`at`/`action`/`source`/`outcome`/`status`/`reason`；清洗发生在 download/import 内，清洗失败记为对应 download/import 的 failed attempt，不单独新增 action），当前状态以顶层 `status/reason` 为准；
 - 只有 `qualified` 且切章判据通过的书写入**切章相关事实字段**：`novelSource`、`chapters`（含派生 metrics，写入对应书目文件）；`book`/`author` 元数据可先由榜单或 DaoSearch 入库为书目草稿（此时没有 `novelSource`/`chapters` 块）。`unqualified` 不写 `novelSource`/`chapters`（也不写样本），但状态与原因保留在本地 meta，供后台展示和重新获取；
@@ -380,7 +383,7 @@ pnpm data:sources
 pnpm data:enrich --book <slug>
 
 # 正文下载（非官方来源适配器；整本 TXT 经清洗管线）
-pnpm data:download --book <slug> --source qishuxia --url <bookUrl>
+pnpm data:download --book <slug> --url <bookUrl>   # 按 URL 自动匹配来源适配器；可加 --source <id> 强制指定
 pnpm data:download --book <slug> --from <local.txt>
 pnpm data:clean --book <slug>              # 用 .source 重跑 raw 清洗（规则升级/审计）
 

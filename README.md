@@ -58,7 +58,7 @@ pnpm data:enrich --book <id>                 # DaoSearch 元数据 / metrics / �
 pnpm data:ranks --board qidian-monthly-ticket --period 2026-11 --top 100
 pnpm data:ranks:bind                         # 一次性回填已有书目与榜单空 bookId 绑定
 pnpm data:books --from-rank "<书名>" --slug <id>
-pnpm data:download --book <id> --source qishuxia --url <bookUrl>
+pnpm data:download --book <id> --url <bookUrl>                 # 按 URL 自动匹配来源适配器；--source <id> 可选强制指定
 pnpm data:download --book <id> --from <local.txt>
 pnpm data:clean --book <id>                  # 用 .source 重跑 raw 清洗
 pnpm data:split --book <id> [--raw <path>]   # 只读清洗后 UTF-8 底稿；切章 + _report.json
