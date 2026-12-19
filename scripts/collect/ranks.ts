@@ -1,8 +1,10 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fetchDomWithRetry, resolveBrowser } from './browser.ts';
+import { writeFileAtomic } from './file-io.ts';
 import { COLLECT } from './config.ts';
 import { collectBoard, type CollectDeps } from './collect.ts';
+import { createDaoSearchClient, loadDotEnv, resolveDaoSearchConfig, type DaoSearchClient } from './daosearch.ts';
 type CliArgs = {
   boardId: string;
   periodSpec: string;
@@ -26,15 +28,34 @@ const parseArgs = (argv: string[]): CliArgs => {
 
 const main = async (): Promise<number> => {
   const args = parseArgs(process.argv.slice(2));
-  const browserPath = resolveBrowser();
   const libraryRoot = resolve('data', 'library');
   const booksDir = join(libraryRoot, 'books');
+  let browserPath: string | null = null;
+  const getBrowserPath = (): string => {
+    if (browserPath === null) browserPath = resolveBrowser();
+    return browserPath;
+  };
+  let daoSearchClient: DaoSearchClient | null = null;
+  const getDaoSearchClient = (): DaoSearchClient => {
+    if (daoSearchClient !== null) return daoSearchClient;
+    const config = resolveDaoSearchConfig({ fileEnv: loadDotEnv(), env: process.env });
+    daoSearchClient = createDaoSearchClient(config);
+    return daoSearchClient;
+  };
 
   const deps: CollectDeps = {
-    fetchPage: (url) => fetchDomWithRetry(url, { browserPath }),
+    fetchPage: (url) => fetchDomWithRetry(url, { browserPath: getBrowserPath() }),
+    fetchFanqieRankingPage: (input) =>
+      getDaoSearchClient().getRankingPage('fanqie', {
+        board: input.apiBoard,
+        channel: input.channel,
+        ...(input.nextUrl === undefined ? {} : { nextUrl: input.nextUrl }),
+        ...(input.ifNoneMatch === undefined ? {} : { ifNoneMatch: input.ifNoneMatch }),
+      }),
+    cacheDir: resolve('.data', 'daosearch'),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null),
-    writeFile: (path, content) => writeFileSync(path, content, 'utf8'),
+    writeFile: writeFileAtomic,
     listBookFiles: () =>
       existsSync(booksDir)
         ? readdirSync(booksDir)

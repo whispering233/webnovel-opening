@@ -9,12 +9,21 @@ import {
   type RankRecord,
 } from '../../packages/schema/src/index.ts';
 import { COLLECT } from './config.ts';
-import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
-import { buildRankUrl, expandPeriods, parseRankPage, type ParsedPage } from './qidian-rank.ts';
+import { mergeRankSource, pagesNeeded, validateTop } from './merge.ts';
+import { buildRankUrl, expandPeriods, parseRankPage } from './qidian-rank.ts';
 import { bindRankFile, buildOwnerIndex, loadBookBindings } from './rank-binding.ts';
+import { collectFanqieRankRecords, isFanqieRankBoardId } from './fanqie-rank.ts';
+import type { DaoSearchRankingResponse } from './daosearch.ts';
 
 export type CollectDeps = {
-  fetchPage: (url: string) => Promise<string>;
+  fetchPage?: (url: string) => Promise<string>;
+  fetchFanqieRankingPage?: (input: {
+    apiBoard: string;
+    channel: string;
+    nextUrl?: string;
+    ifNoneMatch?: string;
+  }) => Promise<DaoSearchRankingResponse>;
+  cacheDir?: string;
   sleep: (ms: number) => Promise<void>;
   readFile: (path: string) => string | null;
   writeFile: (path: string, content: string) => void;
@@ -44,29 +53,116 @@ export type CollectResult = {
   periods: CollectPeriodOutcome[];
 };
 
+type CollectContext = {
+  board: PlatformBoard;
+  recordPeriodType: RankRecord['periodType'];
+  periodKey: string | null;
+  snapshotDate: string | null;
+  capturedAt: string;
+  top: number;
+  today: string;
+};
+
 type RankSourceAdapter = {
   platformId: string;
+  sourceKind: RankRecord['sourceKind'];
   supportsBoard: (board: PlatformBoard) => boolean;
-  buildUrl: (board: PlatformBoard, periodKey: string | null, page: number) => string;
-  parsePage: (
-    html: string,
-    options: { periodKey: string | null; page: number; pageSize: number; verifyPeriodTitle: boolean },
-  ) => ParsedPage;
-  verifyPeriodTitle: (board: PlatformBoard) => boolean;
+  collect: (context: CollectContext, deps: CollectDeps) => Promise<RankRecord[]>;
+};
+
+const collectQidianRecords = async (context: CollectContext, deps: CollectDeps): Promise<RankRecord[]> => {
+  if (deps.fetchPage === undefined) throw new Error('起点榜单采集缺少浏览器页面获取能力');
+  const board = context.board;
+  const pageCount = pagesNeeded(context.top, COLLECT.pageSize);
+  const interval = Math.ceil(60_000 / COLLECT.rateLimitPerMinute);
+  deps.log(`[${board.id} ${context.snapshotDate ?? context.periodKey ?? ''}] 抓取 ${pageCount} 页，每页间隔 ${interval} ms`);
+  const incoming: RankRecord[] = [];
+  let stopped = false;
+  for (let page = 1; page <= pageCount && !stopped; page += 1) {
+    if (page > 1) await deps.sleep(interval);
+    const url = buildRankUrl(board.sourceUrlTemplate ?? '', context.periodKey, page);
+    const html = await deps.fetchPage(url);
+    const parsed = parseRankPage(html, {
+      periodKey: context.periodKey,
+      page,
+      pageSize: COLLECT.pageSize,
+      verifyPeriodTitle: board.periodType === 'month',
+    });
+    if (parsed.records.length === 0) {
+      deps.log(`  [WARN] 第 ${page} 页没有条目，视为榜单结束`);
+      break;
+    }
+    const expected = Math.min(COLLECT.pageSize, context.top - incoming.length);
+    if (parsed.records.length < expected) {
+      deps.log(`  [WARN] 第 ${page} 页只有 ${parsed.records.length}/${expected} 条，视为榜单提前结束`);
+      stopped = true;
+    }
+    for (const record of parsed.records) {
+      incoming.push({
+        boardId: board.id,
+        platformBookId: record.platformBookId,
+        bookId: null,
+        platformTitle: record.title,
+        platformAuthorId: record.authorPlatformId,
+        platformAuthorName: record.authorName,
+        platformCategory: record.categories,
+        platformStatus: record.status,
+        periodType: context.recordPeriodType,
+        periodKey: context.periodKey,
+        rank: record.rank,
+        rankBucket: null,
+        metricKey: null,
+        metricValue: null,
+        capturedAt: context.capturedAt,
+        sourceKind: 'crawl',
+        sourceUrl: url,
+      });
+    }
+  }
+  return incoming;
 };
 
 const QIDIAN_ADAPTER: RankSourceAdapter = {
   platformId: 'qidian',
+  sourceKind: 'crawl',
   supportsBoard: (board) =>
     board.sourceUrlTemplate !== null &&
     board.sourceUrlTemplate.trim() !== '' &&
     ['month', 'day', 'week', 'rolling', 'unknown'].includes(board.periodType),
-  buildUrl: (board, periodKey, page) => buildRankUrl(board.sourceUrlTemplate ?? '', periodKey, page),
-  parsePage: (html, options) => parseRankPage(html, options),
-  verifyPeriodTitle: (board) => board.periodType === 'month',
+  collect: collectQidianRecords,
 };
 
-const SOURCE_ADAPTERS: RankSourceAdapter[] = [QIDIAN_ADAPTER];
+const collectFanqieRecords = async (context: CollectContext, deps: CollectDeps): Promise<RankRecord[]> => {
+  const board = context.board;
+  if (!isFanqieRankBoardId(board.id)) throw new Error(`番茄榜单 ${board.id} 不在接入范围内`);
+  if (deps.fetchFanqieRankingPage === undefined) throw new Error('番茄榜单采集缺少 DaoSearch 客户端');
+  if (deps.cacheDir === undefined || deps.cacheDir.trim() === '') throw new Error('番茄榜单采集缺少缓存目录');
+  if (context.snapshotDate === null) throw new Error('番茄总榜只支持当前快照');
+  if (context.snapshotDate !== context.today) {
+    throw new Error(`番茄总榜只支持当前快照（${context.today}）`);
+  }
+  deps.log(`[${board.id} ${context.snapshotDate}] 采集 DaoSearch 番茄总榜`);
+  const collected = await collectFanqieRankRecords({
+    boardId: board.id,
+    top: context.top,
+    capturedAt: context.capturedAt,
+    nowIso: context.capturedAt,
+    cacheDir: deps.cacheDir,
+    fetchPage: deps.fetchFanqieRankingPage,
+    readFile: deps.readFile,
+    writeFile: deps.writeFile,
+  });
+  return collected.records;
+};
+
+const FANQIE_ADAPTER: RankSourceAdapter = {
+  platformId: 'fanqie',
+  sourceKind: 'api',
+  supportsBoard: (board) => board.platformId === 'fanqie' && isFanqieRankBoardId(board.id),
+  collect: collectFanqieRecords,
+};
+
+const SOURCE_ADAPTERS: RankSourceAdapter[] = [QIDIAN_ADAPTER, FANQIE_ADAPTER];
 
 const adapterFor = (board: PlatformBoard): RankSourceAdapter | null =>
   SOURCE_ADAPTERS.find((adapter) => adapter.platformId === board.platformId && adapter.supportsBoard(board)) ?? null;
@@ -123,13 +219,12 @@ export const collectBoard = async (options: CollectOptions, deps: CollectDeps): 
   if (adapter === null) throw new Error(`榜单 ${board.id} 不支持采集`);
 
   validateTop(options.top, COLLECT.pageSize, COLLECT.maxPages);
-  const { periods, snapshotDate } = resolvePeriods({ board, periodSpec: options.periodSpec, nowIso: deps.now() });
+  const runNowIso = deps.now();
+  const { periods, snapshotDate } = resolvePeriods({ board, periodSpec: options.periodSpec, nowIso: runNowIso });
   if (periods.length > COLLECT.maxPeriodsPerRun) {
     throw new Error(`一次最多 ${COLLECT.maxPeriodsPerRun} 期，这次是 ${periods.length} 期`);
   }
 
-  const interval = Math.ceil(60_000 / COLLECT.rateLimitPerMinute);
-  const pageCount = pagesNeeded(options.top, COLLECT.pageSize);
   const result: CollectResult = { written: [], unchanged: [], refused: [], periods: [] };
   const ownerIndex = buildOwnerIndex(
     loadBookBindings({ listBookFiles: deps.listBookFiles, readFile: deps.readFile }),
@@ -141,55 +236,11 @@ export const collectBoard = async (options: CollectOptions, deps: CollectDeps): 
   for (const period of periods) {
     const recordPeriodKey = snapshotDate === null ? period : null;
     const fileKey = snapshotDate ?? period;
-    deps.log(`[${board.id} ${fileKey}] 抓取 ${pageCount} 页，每页间隔 ${interval} ms`);
-
-    const incoming: RankRecord[] = [];
     const capturedAt = deps.now();
-    let stopped = false;
-    for (let page = 1; page <= pageCount && !stopped; page += 1) {
-      if (page > 1) await deps.sleep(interval);
-      const url = adapter.buildUrl(board, recordPeriodKey, page);
-      const html = await deps.fetchPage(url);
-      const parsed = adapter.parsePage(html, {
-        periodKey: recordPeriodKey,
-        page,
-        pageSize: COLLECT.pageSize,
-        verifyPeriodTitle: adapter.verifyPeriodTitle(board),
-      });
-
-      if (parsed.records.length === 0) {
-        deps.log(`  [WARN] 第 ${page} 页没有条目，视为榜单结束`);
-        break;
-      }
-
-      const expected = Math.min(COLLECT.pageSize, options.top - incoming.length);
-      if (parsed.records.length < expected) {
-        deps.log(`  [WARN] 第 ${page} 页只有 ${parsed.records.length}/${expected} 条，视为榜单提前结束`);
-        stopped = true;
-      }
-
-      for (const record of parsed.records) {
-        incoming.push({
-          boardId: board.id,
-          platformBookId: record.platformBookId,
-          bookId: null,
-          platformTitle: record.title,
-          platformAuthorId: record.authorPlatformId,
-          platformAuthorName: record.authorName,
-          platformCategory: record.categories,
-          platformStatus: record.status,
-          periodType: recordPeriodType,
-          periodKey: recordPeriodKey,
-          rank: record.rank,
-          rankBucket: null,
-          metricKey: null,
-          metricValue: null,
-          capturedAt,
-          sourceKind: 'crawl',
-          sourceUrl: url,
-        });
-      }
-    }
+    const incoming = await adapter.collect(
+      { board, recordPeriodType, periodKey: recordPeriodKey, snapshotDate, capturedAt, top: options.top, today: shanghaiToday(runNowIso) },
+      deps,
+    );
 
     if (incoming.length === 0) {
       deps.log(`  [WARN] ${fileKey} 没有采到任何记录，跳过`);
@@ -203,7 +254,13 @@ export const collectBoard = async (options: CollectOptions, deps: CollectDeps): 
     const existingRaw = deps.readFile(file);
     const existing = existingRaw === null ? [] : parseJson(existingRaw, file, (value) => rankFileSchema.parse(value).records);
 
-    const outcome = mergeCrawl({ existing, incoming, forceShrink: options.forceShrink, bookIdResolver: resolveBookId });
+    const outcome = mergeRankSource({
+      existing,
+      incoming,
+      sourceKind: adapter.sourceKind,
+      forceShrink: options.forceShrink,
+      bookIdResolver: resolveBookId,
+    });
     if (outcome.kind === 'refused') {
       deps.log(`  [REFUSED] ${fileKey}：${outcome.details.join('；')}`);
       deps.log('            确认要接受这次收缩，请加 --force-shrink 重跑');

@@ -28,14 +28,15 @@ const sameExceptCapturedAt = (left: RankRecord, right: RankRecord): boolean =>
 
 const sample = (values: string[]): string => values.slice(0, 5).join('、') + (values.length > 5 ? ' …' : '');
 
-export const mergeCrawl = (input: {
+export const mergeRankSource = (input: {
   existing: RankRecord[];
   incoming: RankRecord[];
   forceShrink: boolean;
   bookIdResolver?: (platformBookId: string) => string | null;
+  sourceKind: RankRecord['sourceKind'];
 }): MergeOutcome => {
-  const others = input.existing.filter((record) => record.sourceKind !== 'crawl');
-  const oldCrawl = input.existing.filter((record) => record.sourceKind === 'crawl');
+  const others = input.existing.filter((record) => record.sourceKind !== input.sourceKind);
+  const oldCrawl = input.existing.filter((record) => record.sourceKind === input.sourceKind);
   const incoming = input.incoming.map((record) => {
     if (record.bookId !== null) return record;
     const previous = input.existing.find(
@@ -86,6 +87,13 @@ export const mergeCrawl = (input: {
 
   return { kind: 'write', records: [...others, ...incoming], added: incoming.length, removed: removed.length, rewritten: rewritten.length };
 };
+
+export const mergeCrawl = (input: {
+  existing: RankRecord[];
+  incoming: RankRecord[];
+  forceShrink: boolean;
+  bookIdResolver?: (platformBookId: string) => string | null;
+}): MergeOutcome => mergeRankSource({ ...input, sourceKind: 'crawl' });
 
 export const pagesNeeded = (top: number, pageSize: number): number => Math.ceil(top / pageSize);
 

@@ -232,18 +232,7 @@
       "periodType": "rolling",
       "categoryScope": "all",
       "sourceUrlTemplate": null,
-      "notes": "DaoSearch 描述为近 14 天滚动。"
-    },
-    {
-      "id": "fanqie-gifts",
-      "platformId": "fanqie",
-      "name": "礼物榜",
-      "boardKind": "unknown",
-      "genderChannel": "both",
-      "periodType": "unknown",
-      "categoryScope": "all",
-      "sourceUrlTemplate": null,
-      "notes": null
+      "notes": "DaoSearch 番茄总榜（当前快照，channel=0）。"
     },
     {
       "id": "fanqie-new-book",
@@ -251,21 +240,32 @@
       "name": "新书榜",
       "boardKind": "new_book",
       "genderChannel": "both",
-      "periodType": "unknown",
+      "periodType": "rolling",
       "categoryScope": "all",
       "sourceUrlTemplate": null,
-      "notes": null
+      "notes": "DaoSearch 番茄总榜（当前快照，channel=0）。"
     },
     {
-      "id": "fanqie-recommend",
+      "id": "fanqie-following",
       "platformId": "fanqie",
-      "name": "推荐榜",
-      "boardKind": "recommend",
+      "name": "追更榜",
+      "boardKind": "follow",
       "genderChannel": "both",
-      "periodType": "unknown",
+      "periodType": "rolling",
       "categoryScope": "all",
       "sourceUrlTemplate": null,
-      "notes": null
+      "notes": "DaoSearch 番茄总榜（当前快照，channel=0）。"
+    },
+    {
+      "id": "fanqie-completed",
+      "platformId": "fanqie",
+      "name": "完本榜",
+      "boardKind": "unknown",
+      "genderChannel": "both",
+      "periodType": "rolling",
+      "categoryScope": "all",
+      "sourceUrlTemplate": null,
+      "notes": "DaoSearch 番茄总榜（当前快照，channel=0）。"
     },
     {
       "id": "jjwxc-monthly",

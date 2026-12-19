@@ -3,8 +3,13 @@ import { dirname, join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { buildSearchFormScript, resolveBrowser, fetchDom, spawnOnce, type SpawnFn } from './browser.ts';
 import { buildRankUrl, expandPeriods, PageStructureError, parseRankPage } from './qidian-rank.ts';
-import { mergeCrawl, pagesNeeded, validateTop } from './merge.ts';
+import { mergeCrawl, mergeRankSource, pagesNeeded, validateTop } from './merge.ts';
 import { collectBoard, isCollectibleBoard, type CollectDeps } from './collect.ts';
+import {
+  collectFanqieRankRecords,
+  isFanqieRankBoardId,
+  type FanqieRankingPageFetcher,
+} from './fanqie-rank.ts';
 import {
   bookFileSchema,
   platformsFileSchema,
@@ -15,11 +20,13 @@ import {
 import { createBookFromRank, BookDraftError, type BookDraftDeps } from './book-draft.ts';
 import {
   createDaoSearchClient,
+  DaoSearchError,
   mapDaoSearchPeriod,
   mapDaoSearchStatus,
   parseDotEnv,
   resolveDaoSearchConfig,
   type DaoSearchBookData,
+  type DaoSearchRankingResponse,
   type DaoSearchSourceData,
   type HttpGet,
 } from './daosearch.ts';
@@ -570,6 +577,318 @@ const throwsWith = (fn: () => unknown, pattern: RegExp): string => {
     (error: Error) => (error.message.includes('最多 12 期') ? 'ok' : error.message),
   );
   check('全流程：区间超过 12 期被拒', tooLong === 'ok', tooLong);
+}
+
+// 12.5) DaoSearch 番茄总榜：客户端翻页、缓存、解析与 collectBoard 接入
+{
+  let capturedUrl = '';
+  const nextUrl = 'https://daosearch.test/api/v1/fanqie/rankings/reading?channel=0&page=2';
+  const fakeHttp: HttpGet = async (url) => {
+    capturedUrl = url;
+    return {
+      status: 200,
+      headers: { get: (name) => (name === 'etag' ? '"etag-1"' : null) },
+      text: async () => JSON.stringify({ data: { entries: [{ position: 1 }], refreshed_at: '2026-12-19T04:00:00Z' }, page: { number: 1, next_url: nextUrl } }),
+    };
+  };
+  const client = createDaoSearchClient(
+    { baseUrl: 'https://daosearch.test/api/v1', apiKey: 'secret', userAgent: 'tool/1.0' },
+    { httpGet: fakeHttp },
+  );
+  const pageOne = await client.getRankingPage('fanqie', { board: 'reading', channel: '0' });
+  check(
+    'DaoSearch 榜单客户端：首页 URL、page 与 etag',
+    capturedUrl === 'https://daosearch.test/api/v1/fanqie/rankings/reading?channel=0' &&
+      pageOne.page?.next_url === nextUrl &&
+      pageOne.etag === '"etag-1"',
+    JSON.stringify({ capturedUrl, page: pageOne.page, etag: pageOne.etag }),
+  );
+  await client.getRankingPage('fanqie', { board: 'reading', channel: '0', nextUrl });
+  check('DaoSearch 榜单客户端：同源 next_url 翻页', capturedUrl === nextUrl, capturedUrl);
+  const crossOrigin = await client
+    .getRankingPage('fanqie', { board: 'reading', nextUrl: 'https://evil.test/api/v1/fanqie/rankings/reading?page=2' })
+    .then(() => '', (error: Error) => error.message);
+  check('DaoSearch 榜单客户端：拒绝跨源 next_url', /跨源|越界/.test(crossOrigin), crossOrigin);
+  const outsideBase = await client
+    .getRankingPage('fanqie', { board: 'reading', nextUrl: 'https://daosearch.test/other' })
+    .then(() => '', (error: Error) => error.message);
+  check('DaoSearch 榜单客户端：拒绝越界 next_url', /越界/.test(outsideBase), outsideBase);
+}
+
+{
+  const cacheDir = 'C:/mem/.data/daosearch';
+  const cachePath = join(cacheDir, 'fanqie-rankings-reading-0.json');
+  const fanqieEntry = (position: number, id: string, overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+    position,
+    book: {
+      source: 'fanqie',
+      source_book_id: id,
+      url: `https://daosearch.io/fanqie/book/${id}/slug`,
+      title: { zh: `书${position}` },
+      author: { zh: `作者${position}` },
+      genre: { zh: '玄幻' },
+      status: 'ongoing',
+      ...overrides,
+    },
+  });
+  const makeResponse = (entries: unknown[], next: string | null, etag: string | null = '"e1"'): DaoSearchRankingResponse => ({
+    status: 200,
+    etag,
+    data: { entries, refreshed_at: '2026-12-19T04:00:00Z' },
+    page: { next_url: next },
+  });
+  const entriesPage1 = Array.from({ length: 50 }, (_, index) => fanqieEntry(index + 1, String(1001 + index), index === 1 ? { author: { zh: '' }, genre: null, status: 'completed', url: '' } : {}));
+  const entriesPage2 = Array.from({ length: 14 }, (_, index) => fanqieEntry(51 + index, String(1051 + index)));
+  const cacheFiles = new Map<string, string>();
+  const calls: Array<{ apiBoard: string; channel: string; nextUrl?: string; ifNoneMatch?: string }> = [];
+  const fetcher: FanqieRankingPageFetcher = async (input) => {
+    calls.push(input);
+    if (input.nextUrl !== undefined) return makeResponse(entriesPage2, null, '"e2"');
+    return makeResponse(entriesPage1, 'https://daosearch.test/api/v1/fanqie/rankings/reading?channel=0&page=2');
+  };
+  const first = await collectFanqieRankRecords({
+    boardId: 'fanqie-reading',
+    top: 100,
+    capturedAt: '2026-12-19T04:00:00Z',
+    nowIso: '2026-12-19T04:00:00Z',
+    cacheDir,
+    fetchPage: fetcher,
+    readFile: (path) => cacheFiles.get(path) ?? null,
+    writeFile: (path, content) => cacheFiles.set(path, content),
+  });
+  const records = first.records;
+  check(
+    '番茄榜单：分页聚合与字段映射',
+    records.length === 64 &&
+      records[0]?.boardId === 'fanqie-reading' &&
+      records[0]?.platformBookId === '1001' &&
+      records[0]?.platformTitle === '书1' &&
+      records[0]?.platformAuthorId === null &&
+      records[0]?.platformAuthorName === '作者1' &&
+      JSON.stringify(records[0]?.platformCategory) === JSON.stringify(['玄幻']) &&
+      records[0]?.platformStatus === 'serializing' &&
+      records[0]?.periodType === 'unknown' &&
+      records[0]?.periodKey === null &&
+      records[0]?.rank === 1 &&
+      records[0]?.rankBucket === null &&
+      records[0]?.metricKey === null &&
+      records[0]?.metricValue === null &&
+      records[0]?.sourceKind === 'api' &&
+      records[0]?.sourceUrl === 'https://daosearch.io/fanqie/book/1001/slug' &&
+      records[0]?.capturedAt === '2026-12-19T04:00:00Z' &&
+      records[1]?.platformAuthorName === null &&
+      JSON.stringify(records[1]?.platformCategory) === JSON.stringify([]) &&
+      records[1]?.platformStatus === 'completed' &&
+      records[1]?.sourceUrl === null,
+    JSON.stringify({ count: records.length, first: records[0], second: records[1] }),
+  );
+  check('番茄榜单：分页请求 2 次且写入缓存', calls.length === 2 && cacheFiles.has(cachePath), `${calls.length} / ${cacheFiles.has(cachePath)}`);
+  const cached = await collectFanqieRankRecords({
+    boardId: 'fanqie-reading', top: 100, capturedAt: '2026-12-19T04:29:00Z', nowIso: '2026-12-19T04:29:00Z', cacheDir,
+    fetchPage: fetcher, readFile: (path) => cacheFiles.get(path) ?? null, writeFile: (path, content) => cacheFiles.set(path, content),
+  });
+  check('番茄榜单：30 分钟内命中缓存', cached.fromCache && cached.records.length === 64 && calls.length === 2, JSON.stringify({ fromCache: cached.fromCache, calls: calls.length }));
+  const conditionalCapture: { input?: { ifNoneMatch?: string } } = {};
+  const conditionalFetcher: FanqieRankingPageFetcher = async (input) => {
+    conditionalCapture.input = input;
+    return { status: 304, etag: '"e1"', data: null, page: null };
+  };
+  const refreshed = await collectFanqieRankRecords({
+    boardId: 'fanqie-reading', top: 100, capturedAt: '2026-12-19T04:31:00Z', nowIso: '2026-12-19T04:31:00Z', cacheDir,
+    fetchPage: conditionalFetcher, readFile: (path) => cacheFiles.get(path) ?? null, writeFile: (path, content) => cacheFiles.set(path, content),
+  });
+  check('番茄榜单：过期带 If-None-Match，304 沿用缓存', conditionalCapture.input?.ifNoneMatch === '"e1"' && refreshed.records.length === 64, JSON.stringify({ conditionalCapture, count: refreshed.records.length }));
+  const noCache304 = await collectFanqieRankRecords({
+    boardId: 'fanqie-reading', top: 100, capturedAt: '2026-12-19T04:00:00Z', nowIso: '2026-12-19T04:00:00Z', cacheDir: 'C:/mem/empty',
+    fetchPage: conditionalFetcher, readFile: () => null, writeFile: () => {},
+  }).then(() => '', (error: Error) => error.message);
+  check('番茄榜单：无缓存 304 报错', /304/.test(noCache304), noCache304);
+  const corruptFiles = new Map<string, string>([[cachePath, '{bad']]);
+  let corruptCalls = 0;
+  const corrupt = await collectFanqieRankRecords({
+    boardId: 'fanqie-reading', top: 100, capturedAt: '2026-12-19T04:00:00Z', nowIso: '2026-12-19T04:00:00Z', cacheDir,
+    fetchPage: async (input) => { corruptCalls += 1; return input.nextUrl === undefined ? makeResponse(entriesPage1.slice(0, 1), null) : makeResponse([], null); },
+    readFile: (path) => corruptFiles.get(path) ?? null, writeFile: (path, content) => corruptFiles.set(path, content),
+  });
+  check('番茄榜单：缓存损坏回落重新抓取', corrupt.records.length === 1 && corruptCalls === 1, `${corrupt.records.length}/${corruptCalls}`);
+  const sliced = await collectFanqieRankRecords({
+    boardId: 'fanqie-reading', top: 10, capturedAt: '2026-12-19T04:00:00Z', nowIso: '2026-12-19T04:00:00Z', cacheDir: 'C:/mem/slice',
+    fetchPage: fetcher, readFile: () => null, writeFile: () => {},
+  });
+  check('番茄榜单：top 截断且仍完整翻页', sliced.records.length === 10 && calls.length === 4, JSON.stringify({ count: sliced.records.length, calls: calls.length }));
+}
+
+{
+  const cacheDir = 'C:/mem/.data/daosearch';
+  const run = async (entries: unknown[], fetcher?: FanqieRankingPageFetcher) =>
+    collectFanqieRankRecords({
+      boardId: 'fanqie-reading', top: 100, capturedAt: '2026-12-19T04:00:00Z', nowIso: '2026-12-19T04:00:00Z', cacheDir,
+      fetchPage: fetcher ?? (async () => ({ status: 200, etag: null, data: { entries }, page: { next_url: null } })),
+      readFile: () => null,
+      writeFile: () => {},
+    });
+  const validBook = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+    position: 1,
+    book: { source: 'fanqie', source_book_id: '1', title: { zh: '书' }, author: { zh: '作者' }, genre: { zh: '玄幻' }, status: 'ongoing', url: 'https://daosearch.io/fanqie/book/1/x', ...overrides },
+  });
+  const invalidCases: Array<[string, unknown[]]> = [
+    ['非字符串 source_book_id', [validBook({ source_book_id: 123 })]],
+    ['缺少书名', [validBook({ title: { zh: '  ' } })]],
+    ['非正 position', [{ ...validBook(), position: 0 }]],
+    ['重复 position', [validBook(), validBook({ source_book_id: '2' })]],
+    ['重复 platformBookId', [validBook(), validBook()]],
+    ['书名超长', [validBook({ title: { zh: '书'.repeat(121) } })]],
+    ['作者超长', [validBook({ author: { zh: '作'.repeat(61) } })]],
+    ['分类超长', [validBook({ genre: { zh: '类'.repeat(41) } })]],
+    ['来源链接超长', [validBook({ url: `https://daosearch.io/${'x'.repeat(290)}` })]],
+  ];
+  for (const [name, entries] of invalidCases) {
+    const message = await run(entries).then(() => '', (error: Error) => error.message);
+    check(`番茄榜单校验：${name} 被拒`, message !== '', message);
+  }
+  const emptyPage = await run([]).then(() => '', (error: Error) => error.message);
+  check('番茄榜单校验：首页 0 条被拒', /首页为空/.test(emptyPage), emptyPage);
+  const secondPageFail = await run([], async (input) => {
+    if (input.nextUrl !== undefined) throw new DaoSearchError('boom', 500);
+    return { status: 200, etag: null, data: { entries: [validBook()] }, page: { next_url: 'https://daosearch.test/api/v1/fanqie/rankings/reading?channel=0&page=2' } };
+  }).then(() => '', (error: Error) => error.message);
+  check('番茄榜单校验：第二页失败不写盘并报错', /boom/.test(secondPageFail), secondPageFail);
+  const emptySecond = await run([], async (input) =>
+    input.nextUrl === undefined
+      ? { status: 200, etag: null, data: { entries: [validBook()] }, page: { next_url: 'https://daosearch.test/api/v1/fanqie/rankings/reading?channel=0&page=2' } }
+      : { status: 200, etag: null, data: { entries: [] }, page: { next_url: null } },
+  ).then(() => '', (error: Error) => error.message);
+  check('番茄榜单校验：后续页为空被拒', /后续页为空/.test(emptySecond), emptySecond);
+  const loop = await run([], async () => ({
+    status: 200,
+    etag: null,
+    data: { entries: [validBook()] },
+    page: { next_url: 'https://daosearch.test/api/v1/fanqie/rankings/reading?channel=0&page=2' },
+  })).then(() => '', (error: Error) => error.message);
+  check('番茄榜单校验：翻页循环被拒', /循环/.test(loop), loop);
+  let rateCalls = 0;
+  const rate = await run([], async () => {
+    rateCalls += 1;
+    throw new DaoSearchError('限流', 429, 30);
+  }).then(() => '', (error: Error) => (error instanceof DaoSearchError && error.retryAfterSeconds === 30 ? 'ok' : error.message));
+  check('番茄榜单：429 不重试并保留 retryAfterSeconds', rate === 'ok' && rateCalls === 1, `${rate}/${rateCalls}`);
+  let retryCalls = 0;
+  const retried = await run([], async () => {
+    retryCalls += 1;
+    if (retryCalls === 1) throw new DaoSearchError('网络', 0);
+    return { status: 200, etag: null, data: { entries: [validBook()] }, page: { next_url: null } };
+  });
+  check('番茄榜单：网络错误重试一次', retried.records.length === 1 && retryCalls === 2, `${retried.records.length}/${retryCalls}`);
+}
+
+{
+  const rec = (over: Partial<RankRecord>): RankRecord => ({
+    boardId: 'fanqie-reading', platformBookId: '1', bookId: null, platformTitle: '旧名', platformAuthorId: null,
+    platformAuthorName: '作者', platformCategory: [], platformStatus: 'serializing', periodType: 'unknown', periodKey: null,
+    rank: 1, rankBucket: null, metricKey: null, metricValue: null, capturedAt: '2026-12-19T00:00:00Z', sourceKind: 'api', sourceUrl: 'u', ...over,
+  });
+  const preserved = mergeRankSource({
+    existing: [rec({}), rec({ sourceKind: 'manual', platformBookId: '2', rank: 2 })],
+    incoming: [rec({})],
+    sourceKind: 'api',
+    forceShrink: false,
+  });
+  check('合并：api 重采保留 manual 并列记录', preserved.kind === 'unchanged' && preserved.records.some((item) => item.sourceKind === 'manual'), preserved.kind);
+  const renamed = mergeRankSource({
+    existing: [rec({})],
+    incoming: [rec({ platformTitle: '新名' })],
+    sourceKind: 'api',
+    forceShrink: false,
+  });
+  check('合并：同快照键改名触发写入而非换算或收缩', renamed.kind === 'write' && renamed.removed === 0 && renamed.rewritten === 0 && renamed.records[0]?.platformTitle === '新名', JSON.stringify(renamed));
+  const apiShrink = mergeRankSource({
+    existing: [rec({}), rec({ platformBookId: '2', rank: 2 })],
+    incoming: [rec({})],
+    sourceKind: 'api',
+    forceShrink: false,
+  });
+  check('合并：api 来源同样执行收缩保护', apiShrink.kind === 'refused', apiShrink.kind);
+}
+
+{
+  const libRoot = 'C:/mem/fanqie-library';
+  const cacheDir = 'C:/mem/fanqie-cache';
+  const platformsDoc = JSON.stringify({
+    platforms: [{ id: 'fanqie', name: '番茄小说', chargeModel: 'free', metricKeys: [], syncedAt: null, notes: null }],
+    boards: [
+      { id: 'fanqie-reading', platformId: 'fanqie', name: '阅读榜', boardKind: 'read_index', genderChannel: 'both', periodType: 'rolling', categoryScope: 'all', sourceUrlTemplate: null, notes: null },
+      { id: 'fanqie-following', platformId: 'fanqie', name: '追更榜', boardKind: 'follow', genderChannel: 'both', periodType: 'rolling', categoryScope: 'all', sourceUrlTemplate: null, notes: null },
+    ],
+  });
+  const entry = (position: number, id: string, title = `书${position}`): Record<string, unknown> => ({
+    position,
+    book: { source: 'fanqie', source_book_id: id, title: { zh: title }, author: { zh: `作者${position}` }, genre: { zh: '玄幻' }, status: 'ongoing', url: `https://daosearch.io/fanqie/book/${id}/slug` },
+  });
+  const makeWorld = (current: () => string, entries: () => unknown[], etag = '"e1"') => {
+    const files = new Map<string, string>([[join(libRoot, 'platforms.json'), platformsDoc]]);
+    const writes: string[] = [];
+    let calls = 0;
+    const deps: CollectDeps = {
+      fetchFanqieRankingPage: async (input) => {
+        calls += 1;
+        const all = entries();
+        if (input.nextUrl !== undefined) {
+          return { status: 200, etag, data: { entries: all.slice(50) }, page: { next_url: null } };
+        }
+        return { status: 200, etag, data: { entries: all.slice(0, 50) }, page: { next_url: all.length > 50 ? 'https://daosearch.test/api/v1/fanqie/rankings/reading?channel=0&page=2' : null } };
+      },
+      cacheDir,
+      sleep: async () => {},
+      readFile: (path) => files.get(path) ?? null,
+      writeFile: (path, content) => { files.set(path, content); writes.push(path); },
+      listBookFiles: () => [...files.keys()].filter((path) => path.startsWith(join(libRoot, 'books'))),
+      now: current,
+      log: () => {},
+    };
+    return { deps, files, writes, calls: () => calls };
+  };
+  const entries64 = () => Array.from({ length: 64 }, (_, index) => entry(index + 1, String(2001 + index)));
+  let now = '2026-12-19T04:00:00Z';
+  let dataEntries = entries64();
+  const world = makeWorld(() => now, () => dataEntries);
+  const options = { boardId: 'fanqie-reading', periodSpec: '', top: 100, dryRun: false, forceShrink: false, libraryRoot: libRoot };
+  const first = await collectBoard(options, world.deps);
+  const target = join(libRoot, 'ranks', 'fanqie-reading-2026-12-19.json');
+  const firstDoc = JSON.parse(world.files.get(target) ?? '{}') as { boardId?: string; periodKey?: string | null; snapshotDate?: string | null; records?: RankRecord[] };
+  check(
+    '番茄采集：collectBoard 写入当前快照且不使用浏览器',
+    first.written.length === 1 && first.periods[0]?.recordCount === 64 &&
+      firstDoc.boardId === 'fanqie-reading' && firstDoc.periodKey === null && firstDoc.snapshotDate === '2026-12-19' &&
+      firstDoc.records?.length === 64 && firstDoc.records.every((record) => record.sourceKind === 'api' && record.periodType === 'unknown' && record.periodKey === null),
+    JSON.stringify({ first, firstDoc: { boardId: firstDoc.boardId, periodKey: firstDoc.periodKey, snapshotDate: firstDoc.snapshotDate, count: firstDoc.records?.length } }),
+  );
+  const writesAfterFirst = world.writes.length;
+  const second = await collectBoard(options, world.deps);
+  check('番茄采集：同轮重采零 diff（命中缓存）', second.unchanged.length === 1 && world.writes.length === writesAfterFirst, `${second.unchanged.length}/${world.writes.length - writesAfterFirst}`);
+  now = '2026-12-19T05:00:00Z';
+  dataEntries = entries64().map((item, index) => (index === 0 ? entry(1, '2001', '改名后的书') : item));
+  const renamed = await collectBoard(options, world.deps);
+  const renamedRecords = (JSON.parse(world.files.get(target) ?? '{}') as { records: RankRecord[] }).records;
+  check('番茄采集：同一快照键改名不触发收缩/换人', renamed.written.length === 1 && renamed.refused.length === 0 && renamedRecords[0]?.platformTitle === '改名后的书', JSON.stringify({ renamed, title: renamedRecords[0]?.platformTitle }));
+  const pastDate = await collectBoard({ ...options, periodSpec: '2026-12-18' }, makeWorld(() => now, () => dataEntries).deps).then(() => '', (error: Error) => error.message);
+  check('番茄采集：拒绝非今日快照日期', /只支持当前快照/.test(pastDate), pastDate);
+  check(
+    '番茄采集：可采集榜白名单',
+    isCollectibleBoard({ id: 'fanqie-reading', platformId: 'fanqie', name: '阅读榜', boardKind: 'read_index', genderChannel: 'both', periodType: 'rolling', categoryScope: 'all', sourceUrlTemplate: null, notes: null }) &&
+      !isCollectibleBoard({ id: 'fanqie-gifts', platformId: 'fanqie', name: '礼物榜', boardKind: 'unknown', genderChannel: 'both', periodType: 'rolling', categoryScope: 'all', sourceUrlTemplate: null, notes: null }) &&
+      isFanqieRankBoardId('fanqie-completed'),
+  );
+  const missingClient = await collectBoard(options, { ...makeWorld(() => now, () => dataEntries).deps, fetchFanqieRankingPage: undefined }).then(() => '', (error: Error) => error.message);
+  check('番茄采集：缺少 DaoSearch 客户端报错', /缺少 DaoSearch 客户端/.test(missingClient), missingClient);
+  const actualPlatforms = platformsFileSchema.parse(JSON.parse(readFileSync(join(here, '..', '..', 'data', 'library', 'platforms.json'), 'utf8')));
+  const fanqieBoards = actualPlatforms.boards.filter((board) => board.platformId === 'fanqie');
+  check(
+    '配置：番茄只保留四个总榜且统一 rolling',
+    fanqieBoards.length === 4 &&
+      ['fanqie-reading', 'fanqie-new-book', 'fanqie-following', 'fanqie-completed'].every((id) => fanqieBoards.some((board) => board.id === id)) &&
+      fanqieBoards.every((board) => board.periodType === 'rolling' && board.sourceUrlTemplate === null),
+    JSON.stringify(fanqieBoards.map((board) => [board.id, board.periodType, board.sourceUrlTemplate])),
+  );
 }
 
 // 13) book-draft：从榜单快照生成书目草稿

@@ -70,6 +70,47 @@ export type DaoSearchSourceData = {
   metrics?: DaoSearchSourceMetric[] | null;
 };
 
+export type DaoSearchPageInfo = {
+  number?: number;
+  size?: number;
+  count?: number;
+  total?: number;
+  total_capped?: boolean;
+  last?: number;
+  next_url?: string | null;
+};
+
+export type DaoSearchRankingEntry = {
+  position?: unknown;
+  previous_position?: unknown;
+  movement?: unknown;
+  change?: unknown;
+  book?: {
+    source?: unknown;
+    source_book_id?: unknown;
+    url?: unknown;
+    title?: DaoSearchText | null;
+    author?: DaoSearchText | null;
+    genre?: DaoSearchText | null;
+    status?: unknown;
+    word_count?: unknown;
+    metrics?: DaoSearchMetricRaw[] | null;
+    updated_at?: unknown;
+  } | null;
+};
+
+export type DaoSearchRankingsData = {
+  source?: unknown;
+  board?: unknown;
+  label?: unknown;
+  zh?: unknown;
+  channel?: unknown;
+  ranked_by?: unknown;
+  refreshed_at?: unknown;
+  url?: unknown;
+  entries?: unknown;
+};
+
 export type DaoSearchConfig = {
   baseUrl: string;
   apiKey: string;
@@ -85,7 +126,7 @@ export type HttpResponse = {
 export type HttpGet = (url: string, headers: Record<string, string>) => Promise<HttpResponse>;
 
 export const nodeHttpGet: HttpGet = async (url, headers) => {
-  const response = await fetch(url, { method: 'GET', headers });
+  const response = await fetch(url, { method: 'GET', headers, signal: AbortSignal.timeout(20_000) });
   return {
     status: response.status,
     headers: response.headers,
@@ -158,12 +199,29 @@ export type JsonMaybeResponse<T> = {
   status: number;
   etag: string | null;
   data: T | null;
+  page?: DaoSearchPageInfo | null;
+};
+
+export type DaoSearchRankingResponse = {
+  status: number;
+  etag: string | null;
+  data: DaoSearchRankingsData | null;
+  page: DaoSearchPageInfo | null;
+};
+
+export type DaoSearchRankingPageOptions = {
+  board: string;
+  channel?: string;
+  page?: number;
+  nextUrl?: string;
+  ifNoneMatch?: string;
 };
 
 export type DaoSearchClient = {
   getSources: (options?: { ifNoneMatch?: string }) => Promise<JsonMaybeResponse<DaoSearchSourceData[]>>;
   getBook: (source: string, id: string) => Promise<JsonResponse<DaoSearchBookData>>;
   getBooksBatch: (ids: Array<{ source: string; id: string }>) => Promise<Map<string, DaoSearchBookData>>;
+  getRankingPage: (source: string, options: DaoSearchRankingPageOptions) => Promise<DaoSearchRankingResponse>;
 };
 
 const parseRetryAfter = (value: string | null): number | null => {
@@ -194,7 +252,7 @@ const request = async <T>(
   }
 
   if (response.status === 304) {
-    return { status: 304, etag: response.headers.get('etag') ?? ifNoneMatch ?? null, data: null };
+    return { status: 304, etag: response.headers.get('etag') ?? ifNoneMatch ?? null, data: null, page: null };
   }
   if (response.status < 200 || response.status >= 300) {
     const body = (await response.text()).trim().slice(0, 300);
@@ -211,11 +269,42 @@ const request = async <T>(
   if (typeof parsed !== 'object' || parsed === null || !('data' in parsed)) {
     throw new DaoSearchError('DaoSearch 响应缺少 data 字段', response.status);
   }
+  const rawPage = (parsed as { page?: unknown }).page;
+  const page = typeof rawPage === 'object' && rawPage !== null ? (rawPage as DaoSearchPageInfo) : null;
   return {
     status: response.status,
     etag: response.headers.get('etag'),
     data: (parsed as { data: T }).data,
+    page,
   };
+};
+
+const sameOriginRankingPath = (config: DaoSearchConfig, target: string): string => {
+  const base = new URL(config.baseUrl.endsWith('/') ? config.baseUrl : `${config.baseUrl}/`);
+  let resolved: URL;
+  try {
+    resolved = new URL(target, base);
+  } catch {
+    throw new DaoSearchError('DaoSearch 榜单翻页地址不合法', 0);
+  }
+  if (resolved.origin !== base.origin) {
+    throw new DaoSearchError('DaoSearch 榜单翻页地址跨源，已拒绝', 0);
+  }
+  const basePath = base.pathname.replace(/\/+$/u, '');
+  if (resolved.pathname !== basePath && !resolved.pathname.startsWith(`${basePath}/`)) {
+    throw new DaoSearchError('DaoSearch 榜单翻页地址越界，已拒绝', 0);
+  }
+  const relative = resolved.pathname.slice(basePath.length) || '/';
+  return `${relative}${resolved.search}`;
+};
+
+const rankingPath = (config: DaoSearchConfig, source: string, options: DaoSearchRankingPageOptions): string => {
+  if (options.nextUrl !== undefined) return sameOriginRankingPath(config, options.nextUrl);
+  const params = new URLSearchParams();
+  if (options.channel !== undefined) params.set('channel', options.channel);
+  if (options.page !== undefined && options.page > 1) params.set('page', String(options.page));
+  const query = params.toString();
+  return `/${encodeURIComponent(source)}/rankings/${encodeURIComponent(options.board)}${query === '' ? '' : `?${query}`}`;
 };
 
 export const createDaoSearchClient = (
@@ -242,6 +331,19 @@ export const createDaoSearchClient = (
         throw new DaoSearchError('DaoSearch 单书响应缺少 source/source_book_id', result.status);
       }
       return { status: result.status, etag: result.etag, data: book };
+    },
+    getRankingPage: async (source, options) => {
+      const path = rankingPath(config, source, options);
+      const result = await request<DaoSearchRankingsData>(config, path, httpGet, options.ifNoneMatch);
+      if (result.data !== null && (typeof result.data !== 'object' || result.data === null || Array.isArray(result.data))) {
+        throw new DaoSearchError('DaoSearch 榜单响应 data 不是对象', result.status);
+      }
+      return {
+        status: result.status,
+        etag: result.etag,
+        data: result.data,
+        page: result.page ?? null,
+      };
     },
     getBooksBatch: async (ids) => {
       const query = ids.map(({ source, id }) => `${encodeURIComponent(source)}:${encodeURIComponent(id)}`).join(',');
