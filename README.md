@@ -84,7 +84,7 @@ pnpm --filter ./apps/admin build             # 本地构建（不部署）
 
 ```text
 apps/
-├── web/       Astro 静态站（首页 / 矩阵 / 综述 / 单书详情）
+├── web/       Astro 静态站（首页 / 矩阵 / 综述 / 单书详情；页头统一「研究说明 / 综述 / 矩阵」导航）
 └── admin/     本机后台（Hono 服务 + Vite/React 前端；仅 127.0.0.1，永不部署）
 packages/
 ├── schema/    Zod schema + 类型 + data:check 校验

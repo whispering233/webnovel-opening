@@ -1,12 +1,16 @@
 ---
 import '../styles/global.css';
-import { homeUrl } from '../lib/urls';
+import { homeUrl, matrixUrl, reviewUrl } from '../lib/urls';
 
 type Props = {
   title: string;
 };
 
 const { title } = Astro.props;
+
+const normalizePath = (value: string): string => value.replace(/\/+$/, '');
+const isCurrentPage = (href: string): boolean => normalizePath(Astro.url.pathname) === normalizePath(href);
+const home = homeUrl();
 ---
 
 <!doctype html>
@@ -18,7 +22,16 @@ const { title } = Astro.props;
   </head>
   <body>
     <header class="paper-header">
-      <a class="paper-brand" href={homeUrl()}>网络小说开头研究</a>
+      {isCurrentPage(home) ? (
+        <span class="paper-brand">网络小说开头研究</span>
+      ) : (
+        <a class="paper-brand" href={home}>网络小说开头研究</a>
+      )}
+      <nav class="paper-nav">
+        <a href={home}>研究说明</a>
+        <a href={reviewUrl()}>综述</a>
+        <a href={matrixUrl()}>矩阵</a>
+      </nav>
     </header>
     <main class="paper-page">
       <slot />
@@ -31,6 +44,9 @@ const { title } = Astro.props;
 
 <style>
   .paper-header {
+    display: flex;
+    align-items: baseline;
+    gap: 24px;
     max-width: var(--layout-measure);
     margin-inline: auto;
     padding: var(--layout-block-gap) var(--layout-element-gap) 0;
@@ -41,6 +57,13 @@ const { title } = Astro.props;
     font-size: var(--text-small);
     letter-spacing: var(--text-label--letter-spacing);
     text-transform: uppercase;
+  }
+
+  .paper-nav {
+    display: flex;
+    gap: 16px;
+    font-family: var(--font-prose);
+    font-size: var(--text-small);
   }
 
   .paper-page {
