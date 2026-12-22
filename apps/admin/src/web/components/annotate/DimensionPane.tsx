@@ -77,7 +77,17 @@ const DimensionCard = ({
     change((current) => ({ ...current, state: value === '' ? 'unset' : 'assessed', valueText: value }));
   };
   const setMultiValues = (values: string[]): void => {
-    change((current) => ({ ...current, state: values.length > 0 ? 'assessed' : 'unset', multiValues: values }));
+    change((current) => ({
+      ...current,
+      state: values.length > 0 ? 'assessed' : 'unset',
+      multiValues: values,
+      evidences:
+        values.length > 0
+          ? current.evidences.filter(
+              (evidence) => evidence.ownerValue === null || values.includes(evidence.ownerValue),
+            )
+          : [],
+    }));
   };
   const setMarker = (state: 'absent' | 'na' | 'unset'): void => {
     if (state === 'unset') {

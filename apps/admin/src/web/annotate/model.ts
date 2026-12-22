@@ -7,6 +7,7 @@ export type Confidence = 'high' | 'medium' | 'low';
 
 export type DraftEvidence = {
   existingId: string | null;
+  ownerValue: string | null;
   quoteText: string;
   locatorChapter: number;
   locatorCharStart: number;
@@ -32,6 +33,7 @@ export type DimensionItem = {
   confidence: Confidence;
   evidences: DraftEvidence[];
   existingObservationId: string | null;
+  observationIdsByValue: Record<string, string>;
 };
 
 export type ItemMap = Record<string, DimensionItem>;
@@ -60,13 +62,30 @@ export const emptyItem = (dimensionId: string): DimensionItem => ({
   confidence: 'high',
   evidences: [],
   existingObservationId: null,
+  observationIdsByValue: {},
 });
 
 const valueTextOf = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
 
-const evidenceOf = (evidence: BookFile['evidences'][number], existingId: string | null): DraftEvidence => ({
+const uniqueStrings = (values: string[]): string[] => {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    if (seen.has(value)) continue;
+    seen.add(value);
+    result.push(value);
+  }
+  return result;
+};
+
+const evidenceOf = (
+  evidence: BookFile['evidences'][number],
+  existingId: string | null,
+  ownerValue: string | null,
+): DraftEvidence => ({
   existingId,
+  ownerValue,
   quoteText: evidence.quoteText,
   locatorChapter: evidence.locatorChapter,
   locatorCharStart: evidence.locatorCharStart,
@@ -80,20 +99,38 @@ const evidenceOf = (evidence: BookFile['evidences'][number], existingId: string 
 export const itemsFromBook = (book: BookFile, dimensions: Dimension[]): ItemMap => {
   const result: ItemMap = {};
   for (const dimension of dimensions) {
-    const observation = book.observations.find((entry) => entry.dimensionId === dimension.id);
+    const observations = book.observations.filter((entry) => entry.dimensionId === dimension.id);
+    const observation = observations[0];
     if (!observation) {
       result[dimension.id] = emptyItem(dimension.id);
       continue;
     }
+    const isMulti = dimension.cardinality === 'multi';
+    const relevant = isMulti ? observations : [observation];
+    const ownerByObservationId = new Map(
+      relevant.map((entry) => [entry.id, typeof entry.value === 'string' ? entry.value : null]),
+    );
     const evidences = book.evidences
-      .filter((entry) => entry.observationId === observation.id)
-      .map((entry) => evidenceOf(entry, entry.id));
-    const isMultiEnum = dimension.valueType === 'enum' && dimension.cardinality === 'multi';
+      .filter((entry) => ownerByObservationId.has(entry.observationId))
+      .map((entry) => evidenceOf(entry, entry.id, ownerByObservationId.get(entry.observationId) ?? null));
+    const observationIdsByValue: Record<string, string> = {};
+    for (const entry of relevant) {
+      if (typeof entry.value !== 'string') continue;
+      if (observationIdsByValue[entry.value] === undefined) observationIdsByValue[entry.value] = entry.id;
+    }
+    const multiValues = isMulti
+      ? uniqueStrings(
+          relevant
+            .filter((entry) => entry.state === 'assessed')
+            .map((entry) => valueTextOf(entry.value))
+            .filter((value) => value !== ''),
+        )
+      : [];
     result[dimension.id] = {
       dimensionId: dimension.id,
       state: observation.state,
-      valueText: isMultiEnum ? '' : valueTextOf(observation.value),
-      multiValues: isMultiEnum && typeof observation.value === 'string' ? [observation.value] : [],
+      valueText: isMulti ? '' : valueTextOf(observation.value),
+      multiValues,
       fromChapter: observation.fromChapter,
       fromChar: observation.fromChar,
       fromCumulativeChar: observation.fromCumulativeChar,
@@ -104,6 +141,7 @@ export const itemsFromBook = (book: BookFile, dimensions: Dimension[]): ItemMap 
       confidence: observation.confidence,
       evidences,
       existingObservationId: observation.id,
+      observationIdsByValue,
     };
   }
   return result;
@@ -146,6 +184,17 @@ const validateDraftEvidence = (input: { book: BookFile; evidence: DraftEvidence 
   }
 };
 
+const evidenceKey = (evidence: DraftEvidence): string =>
+  evidence.existingId !== null
+    ? `id:${evidence.existingId}`
+    : [
+        evidence.ownerValue ?? '',
+        String(evidence.locatorChapter),
+        String(evidence.locatorCharStart),
+        String(evidence.locatorCharEnd),
+        evidence.quoteText,
+      ].join('\u0000');
+
 export const applyDraftToItems = (input: {
   current: ItemMap;
   book: BookFile;
@@ -158,19 +207,42 @@ export const applyDraftToItems = (input: {
     const observations = draftObservations.filter((entry) => entry.dimensionId === dimension.id);
     if (observations.length === 0) continue;
     const observation = observations[0] as DraftObservationItem;
-    const evidences: DraftEvidence[] = observation.evidences.map((evidence) => ({
-      existingId: null,
-      quoteText: evidence.quoteText,
-      locatorChapter: evidence.locatorChapter,
-      locatorCharStart: evidence.locatorCharStart,
-      locatorCharEnd: evidence.locatorCharEnd,
-      chapterSha256: evidence.chapterSha256,
-      sourceRef: evidence.sourceRef,
-      quoteKind: evidence.quoteKind === 'counter' || evidence.quoteKind === 'illustration' ? evidence.quoteKind : 'evidence',
-      notes: evidence.notes,
-    }));
-    for (const evidence of evidences) {
-      validateDraftEvidence({ book, evidence });
+    const isMulti = dimension.cardinality === 'multi';
+    const multiValues =
+      isMulti && observation.state === 'assessed'
+        ? uniqueStrings(
+            observations
+              .filter((entry) => entry.state === 'assessed')
+              .map((entry) => valueTextOf(entry.value))
+              .filter((value) => value !== ''),
+          )
+        : [];
+    const evidenceKeys = new Set<string>();
+    const evidences: DraftEvidence[] = [];
+    for (const draftObservation of observations) {
+      const ownerValue =
+        isMulti && draftObservation.state === 'assessed' && typeof draftObservation.value === 'string'
+          ? draftObservation.value
+          : null;
+      for (const evidence of draftObservation.evidences) {
+        const item: DraftEvidence = {
+          existingId: null,
+          ownerValue,
+          quoteText: evidence.quoteText,
+          locatorChapter: evidence.locatorChapter,
+          locatorCharStart: evidence.locatorCharStart,
+          locatorCharEnd: evidence.locatorCharEnd,
+          chapterSha256: evidence.chapterSha256,
+          sourceRef: evidence.sourceRef,
+          quoteKind: evidence.quoteKind === 'counter' || evidence.quoteKind === 'illustration' ? evidence.quoteKind : 'evidence',
+          notes: evidence.notes,
+        };
+        validateDraftEvidence({ book, evidence: item });
+        const key = evidenceKey(item);
+        if (evidenceKeys.has(key)) continue;
+        evidenceKeys.add(key);
+        evidences.push(item);
+      }
     }
     const positions =
       observation.state === 'assessed'
@@ -190,17 +262,29 @@ export const applyDraftToItems = (input: {
             toChar: null,
             toCumulativeChar: null,
           };
-    const isMultiEnum = dimension.valueType === 'enum' && dimension.cardinality === 'multi';
+    const previous = current[dimension.id];
+    const observationIdsByValue: Record<string, string> = {};
+    if (isMulti) {
+      for (const value of multiValues) {
+        const existingId = previous?.observationIdsByValue[value];
+        if (existingId !== undefined) observationIdsByValue[value] = existingId;
+      }
+    }
+    const existingObservationId =
+      isMulti && observation.state === 'assessed'
+        ? (multiValues.length > 0 ? observationIdsByValue[multiValues[0] as string] ?? null : null)
+        : previous?.existingObservationId ?? null;
     next[dimension.id] = {
       ...emptyItem(dimension.id),
       state: observation.state,
-      valueText: isMultiEnum ? '' : valueTextOf(observation.value),
-      multiValues: isMultiEnum && typeof observation.value === 'string' ? [observation.value] : [],
+      valueText: isMulti ? '' : valueTextOf(observation.value),
+      multiValues,
       ...positions,
       note: observation.note ?? '',
       confidence: observation.confidence,
       evidences,
-      existingObservationId: null,
+      existingObservationId,
+      observationIdsByValue,
     };
   }
   return next;
@@ -210,7 +294,7 @@ const valueListOf = (item: DimensionItem, dimension: Dimension): Array<string | 
   if (item.state !== 'assessed') return [null];
   if (dimension.valueType === 'position') return [null];
   if (dimension.valueType === 'enum') {
-    const selected = dimension.cardinality === 'multi' ? item.multiValues : item.valueText ? [item.valueText] : [];
+    const selected = dimension.cardinality === 'multi' ? uniqueStrings(item.multiValues) : item.valueText ? [item.valueText] : [];
     if (selected.length === 0) throw new Error(`维度「${dimension.label}」已评估但未选择取值`);
     for (const value of selected) {
       if (!dimension.options?.includes(value)) throw new Error(`维度「${dimension.label}」取值不在 options 内：${value}`);
@@ -218,6 +302,11 @@ const valueListOf = (item: DimensionItem, dimension: Dimension): Array<string | 
     return selected;
   }
   if (dimension.valueType === 'ref') {
+    if (dimension.cardinality === 'multi') {
+      const selected = uniqueStrings(item.multiValues.map((value) => value.trim()).filter((value) => value !== ''));
+      if (selected.length === 0) throw new Error(`维度「${dimension.label}」已评估但缺少 ref id`);
+      return selected;
+    }
     const trimmed = item.valueText.trim();
     if (trimmed === '') throw new Error(`维度「${dimension.label}」已评估但缺少 ref id`);
     return [trimmed];
@@ -374,8 +463,22 @@ export const buildBookFromItems = (input: {
     }
 
     const values = valueListOf(item, dimension);
+    const isMultiAssessed =
+      dimension.cardinality === 'multi' && state === 'assessed' && dimension.valueType !== 'position';
+    const observationIdByValue = new Map<string, string>();
+    const observationIds: string[] = [];
     values.forEach((value, index) => {
-      const observationId = allocateObsId(index === 0 ? item.existingObservationId : null);
+      const preservedId =
+        isMultiAssessed && typeof value === 'string'
+          ? item.observationIdsByValue[value] ?? null
+          : index === 0
+            ? item.existingObservationId
+            : null;
+      const observationId = allocateObsId(preservedId);
+      observationIds.push(observationId);
+      if (isMultiAssessed && typeof value === 'string' && !observationIdByValue.has(value)) {
+        observationIdByValue.set(value, observationId);
+      }
       observations.push({
         id: observationId,
         dimensionId: dimension.id,
@@ -387,23 +490,30 @@ export const buildBookFromItems = (input: {
         annotator: annotatorValue,
         annotatedAt: nowDate,
       });
-      if (index === 0) {
-        for (const evidence of item.evidences) {
-          evidences.push({
-            id: allocateEvId(evidence.existingId),
-            observationId,
-            quoteText: evidence.quoteText,
-            locatorChapter: evidence.locatorChapter,
-            locatorCharStart: evidence.locatorCharStart,
-            locatorCharEnd: evidence.locatorCharEnd,
-            chapterSha256: evidence.chapterSha256,
-            sourceRef: evidence.sourceRef.trim() || sourceRefValue,
-            quoteKind: evidence.quoteKind,
-            notes: evidence.notes,
-          });
-        }
-      }
     });
+    const defaultObservationId = observationIds[0];
+    if (defaultObservationId !== undefined) {
+      for (const evidence of item.evidences) {
+        let observationId = defaultObservationId;
+        if (isMultiAssessed && evidence.ownerValue !== null) {
+          const matched = observationIdByValue.get(evidence.ownerValue);
+          if (matched === undefined) continue;
+          observationId = matched;
+        }
+        evidences.push({
+          id: allocateEvId(evidence.existingId),
+          observationId,
+          quoteText: evidence.quoteText,
+          locatorChapter: evidence.locatorChapter,
+          locatorCharStart: evidence.locatorCharStart,
+          locatorCharEnd: evidence.locatorCharEnd,
+          chapterSha256: evidence.chapterSha256,
+          sourceRef: evidence.sourceRef.trim() || sourceRefValue,
+          quoteKind: evidence.quoteKind,
+          notes: evidence.notes,
+        });
+      }
+    }
   }
 
   const quoteTotal = evidences.reduce((sum, evidence) => sum + evidence.quoteText.length, 0);

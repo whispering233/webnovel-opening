@@ -198,6 +198,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
     const sourceRefValue = sourceRef.trim() || `${book.book.platformId} / ${book.book.title}`;
     const newEvidence = {
       existingId: null,
+      ownerValue: null,
       quoteText: selection.quoteText,
       locatorChapter: selection.chapterIndex,
       locatorCharStart: selection.startChar,
@@ -242,6 +243,7 @@ export const AnnotatePage = ({ id }: { id: string }) => {
     const sourceRefValue = sourceRef.trim() || `${book.book.platformId} / ${book.book.title}`;
     const newEvidence = {
       existingId: null,
+      ownerValue: null,
       quoteText: selection.quoteText,
       locatorChapter: selection.chapterIndex,
       locatorCharStart: selection.startChar,
