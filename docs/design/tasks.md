@@ -12,23 +12,11 @@
 - **回滚**：`git revert <sha>`；无数据迁移（仅新增只读/清理路径）。
 - **参考**：`docs/design/40-skill.md#6-后台接入`、`docs/api/10-api-admin.md#get-novelsidai-review`、`docs/api/10-api-admin.md#post-novelsidai-reviewimport`、`docs/design/30-admin.md#草稿审核`。
 
-## T04 AI 评审 Skill 本体与辅助脚本
-
-- **目标**：`.agents/skills/webnovel-opening-review/` 可按契约完成单本盲评、证据定位、严格校验与确定性报告生成；离线自测可运行并接入 CI。
-- **改动范围**：`.agents/skills/webnovel-opening-review/**`、根 `package.json`（新增 `skill:test`）、`tsconfig.json`（纳入 Skill 脚本 typecheck）、`.github/workflows/ci.yml`（check 增加 `pnpm skill:test`）；不改后台、事实源 schema 与既有数据。
-- **依赖**：无（可与 T02/T03 并行，改动范围无交集）
-- **验收**：
-  1. `pnpm skill:test`、`pnpm typecheck`、`pnpm lint` 全绿；离线自测覆盖 `brief` 资格预检/动态字典/`reviewGuide` 缺失报错/白名单投影不含 `synopsis`、`platformTags`、`importanceTier`、`includedReason`、`book.notes`、既有 `observations`/`evidences`；`locate` 唯一/零/多命中与累计坐标；`validate` 覆盖、按维度证据、`absent`/`na`、低置信、`createdAt`、同一引文重复挂载、引文预算公式、motif axis、`reviewGuide`；`report` 拒绝非法草稿、确定性输出且中文显示名正确；`producer` 读取 `SKILL.md` `metadata.version` 且 `draft:<producer>` ≤40 字符。
-  2. 合成 fixture 走通 `validate → report`，报告不出现路径/内部字段名/SHA/规则版本；`SKILL.md` 与 `references/workflow.md` 不硬编码维度清单或固定数量，写明输入/读取/写入路径、盲评边界与人工交接。
-  3. 重跑相同输入覆盖生成相同 `draft.json`/`report.md`，不写 `data/library/` 与 `.data/annotation-drafts/`。
-- **回滚**：`git revert <sha>`；删除新增 Skill/脚本与根命令，无数据迁移。
-- **参考**：`docs/design/40-skill.md#1-定位与边界`、`#2-触发输入与前置`、`#3-审阅流程`、`#4-输出契约`、`#5-辅助脚本与校验回路`、`#7-维度维护与派生`、`#8-验证口径`。
-
 ## T05 文档状态、命令入口与变更记录收尾
 
 - **目标**：实现完成后同步文档状态、命令清单、仓库规则与变更记录，消除残留固定维度数量表述。
 - **改动范围**：`docs/api/00-api-index.md`、`docs/design/30-admin.md`、`docs/design/test.md`、`docs/design/build.md`（如需）、`README.md`、`AGENTS.md`、`CHANGELOG.md`；不改代码与事实源结构。
-- **依赖**：T03、T04
+- **依赖**：T03
 - **验收**：
   1. API 清单新增接口与设计文档状态改为已实现，页面状态括号内「待实现」标注移除；全仓 grep 不再有「x/18」「0–18」「十八个维度」「18 列」等失效固定数量表述（测试夹具/历史 CHANGELOG 除外）。
   2. README 与 AGENTS 自测清单含 `pnpm skill:test`；AGENTS 删除书目清理范围含 `.data/ai-review/{id}/`，并记录维度/评审指引单一事实源与动态维度数量；CHANGELOG `[Unreleased]` 补面向用户条目，无任务卡编号、不 bump 版本号。

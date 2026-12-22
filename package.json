@@ -30,6 +30,7 @@
     "data:download:test": "node scripts/download/self-test.ts",
     "data:annotate:import": "node scripts/annotate/import.ts",
     "data:annotate:test": "node scripts/annotate/self-test.ts",
+    "skill:test": "node .agents/skills/webnovel-opening-review/scripts/self-test.ts",
     "data:ranks:bind": "node scripts/collect/ranks-bind.ts"
   },
   "devDependencies": {
