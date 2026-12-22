@@ -6,10 +6,12 @@ import { observationSchema } from './analysis.ts';
 import { bookFileSchema } from './bookFile.ts';
 import {
   dimensionsFileSchema,
+  expectedMotifAxis,
   motifsFileSchema,
   paradigmsFileSchema,
   platformsFileSchema,
   type Dimension,
+  type MotifAxis,
 } from './dictionaries.ts';
 import { authorsFileSchema } from './library.ts';
 import { isValidSnapshotKeyPair, periodTypeOfKey, snapshotKeyOf } from './period.ts';
@@ -42,6 +44,16 @@ export type CheckReport = {
 const RESERVED_KEYS = new Set(['content', 'body', 'text', 'raw']);
 const QUOTE_TOTAL_MAX = 3000;
 const QUOTE_RATIO_MAX = 0.03;
+
+const REQUIRED_DIMENSIONS = [
+  { id: 'coreSettingFirst', valueType: 'position', cardinality: 'single', refTable: null },
+  { id: 'goldenFingerFirst', valueType: 'position', cardinality: 'single', refTable: null },
+  { id: 'strongConflictFirst', valueType: 'position', cardinality: 'single', refTable: null },
+  { id: 'firstPayoffLoop', valueType: 'position', cardinality: 'single', refTable: null },
+  { id: 'paradigmMembership', valueType: 'ref', cardinality: 'multi', refTable: 'paradigm' },
+  { id: 'openingTrigger', valueType: 'ref', cardinality: 'multi', refTable: 'motif' },
+  { id: 'openingEvent', valueType: 'ref', cardinality: 'multi', refTable: 'motif' },
+] as const;
 
 export type JsonValue =
   | null
@@ -109,6 +121,7 @@ type BookCheckContext = {
   dims: DimIndex;
   paradigmIds: Set<string>;
   motifIds: Set<string>;
+  motifAxes: Map<string, MotifAxis>;
   platformIds: Set<string>;
   mode: CheckMode;
   out: Issue[];
@@ -448,6 +461,18 @@ const checkBookFile = (root: string, file: string, raw: unknown, ctx: BookCheckC
       const pool = dim.refTable === 'paradigm' ? ctx.paradigmIds : ctx.motifIds;
       if (!pool.has(obs.value)) {
         out.push({ severity: 'error', path: `${file}#observations[${i}].value`, message: `悬空 ${dim.refTable}：${obs.value}` });
+      } else {
+        const expectedAxis = dim.refTable === 'motif' ? expectedMotifAxis(dim.id) : null;
+        if (expectedAxis !== null) {
+          const actualAxis = ctx.motifAxes.get(obs.value);
+          if (actualAxis !== expectedAxis) {
+            out.push({
+              severity: 'error',
+              path: `${file}#observations[${i}].value`,
+              message: `维度 ${dim.id} 只接受 axis=${expectedAxis} 的 motif，${obs.value} 的 axis=${actualAxis ?? '未知'}`,
+            });
+          }
+        }
       }
     }
     if (dim.cardinality === 'single') {
@@ -575,16 +600,30 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
   }
 
   const dims: DimIndex = new Map();
+  const dimensionsFile = join(root, 'dimensions.json');
   if (dimensionsRaw !== null) {
     const parsed = dimensionsFileSchema.safeParse(dimensionsRaw);
     if (!parsed.success) {
-      issues.push(...describeZodIssues(join(root, 'dimensions.json'), parsed.error));
+      issues.push(...describeZodIssues(dimensionsFile, parsed.error));
     } else {
       for (const dim of parsed.data) {
         if (dims.has(dim.id)) {
-          issues.push({ severity: 'error', path: `${join(root, 'dimensions.json')}#${dim.id}`, message: '维度 id 重复' });
+          issues.push({ severity: 'error', path: `${dimensionsFile}#${dim.id}`, message: '维度 id 重复' });
         }
         dims.set(dim.id, dim);
+        if (dim.reviewGuide === null) {
+          issues.push({ severity: 'error', path: `${dimensionsFile}#${dim.id}.reviewGuide`, message: '维度必须具备非空 reviewGuide' });
+        } else {
+          if (dim.reviewGuide.criterion.trim() === '') {
+            issues.push({ severity: 'error', path: `${dimensionsFile}#${dim.id}.reviewGuide.criterion`, message: 'reviewGuide.criterion 不得为空' });
+          }
+          if (dim.reviewGuide.evidence.trim() === '') {
+            issues.push({ severity: 'error', path: `${dimensionsFile}#${dim.id}.reviewGuide.evidence`, message: 'reviewGuide.evidence 不得为空' });
+          }
+          if (dim.reviewGuide.boundary !== null && dim.reviewGuide.boundary.trim() === '') {
+            issues.push({ severity: 'error', path: `${dimensionsFile}#${dim.id}.reviewGuide.boundary`, message: 'reviewGuide.boundary 必须非空或为 null' });
+          }
+        }
         if (dim.valueType === 'enum' && (!dim.options || dim.options.length === 0)) {
           issues.push({ severity: 'error', path: `${join(root, 'dimensions.json')}#${dim.id}.options`, message: 'valueType=enum 时 options 必填且非空' });
         }
@@ -619,6 +658,20 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
           issues.push({ severity: 'error', path: `${join(root, 'dimensions.json')}#${dim.id}.range`, message: 'valueType=scale 时 range 必填' });
         }
       }
+      for (const required of REQUIRED_DIMENSIONS) {
+        const dim = dims.get(required.id);
+        if (!dim) {
+          issues.push({ severity: 'error', path: `${dimensionsFile}#${required.id}`, message: `缺少语义必需维度：${required.id}` });
+          continue;
+        }
+        if (dim.valueType !== required.valueType || dim.cardinality !== required.cardinality || dim.refTable !== required.refTable) {
+          issues.push({
+            severity: 'error',
+            path: `${dimensionsFile}#${required.id}`,
+            message: `语义必需维度 ${required.id} 必须为 valueType=${required.valueType}、cardinality=${required.cardinality}${required.refTable === null ? '' : `、refTable=${required.refTable}`}`,
+          });
+        }
+      }
     }
   }
 
@@ -633,13 +686,17 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
   }
 
   const motifIds = new Set<string>();
+  const motifAxes = new Map<string, MotifAxis>();
   if (motifsRaw !== null) {
     const parsed = motifsFileSchema.safeParse(motifsRaw);
     if (!parsed.success) {
       issues.push(...describeZodIssues(join(root, 'motifs.json'), parsed.error));
     } else {
       const byId = new Map(parsed.data.map((m) => [m.id, m]));
-      for (const m of parsed.data) motifIds.add(m.id);
+      for (const m of parsed.data) {
+        motifIds.add(m.id);
+        motifAxes.set(m.id, m.axis);
+      }
       for (const m of parsed.data) {
         if (m.parentId === null) continue;
         const parent = byId.get(m.parentId);
@@ -705,7 +762,7 @@ export const checkLibrary = (root: string, mode: CheckMode = 'strict'): CheckRep
       continue;
     }
     scanReservedKeys(file, raw, '', issues);
-    checkBookFile(root, file, raw, { root, dims, paradigmIds, motifIds, platformIds, mode, out: issues, counts });
+    checkBookFile(root, file, raw, { root, dims, paradigmIds, motifIds, motifAxes, platformIds, mode, out: issues, counts });
     const parsed = bookFileSchema.safeParse(raw);
     if (parsed.success) {
       const book = parsed.data.book;

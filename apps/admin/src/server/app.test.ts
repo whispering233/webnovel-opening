@@ -203,6 +203,29 @@ test('后台服务与管线 API 集成', async () => {
     const absentValueResult = await jsonCall(app, '/api/books/test-book', putJson(absentWithValue));
     expectCode(absentValueResult, '1004');
 
+    const wrongAxis = baseBook('test-book');
+    wrongAxis.observations = [
+      {
+        id: 'obs-axis',
+        dimensionId: 'openingTrigger',
+        fromChapter: null,
+        fromChar: null,
+        fromCumulativeChar: null,
+        toChapter: null,
+        toChar: null,
+        toCumulativeChar: null,
+        value: 'prisonInvestigation',
+        state: 'assessed',
+        note: null,
+        confidence: 'high',
+        annotator: 'tester',
+        annotatedAt: '2026-12-15',
+      },
+    ];
+    const wrongAxisResult = await jsonCall(app, '/api/books/test-book', putJson(wrongAxis));
+    expectCode(wrongAxisResult, '1004');
+    assert.ok(JSON.stringify(wrongAxisResult.body.data).includes('axis=trigger'));
+
     const noAcquisition = await jsonCall(app, '/api/novels/test-book/acquisition');
     expectCode(noAcquisition, '1003');
     assert.equal((noAcquisition.body.data as { hint?: string }).hint, '先下载或上传正文并完成切章。');

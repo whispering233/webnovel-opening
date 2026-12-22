@@ -11,7 +11,69 @@
     "refTable": null,
     "source": "黄金三章",
     "isCounterExample": false,
-    "notes": null
+    "notes": null,
+    "reviewGuide": {
+      "criterion": "找到金手指第一次出现的落点，记录章节与偏移。",
+      "evidence": "引首次显露金手指的原句，≤100 字。",
+      "boundary": "无金手指设定的书记 na。"
+    }
+  },
+  {
+    "id": "coreSettingFirst",
+    "label": "核心设定首现位置",
+    "layer": "position",
+    "valueType": "position",
+    "cardinality": "single",
+    "options": null,
+    "optionLabels": null,
+    "range": null,
+    "refTable": null,
+    "source": "黄金三章",
+    "isCounterExample": false,
+    "notes": null,
+    "reviewGuide": {
+      "criterion": "找到世界观或能力体系第一次被明示的落点，记录章节与偏移。",
+      "evidence": "引首次明示核心设定的原句，≤100 字。",
+      "boundary": "无特殊设定记 na。"
+    }
+  },
+  {
+    "id": "strongConflictFirst",
+    "label": "强冲突首现位置",
+    "layer": "position",
+    "valueType": "position",
+    "cardinality": "single",
+    "options": null,
+    "optionLabels": null,
+    "range": null,
+    "refTable": null,
+    "source": "黄金三章",
+    "isCounterExample": false,
+    "notes": null,
+    "reviewGuide": {
+      "criterion": "找到足以改变主角处境的对立第一次成立的落点，记录章节与偏移。",
+      "evidence": "引对立首次成立的原句，≤100 字。",
+      "boundary": "样本内未出现记 absent。"
+    }
+  },
+  {
+    "id": "firstPayoffLoop",
+    "label": "首个爽点闭环完成位置",
+    "layer": "position",
+    "valueType": "position",
+    "cardinality": "single",
+    "options": null,
+    "optionLabels": null,
+    "range": null,
+    "refTable": null,
+    "source": "黄金三章（第 6 条）",
+    "isCounterExample": false,
+    "notes": null,
+    "reviewGuide": {
+      "criterion": "找到冲突—处置—反馈三段第一次完整闭合的落点，记录章节与偏移。",
+      "evidence": "引闭环完成处的原句，≤100 字。",
+      "boundary": "样本内未闭合记 absent。"
+    }
   },
   {
     "id": "paradigmMembership",
@@ -25,7 +87,12 @@
     "refTable": "paradigm",
     "source": "多框架综合",
     "isCounterExample": false,
-    "notes": null
+    "notes": null,
+    "reviewGuide": {
+      "criterion": "对照 paradigms 词表判据判断范式归属，可多选。",
+      "evidence": "每个归属挂 1 条支撑引文，≤100 字。",
+      "boundary": "不符合任何范式记 absent。"
+    }
   },
   {
     "id": "openingTrigger",
@@ -39,6 +106,30 @@
     "refTable": "motif",
     "source": "本项目",
     "isCounterExample": false,
-    "notes": null
+    "notes": null,
+    "reviewGuide": {
+      "criterion": "从 motifs 中选取 axis=trigger 的词条，回答主角如何进入故事。",
+      "evidence": "引交代主角进入故事方式的原句，≤100 字。",
+      "boundary": "不得引用 axis=event 的词条。"
+    }
+  },
+  {
+    "id": "openingEvent",
+    "label": "开篇核心事件",
+    "layer": "plot",
+    "valueType": "ref",
+    "cardinality": "multi",
+    "options": null,
+    "optionLabels": null,
+    "range": null,
+    "refTable": "motif",
+    "source": "本项目",
+    "isCounterExample": false,
+    "notes": null,
+    "reviewGuide": {
+      "criterion": "从 motifs 中选取 axis=event 的词条，回答第一个场景在做什么。",
+      "evidence": "引描述第一个场景核心事件的原句，≤100 字。",
+      "boundary": "不得引用 axis=trigger 的词条。"
+    }
   }
 ]

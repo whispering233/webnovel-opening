@@ -11,7 +11,12 @@
     "refTable": null,
     "source": "黄金三章",
     "isCounterExample": false,
-    "notes": "主角第一次可被识别为主角的落点。"
+    "notes": "主角第一次可被识别为主角的落点。",
+    "reviewGuide": {
+      "criterion": "按章顺序阅读，找到读者第一次能明确把某角色识别为主角（有姓名或身份，并被叙事焦点持续跟随）的落点，记录该处章号与起始偏移；不是最先被提及的角色，也不以简介为准。",
+      "evidence": "引该角色首次被确立为主角的原句，≤100 字，优先含姓名或明确身份；位置型观测同时填起点章与偏移，单点不填终点。",
+      "boundary": "前文先出现配角时不把配角出场当主角登场；首段即主角记第 1 章开头；群像样本无法辨认单一主角记 absent 并在 note 写明依据。"
+    }
   },
   {
     "id": "coreSettingFirst",
@@ -25,7 +30,12 @@
     "refTable": null,
     "source": "黄金三章",
     "isCounterExample": false,
-    "notes": "世界观或能力体系第一次被明示，而非靠读者推测。"
+    "notes": "世界观或能力体系第一次被明示，而非靠读者推测。",
+    "reviewGuide": {
+      "criterion": "找到世界观规则或能力体系第一次被文本明示的位置（读者无需靠推测即可知道其存在与基本规则），记录该处章号与起始偏移；仅在对话或旁白中暗示的不算。",
+      "evidence": "引首次明示核心设定的原句，≤100 字，需含规则或能力的关键名词；位置型观测只填起点章与偏移。",
+      "boundary": "现实题材无特殊设定时记 na；设定在后文才展开时以首次明示处为准；模糊暗示不记 assessed。"
+    }
   },
   {
     "id": "goldenFingerFirst",
@@ -39,7 +49,12 @@
     "refTable": null,
     "source": "黄金三章",
     "isCounterExample": false,
-    "notes": "金手指第一次出现。无金手设定的书用 state=na。"
+    "notes": "金手指第一次出现。无金手设定的书用 state=na。",
+    "reviewGuide": {
+      "criterion": "找到金手指（主角独有的优势设定、外挂或关键资源）第一次出现的位置，记录章号与起始偏移；能力体系本身不等于金手指，需落到主角可用的具体优势。",
+      "evidence": "引金手指首次显露或首次被点明的原句，≤100 字；位置型观测只填起点章与偏移。",
+      "boundary": "无金手指设定的书记 na 并在 note 说明；仅提及存在但未展示用途可记 assessed 且 confidence=low；第 1 章开头即出现记第 1 章开头。"
+    }
   },
   {
     "id": "strongConflictFirst",
@@ -53,7 +68,12 @@
     "refTable": null,
     "source": "黄金三章",
     "isCounterExample": false,
-    "notes": "足以改变主角处境的对立第一次成立。"
+    "notes": "足以改变主角处境的对立第一次成立。",
+    "reviewGuide": {
+      "criterion": "找到足以改变主角处境的对立第一次成立的落点：出现明确对手、威胁或阻碍，并直接作用到主角处境，记录章号与起始偏移。",
+      "evidence": "引对立首次成立的原句，≤100 字，需体现对手或威胁与主角处境的关联；位置型观测只填起点章与偏移。",
+      "boundary": "日常摩擦、无后果口角不算强冲突；纯心理焦虑无外部对立不算；样本内始终未出现记 absent 并写明检索范围。"
+    }
   },
   {
     "id": "firstPayoffLoop",
@@ -67,7 +87,12 @@
     "refTable": null,
     "source": "黄金三章（第 6 条）",
     "isCounterExample": false,
-    "notes": "冲突—处置—反馈完成一次闭合的落点，不是单点爽感。"
+    "notes": "冲突—处置—反馈完成一次闭合的落点，不是单点爽感。",
+    "reviewGuide": {
+      "criterion": "找到「冲突提出—主角处置—结果反馈」三段第一次完整闭合的落点，以反馈出现的位置记单点；不是单个爽点或打脸瞬间。",
+      "evidence": "引闭环完成处的原句，≤100 字，优先含结果反馈（他人反应、收益或局面改变）；位置型观测只填起点章与偏移。",
+      "boundary": "有冲突与处置而无反馈不算；反馈延后时以反馈落地处为准；样本内未闭合记 absent 并注明已检查至哪一章。"
+    }
   },
   {
     "id": "protagonistGoalFirst",
@@ -81,7 +106,12 @@
     "refTable": null,
     "source": "黄金三章",
     "isCounterExample": false,
-    "notes": "主角自己说出或明确认定的目标。"
+    "notes": "主角自己说出或明确认定的目标。",
+    "reviewGuide": {
+      "criterion": "找到主角自己说出或明确认定的核心目标第一次被明示的位置，记录章号与起始偏移；他人强加或旁白猜测的目标不算。",
+      "evidence": "引主角表达或确认目标的原句，≤100 字，需能看出行动方向；位置型观测只填起点章与偏移。",
+      "boundary": "只有短期诉求时以首次明确的持续性目标为准；样本内未明示目标记 absent 并说明检索范围。"
+    }
   },
   {
     "id": "incipitFunction",
@@ -101,7 +131,12 @@
     "refTable": null,
     "source": "Del Lungo (2003)",
     "isCounterExample": false,
-    "notes": "coding 先给语境与交代，seducing 先给悬念。"
+    "notes": "coding 先给语境与交代，seducing 先给悬念。",
+    "reviewGuide": {
+      "criterion": "判断开篇前几段的功能取向：先交代语境、人物与背景再进入事件记 coding；先抛出悬念、异常或问题吸引追问记 seducing。按开篇整体主导功能单选。",
+      "evidence": "引能代表开篇功能的 1 条原句，≤100 字；既有语境交代又有悬念时，以占主导者为准并在 note 说明。",
+      "boundary": "两种功能并存而难分主次时记 confidence=low 并写明并存点；只看开篇，不按章末悬念判断。"
+    }
   },
   {
     "id": "incipitSituation",
@@ -123,7 +158,12 @@
     "refTable": null,
     "source": "Del Lungo (2003)",
     "isCounterExample": false,
-    "notes": "inMediasRes 事件中段切入，postRes 事后追述，dailyGround 日常铺垫。"
+    "notes": "inMediasRes 事件中段切入，postRes 事后追述，dailyGround 日常铺垫。",
+    "reviewGuide": {
+      "criterion": "看开篇第一段直接进入的状态：正在事件中段切入记 inMediasRes；事件结束后追述记 postRes；从日常场景铺垫记 dailyGround。单选。",
+      "evidence": "引开篇最初阶段的原句，≤100 字，需能体现时间落点（进行中、事后或日常）；在 evidence 或 note 说明判定依据。",
+      "boundary": "开篇一句环境描写后立刻进入事件，按事件所处时态归类；闪回与追述需区分，主叙述线为日常则记 dailyGround。"
+    }
   },
   {
     "id": "openingSceneType",
@@ -147,7 +187,12 @@
     "refTable": null,
     "source": "Hirdt–Hescher",
     "isCounterExample": false,
-    "notes": "一个开篇可同时具备多种场景类型。"
+    "notes": "一个开篇可同时具备多种场景类型。",
+    "reviewGuide": {
+      "criterion": "判断开篇第一个完整场景主要呈现的类型：动作推进记 action，气氛渲染记 atmosphere，描绘视觉画面记 vision，静态说明性描写记 description。可多选，但需场景内确有对应成分。",
+      "evidence": "每个所选类型各挂 1 条该场景中的原句，≤100 字；同一条引文能说明多个类型时按维度共享证据即可。",
+      "boundary": "仅出现一两句修饰不算独立类型；多选仅在场景中有实质篇幅支撑时记录，拿不准就不选。"
+    }
   },
   {
     "id": "first300HookType",
@@ -173,7 +218,12 @@
     "refTable": null,
     "source": "「黄金 300 字」反方话语",
     "isCounterExample": false,
-    "notes": "只看首章前 300 字的文本量，不看章。"
+    "notes": "只看首章前 300 字的文本量，不看章。",
+    "reviewGuide": {
+      "criterion": "只看首章前 300 字文本（不含标题），判断其中出现的钩子类型：悬念 suspense、冲突 conflict、异常 anomaly、共情 empathy、信息差 informationGap。可多选，以这 300 字内实际出现的成分计。",
+      "evidence": "引首章前 300 字内对应钩子类型的原句，≤100 字并标注章内偏移，保证偏移落在前 300 字文本内。",
+      "boundary": "不按整章判断；300 字内未出现可判定钩子类型时记 absent 并说明已读范围；同一句话可同时支撑多个类型。"
+    }
   },
   {
     "id": "openingTrigger",
@@ -187,7 +237,12 @@
     "refTable": "motif",
     "source": "本项目",
     "isCounterExample": false,
-    "notes": "回答主角如何进入故事，取自 motifs 中 axis=trigger 的词条。"
+    "notes": "回答主角如何进入故事，取自 motifs 中 axis=trigger 的词条。",
+    "reviewGuide": {
+      "criterion": "回答主角如何进入故事，从 motifs 词表中选 axis=trigger 的词条（如穿越、重生、原生世界、世界异变）；有跨层级时记录叶子词条。",
+      "evidence": "引交代主角进入故事方式的原句，≤100 字；每个选中的词条各一条观测，value 填词条 id。",
+      "boundary": "只能选 axis=trigger 的词条，axis=event 属于 openingEvent；无法判断或样本内未交代记 na 并在 note 说明；符合多个词条时按 multi 分别记录。"
+    }
   },
   {
     "id": "openingEvent",
@@ -201,7 +256,12 @@
     "refTable": "motif",
     "source": "本项目",
     "isCounterExample": false,
-    "notes": "回答第一个场景在做什么，取自 motifs 中 axis=event 的词条。"
+    "notes": "回答第一个场景在做什么，取自 motifs 中 axis=event 的词条。",
+    "reviewGuide": {
+      "criterion": "回答第一个场景在做什么，从 motifs 词表中选 axis=event 的词条（如退婚、逐出家族、牢狱破案、日常开场）；父子层级时记录叶子词条。",
+      "evidence": "引描述第一个场景核心事件的原句，≤100 字；每个选中的词条各一条观测，value 填词条 id。",
+      "boundary": "只能选 axis=event 的词条，axis=trigger 属于 openingTrigger；无对抗性事件时可选日常开场；多个事件并存按 multi 分别记录。"
+    }
   },
   {
     "id": "suspenseOpen",
@@ -215,7 +275,12 @@
     "refTable": null,
     "source": "叙事悬念理论",
     "isCounterExample": false,
-    "notes": "文本第一次制造读者未知且被引导去追问的信息。"
+    "notes": "文本第一次制造读者未知且被引导去追问的信息。",
+    "reviewGuide": {
+      "criterion": "找到文本第一次主动制造读者未知且引导读者追问的信息的落点，记录章号与起始偏移；伏笔式一笔带过但未引导追问的不算。",
+      "evidence": "引首次提出该未解信息的原句，≤100 字，需能看出被遮蔽的信息是什么；位置型观测只填起点章与偏移。",
+      "boundary": "开篇无任何未解信息记 absent 并在 note 写明检索范围；已被延后解释的信息才构成悬念，单纯信息缺失不算。"
+    }
   },
   {
     "id": "suspenseClose",
@@ -229,7 +294,12 @@
     "refTable": null,
     "source": "叙事悬念理论",
     "isCounterExample": false,
-    "notes": "30 章内未闭合用 state=absent 表达，不是留空或 na。"
+    "notes": "30 章内未闭合用 state=absent 表达，不是留空或 na。",
+    "reviewGuide": {
+      "criterion": "找到 suspenseOpen 所提未解信息得到解答或明确不再被追问的位置，记录章号与起始偏移；需与 suspenseOpen 指向同一信息。",
+      "evidence": "引解答该信息的原句，≤100 字，需体现信息揭晓或追问终止；位置型观测只填起点章与偏移。",
+      "boundary": "30 章内未闭合记 absent 并在 note 写明已检查至第几章，不是留空或 na；信息被放弃且未解答也记 absent 并说明。"
+    }
   },
   {
     "id": "conflictEscalations",
@@ -243,7 +313,12 @@
     "refTable": null,
     "source": "黄金三章（强冲突）",
     "isCounterExample": false,
-    "notes": "只数对抗强度抬升，不数重复摩擦。"
+    "notes": "只数对抗强度抬升，不数重复摩擦。",
+    "reviewGuide": {
+      "criterion": "统计样本 30 章内（不足 30 章按现有章节）对抗强度或代价明显抬升的次数，逐次计数；只数强度抬升，不数重复摩擦或同一强度下的反复纠缠。",
+      "evidence": "不要求逐次挂证据；可用 1 条代表性引文说明计数口径，≤100 字；note 写明计数依据与对应章节。",
+      "boundary": "同一场冲突分阶段升级按实际抬升次数计；无对抗内容记 0 并在 note 说明；不按章数或冲突轮回次数估算。"
+    }
   },
   {
     "id": "pushEventRatio",
@@ -257,7 +332,12 @@
     "refTable": null,
     "source": "反例判据（慢热）",
     "isCounterExample": true,
-    "notes": "推进型事件占全部场景的比例，用于识别慢热型开头。"
+    "notes": "推进型事件占全部场景的比例，用于识别慢热型开头。",
+    "reviewGuide": {
+      "criterion": "圈出前 3 章（不足 3 章按现有章节）全部场景事件，判断每个事件是否推动主线或使角色处境变化（推进型），占比 = 推进型事件数 / 全部场景事件数，保留 3 位小数。",
+      "evidence": "不要求逐条挂证据；可用 1 条代表性引文说明事件如何判为推进型，≤100 字；note 列出事件清单与分子分母。",
+      "boundary": "仅氛围描写或重复交代信息不算场景事件；日常场景按其是否改变处境判断；无场景事件时记 absent 并在 note 说明。"
+    }
   },
   {
     "id": "paradigmMembership",
@@ -271,7 +351,12 @@
     "refTable": "paradigm",
     "source": "多框架综合",
     "isCounterExample": false,
-    "notes": "可同时归属多个范式，这正是「混用」的数据表达。"
+    "notes": "可同时归属多个范式，这正是「混用」的数据表达。",
+    "reviewGuide": {
+      "criterion": "对照 paradigms 词表的定义与判据，判断本书开头符合哪些范式；可同时归属多个，每个归属各一条观测，value 填 paradigm id；依据逐条判据而非整体印象。",
+      "evidence": "每个范式归属至少挂 1 条支撑引文，≤100 字，优先选体现该范式判据的原句；多范式共享证据时在 evidence 说明。",
+      "boundary": "不符合任何已定义范式时记 absent 并在 note 说明理由；边界样本记 confidence=low 并写明分歧点；本维度是「混用」的数据表达，不做互斥取舍。"
+    }
   },
   {
     "id": "counterExampleFlags",
@@ -295,6 +380,11 @@
     "refTable": null,
     "source": "反方话语",
     "isCounterExample": true,
-    "notes": "用于让「黄金三章」有可能被推翻，缺此类维度则论证是确认偏差。"
+    "notes": "用于让「黄金三章」有可能被推翻，缺此类维度则论证是确认偏差。",
+    "reviewGuide": {
+      "criterion": "判断样本是否命中反方话语中的反例特征：慢热 slowBurn、情绪代偿 emotionalCompensation、延迟满足 delayedGratification、悬念未兑现 unfulfilledSuspense；命中几个记几条，各填对应 option。",
+      "evidence": "每个标记挂 1 条能体现该特征的原句，≤100 字；note 说明判定依据与对照口径。",
+      "boundary": "未见明显反例特征记 absent 并在 note 说明检查范围；同一特征在多章出现只记一条；不确定时记 confidence=low 并写明疑点。"
+    }
   }
 ]

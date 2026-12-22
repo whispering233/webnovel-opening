@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bookFileSchema, dimensionsFileSchema, motifsFileSchema, paradigmsFileSchema, type BookFile, type Dimension, type Motif, type Paradigm } from '@webnovel/schema';
+import { bookFileSchema, dimensionsFileSchema, expectedMotifAxis, motifsFileSchema, paradigmsFileSchema, type BookFile, type Dimension, type Motif, type Paradigm } from '@webnovel/schema';
 import { countNonWhitespace } from '../../../../scripts/split/text.ts';
 import { formatPath, sha256Text } from './io.ts';
 
@@ -143,6 +143,14 @@ const validateValue = (input: {
     const pool = dim.refTable === 'paradigm' ? new Set(paradigms.map((item) => item.id)) : new Set(motifs.map((item) => item.id));
     if (typeof value !== 'string' || !pool.has(value)) {
       issues.push({ path: `${path}.value`, message: `ref 值 "${String(value)}" 不在 ${dim.refTable ?? 'ref'} 字典内` });
+      return;
+    }
+    const expectedAxis = dim.refTable === 'motif' ? expectedMotifAxis(dim.id) : null;
+    if (expectedAxis !== null) {
+      const motif = motifs.find((item) => item.id === value);
+      if (motif && motif.axis !== expectedAxis) {
+        issues.push({ path: `${path}.value`, message: `维度 ${dim.id} 只接受 axis=${expectedAxis} 的 motif，${value} 的 axis=${motif.axis}` });
+      }
     }
     return;
   }

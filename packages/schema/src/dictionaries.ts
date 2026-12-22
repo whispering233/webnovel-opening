@@ -5,6 +5,14 @@ export const VALUE_TYPES = ['position', 'enum', 'scale', 'number', 'ratio', 'boo
 export const DIMENSION_LAYERS = ['position', 'form', 'plot', 'rhythm', 'paradigm'] as const;
 export const REF_TABLES = ['paradigm', 'motif'] as const;
 
+export const reviewGuideSchema = z
+  .strictObject({
+    criterion: z.string().min(1).max(600),
+    evidence: z.string().min(1).max(300),
+    boundary: z.string().min(1).max(300).nullable(),
+  })
+  .nullable();
+
 export const dimensionSchema = z.strictObject({
   id: id,
   label: boundedText(60),
@@ -18,6 +26,7 @@ export const dimensionSchema = z.strictObject({
   source: boundedText(120),
   isCounterExample: z.boolean(),
   notes: optionalText(300),
+  reviewGuide: reviewGuideSchema,
 });
 
 export const paradigmsFileSchema = z.array(
@@ -34,6 +43,16 @@ export const paradigmsFileSchema = z.array(
 );
 
 export const MOTIF_AXES = ['trigger', 'event'] as const;
+
+export type MotifAxis = (typeof MOTIF_AXES)[number];
+
+const MOTIF_AXIS_BY_DIMENSION: Readonly<Record<string, MotifAxis>> = {
+  openingTrigger: 'trigger',
+  openingEvent: 'event',
+};
+
+export const expectedMotifAxis = (dimensionId: string): MotifAxis | null =>
+  MOTIF_AXIS_BY_DIMENSION[dimensionId] ?? null;
 
 export const motifsFileSchema = z.array(
   z.strictObject({
@@ -89,6 +108,7 @@ export const platformsFileSchema = z.strictObject({
 export const dimensionsFileSchema = z.array(dimensionSchema);
 
 export type Dimension = z.infer<typeof dimensionSchema>;
+export type ReviewGuide = NonNullable<z.infer<typeof reviewGuideSchema>>;
 export type Paradigm = z.infer<typeof paradigmsFileSchema>[number];
 export type Motif = z.infer<typeof motifsFileSchema>[number];
 export type Platform = z.infer<typeof platformSchema>;

@@ -44,6 +44,13 @@ const patchDimensions = (dir: string, fn: (dims: Array<Record<string, JsonValue>
   writeFileSync(file, `${JSON.stringify(dims, null, 2)}\n`);
 };
 
+const patchMotifs = (dir: string, fn: (motifs: Array<Record<string, JsonValue>>) => void) => {
+  const file = join(dir, 'motifs.json');
+  const motifs = JSON.parse(readFileSync(file, 'utf8')) as Array<Record<string, JsonValue>>;
+  fn(motifs);
+  writeFileSync(file, `${JSON.stringify(motifs, null, 2)}\n`);
+};
+
 const patchPlatforms = (dir: string, fn: (data: Record<string, JsonValue>) => void) => {
   const file = join(dir, 'platforms.json');
   const data = JSON.parse(readFileSync(file, 'utf8')) as Record<string, JsonValue>;
@@ -93,6 +100,7 @@ const enumDimension = (input: { optionLabels: JsonValue | null }): Record<string
   source: 'fixture',
   isCounterExample: false,
   notes: null,
+  reviewGuide: { criterion: '按示例选项判定。', evidence: '引能支撑选项的原句。', boundary: null },
 });
 
 const setChapters = (dir: string, count: number, charCount: number) => {
@@ -281,6 +289,58 @@ const cases: Case[] = [
     name: 'enum 维度 optionLabels 键集合不一致',
     mutate: (dir) => patchDimensions(dir, (dims) => dims.push(enumDimension({ optionLabels: { a: '甲', c: '丙' } }))),
     expect: /optionLabels 键集合必须与 options 完全一致/,
+  },
+  {
+    name: '维度缺少 reviewGuide',
+    mutate: (dir) => patchDimensions(dir, (dims) => {
+      if (dims[0]) dims[0].reviewGuide = null;
+    }),
+    expect: /reviewGuide/,
+  },
+  {
+    name: 'reviewGuide criterion 为空白',
+    mutate: (dir) => patchDimensions(dir, (dims) => {
+      const guide = dims[0]?.reviewGuide as Record<string, JsonValue> | null | undefined;
+      if (guide) guide.criterion = '   ';
+    }),
+    expect: /reviewGuide\.criterion/,
+  },
+  {
+    name: '缺少语义必需维度',
+    mutate: (dir) => patchDimensions(dir, (dims) => {
+      const index = dims.findIndex((dim) => dim.id === 'firstPayoffLoop');
+      if (index >= 0) dims.splice(index, 1);
+    }),
+    expect: /缺少语义必需维度/,
+  },
+  {
+    name: '语义必需维度类型不符',
+    mutate: (dir) => patchDimensions(dir, (dims) => {
+      const dim = dims.find((entry) => entry.id === 'coreSettingFirst');
+      if (dim) dim.cardinality = 'multi';
+    }),
+    expect: /语义必需维度 coreSettingFirst/,
+  },
+  {
+    name: 'openingTrigger 引用 axis=event 的 motif',
+    mutate: (dir) => patchBook(dir, (data) => {
+      const observations = data.observations as Array<Record<string, JsonValue>>;
+      if (observations[2]) observations[2].dimensionId = 'openingTrigger';
+    }),
+    expect: /只接受 axis=trigger/,
+  },
+  {
+    name: 'openingEvent 引用 axis=trigger 的 motif',
+    mutate: (dir) => {
+      patchMotifs(dir, (motifs) => {
+        motifs.push({ id: 'transmigration', label: '穿越', axis: 'trigger', parentId: null, aliases: [], notes: null });
+      });
+      patchBook(dir, (data) => {
+        const observations = data.observations as Array<Record<string, JsonValue>>;
+        if (observations[2]) observations[2].value = 'transmigration';
+      });
+    },
+    expect: /只接受 axis=event/,
   },
   {
     name: 'rawCleanRuleVersion 可写',

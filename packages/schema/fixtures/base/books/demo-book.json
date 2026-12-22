@@ -99,7 +99,7 @@
     },
     {
       "id": "obs-0003",
-      "dimensionId": "openingTrigger",
+      "dimensionId": "openingEvent",
       "fromChapter": null,
       "fromChar": null,
       "fromCumulativeChar": null,

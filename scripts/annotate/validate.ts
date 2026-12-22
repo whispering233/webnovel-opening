@@ -1,4 +1,4 @@
-import type { BookFile, Dimension, Motif, Paradigm } from '../../packages/schema/src/index.ts';
+import { expectedMotifAxis, type BookFile, type Dimension, type Motif, type Paradigm } from '../../packages/schema/src/index.ts';
 import { countNonWhitespace } from '../split/text.ts';
 import {
   parseAnnotationDraft,
@@ -136,6 +136,14 @@ const validateValue = (input: {
     const pool = dim.refTable === 'paradigm' ? new Set(context.paradigms.map((entry) => entry.id)) : new Set(context.motifs.map((entry) => entry.id));
     if (typeof value !== 'string' || !pool.has(value)) {
       issues.push({ path: `${path}.value`, message: `ref 值 "${String(value)}" 不在 ${dim.refTable ?? 'ref'} 字典内` });
+      return;
+    }
+    const expectedAxis = dim.refTable === 'motif' ? expectedMotifAxis(dim.id) : null;
+    if (expectedAxis !== null) {
+      const motif = context.motifs.find((entry) => entry.id === value);
+      if (motif && motif.axis !== expectedAxis) {
+        issues.push({ path: `${path}.value`, message: `维度 ${dim.id} 只接受 axis=${expectedAxis} 的 motif，${value} 的 axis=${motif.axis}` });
+      }
     }
     return;
   }
