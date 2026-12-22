@@ -46,8 +46,7 @@ const CONFIDENCE_LABELS: Record<NormalizedObservation['confidence'], string> = {
   low: '低',
 };
 
-const STATE_LABELS: Record<NormalizedObservation['state'], string> = {
-  assessed: '已判定',
+const STATE_LABELS: Record<'absent' | 'na', string> = {
   absent: '未出现/未闭合',
   na: '不适用',
 };

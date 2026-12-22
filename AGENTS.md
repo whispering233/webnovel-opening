@@ -6,7 +6,7 @@
 
 `data/library/**` 是**唯一事实源**（JSON + Markdown，入库、可 diff、可 review）。数据库结构以 Zod schema（`packages/schema`）为准，`docs/db/` 是它的镜像：改 schema 的同一个 commit 必须同步改 `docs/db/`。
 
-`data/raw-novel/**`（含 `.meta.json`）、`data/preprocess-novel/**`、`.data/**`（标注草稿、切分规则暂存、派生缓存）不入 git。章节正文**永不入库**，库里只留章号、标题、字数与 SHA-256 指纹；引文自包含在 `evidence` 里。`data/library/books/{id}.md` 是单书评述（纯 Markdown，独立于 `book.notes`；缺失或空白时不渲染）。
+`data/raw-novel/**`（含 `.meta.json`）、`data/preprocess-novel/**`、`.data/**`（AI 评审工作区、标注草稿、切分规则暂存、派生缓存）不入 git。章节正文**永不入库**，库里只留章号、标题、字数与 SHA-256 指纹；引文自包含在 `evidence` 里。`data/library/books/{id}.md` 是单书评述（纯 Markdown，独立于 `book.notes`；缺失或空白时不渲染）。
 
 ## 命令
 

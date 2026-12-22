@@ -94,7 +94,7 @@ Skill 自带脚本，位于 `.agents/skills/webnovel-opening-review/scripts/`，
 | :--- | :--- | :--- |
 | `brief` | 资格预检；按当前字典输出单书评审摘要（章节索引、维度与 `reviewGuide`、范式/情节词表） | 只读；白名单投影书目，排除简介/标签/分层/入选理由/备注/榜单/既有标注 |
 | `locate` | 输入 `bookId + 章号 + 精确引文`，返回全部命中的章内偏移、累计坐标、`chapterSha256` | 只读；0 次或多次命中时明确失败/列出候选；不自动猜 |
-| `validate` | 复用现有草稿校验（含 motif `axis` 共享规则），并叠加覆盖、按维度必挂证据、`absent/na` 约束、低置信说明、`createdAt` 必填、引文预算与 `reviewGuide` 完整性检查 | 只读；不写待审核队列；警告只输出本地 |
+| `validate` | 复用现有草稿校验（含 motif `axis` 共享规则），并叠加覆盖、按维度必挂证据、`absent/na` 约束、同一 `multi` 维度不得混用状态、低置信说明、`createdAt` 必填、`sourceRef` 基础格式、引文预算与 `reviewGuide` 完整性检查 | 只读；不写待审核队列；警告只输出本地 |
 | `report` | 先跑校验，通过后从草稿 + 当前字典生成 `report.md` | 仅写 `.data/ai-review/{bookId}/report.md`；草稿不合法则拒绝生成；确定性输出 |
 
 最终以现有 `pnpm data:annotate:import --book <id> --file <draft.json>` 作为入队门禁（或后台草稿审核页「导入待审核」入口调用同一逻辑）。Skill 的校验结果不替代导入校验；导入通过后写入 `.data/annotation-drafts/`（pending）。辅助脚本的离线自测入口为 `pnpm skill:test`。
@@ -106,6 +106,7 @@ Skill 自带脚本，位于 `.agents/skills/webnovel-opening-review/scripts/`，
 - **多值草稿接受/回显与保存**：草稿审核接受、标注表单加载与保存往返时，同一 `multi` 维度的多条观测聚合到同一条目（枚举与引用多选均支持），证据合并去重并保持所属观测，位置/说明/置信度取该维度统一值；既有观测 ID 不丢失，保存引用型多值不再误报缺少 ref id。
 - **删除书目**：在现有清理范围基础上增加 `.data/ai-review/{id}/`。
 - **motif `axis` 校验**：`openingTrigger` 仅接受 `axis=trigger` 的 motif，`openingEvent` 仅接受 `axis=event` 的 motif；导入校验、后台保存校验与 `data:check` 共用同一规则拒绝错轴引用。
+- **错误呈现**：扫描与导入失败只返回业务化文案与清理后的字段级原因，不暴露文件路径、CLI 参数或程序术语。
 
 ## 7 维度维护与派生
 

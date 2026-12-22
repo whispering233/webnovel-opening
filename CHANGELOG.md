@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [v0.0.13] - 2026-12-22
+
 ### Highlights
 
 - 新增项目专用 AI 评审 Skill：对单本已具备合格切章样本的书做开头盲评，证据精确定位、严格校验并生成确定性评审报告；草稿只写入本机评审工作区，经后台草稿审核页「导入待审核」或导入校验进入待审队列，人工确认保存后才写入事实源。
@@ -13,7 +15,7 @@
 
 ### Added
 
-- AI 评审 Skill `webnovel-opening-review`（`.agents/skills/webnovel-opening-review/`）：提供资格预检、证据定位、草稿校验与报告生成脚本；只处理单本书，盲评正文且不读取简介、平台标签、重要性分层、入选理由、备注、榜单或既有标注；草稿覆盖当前全部维度并按维度挂证据，输出 `.data/ai-review/{id}/draft.json` 与业务语言、不含程序侧信息的 `report.md`；版本只在 Skill 说明中维护。
+- AI 评审 Skill `webnovel-opening-review`（`.agents/skills/webnovel-opening-review/`）：提供资格预检、证据定位、草稿校验与报告生成脚本；只处理单本书，盲评正文且不读取简介、平台标签、重要性分层、入选理由、备注、榜单或既有标注；草稿覆盖当前全部维度并按维度挂证据，输出 `.data/ai-review/{id}/draft.json` 与业务语言、不含程序侧信息的 `report.md`。
 - 后台接口 `GET /api/novels/{id}/ai-review` 与 `POST /api/novels/{id}/ai-review/import`：扫描单书 AI 评审草稿概要，按现有导入校验写入待审队列（不写事实源）；草稿审核页提供只读「扫描 AI 草稿」、「发现 AI 评审草稿 · 生成时间 · 覆盖维度数 · 建议条数」卡片与「导入待审核」入口，无法读取时显示中性提示。
 - 维度字典条目新增可空 `reviewGuide` 评审指引（判定步骤 `criterion` 与证据要求 `evidence` 必填，边界规则 `boundary` 可空）；`data:check` 强制每条维度具备非空指引，并校验分析语义必需维度（H1/H2 四项位置维度、`paradigmMembership`、`openingTrigger`、`openingEvent`）存在且类型/基数/引用词表匹配；标注导入、后台保存与数据体检共用情节词 `axis` 校验。
 - 新增离线自测 `pnpm skill:test` 并接入 CI `check` job。
