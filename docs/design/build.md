@@ -17,6 +17,7 @@
 | `pnpm data:download:test` | 非官方来源整本 TXT 获取、raw 清洗规则与本地状态文件自测（全离线） |
 | `pnpm data:annotate:import --book <id> --file <draft.json>` | 校验并导入外部标注草稿到 `.data/annotation-drafts/`（不写事实源） |
 | `pnpm data:annotate:test` | 标注草稿校验、坐标换算与导入 CLI 自测（全离线） |
+| `pnpm skill:test` | AI 评审 Skill 辅助脚本离线自测（brief/locate/validate/report，合成 fixture） |
 | `pnpm --filter ./apps/web test` | 静态站累计坐标渲染与 H1/H2/H3 纯函数自测 |
 | `pnpm --filter ./apps/admin test` | 后台服务与管道 API 集成测试（临时目录，不碰真实事实源） |
 | `pnpm data:sources` / `pnpm data:enrich --book <id>` | DaoSearch 平台字典同步 / 元数据补齐 |
@@ -43,7 +44,7 @@
 
 | job | 权限 | 内容 |
 | :--- | :--- | :--- |
-| `check` | `contents: read` | install → typecheck → lint → 离线自测（`data:split:test`、`data:check:test`、`data:collect:test`、`data:raw:test`、`data:download:test`、`data:annotate:test`、`web test`、`admin test`）→ `data:check --ci` → `gate:test` → 门禁 1、2 |
+| `check` | `contents: read` | install → typecheck → lint → 离线自测（`data:split:test`、`data:check:test`、`data:collect:test`、`data:raw:test`、`data:download:test`、`data:annotate:test`、`skill:test`、`web test`、`admin test`）→ `data:check --ci` → `gate:test` → 门禁 1、2 |
 | `build` | `contents: read` | 构建 `apps/web` → 门禁 8、9 → 上传 Pages artifact |
 | `deploy` | `pages: write`、`id-token: write` | 仅 `main` 且非 PR；`environment: github-pages` |
 

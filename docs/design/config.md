@@ -7,7 +7,7 @@
 | `paths.rawNovel` | `data/raw-novel` | 本机原始文本与清洗底稿目录，不入库；同目录下保存 `{slug}.source`（原始字节）、`{slug}.txt`（清洗后工作底稿）与 `{slug}.meta.json`（获取/清洗/样本状态） |
 | `paths.preprocessed` | `data/preprocess-novel` | 切章产物目录，不入库 |
 | `paths.library` | `data/library` | 唯一事实源目录，入库 |
-| `paths.derived` | `.data` | 派生缓存、`annotation-drafts/` 草稿与 `split-policies/` 规则暂存（不入库，可整体删除） |
+| `paths.derived` | `.data` | 派生缓存、`ai-review/` AI 评审工作区、`annotation-drafts/` 草稿与 `split-policies/` 规则暂存（不入库，可整体删除） |
 
 路径默认值由各命令与模块自己给出，尚未抽成配置对象：`scripts/split/index.ts`（`--raw` / `--out` / `--book-file`）、`scripts/collect/ranks.ts` 与 `scripts/collect/books.ts`（`resolve('data','library')`）、`scripts/download/config.ts` 与 `scripts/annotate/context.ts`、`scripts/data-check/index.ts`（`--root` 默认 `data/library`）、`apps/admin/src/server/app.ts`（`root` 默认项目根目录）、`apps/web/src/content.config.ts` 与 `apps/web/src/lib/remark-references/load-sources.ts`（相对路径 `../../data/library`）。`scripts/collect/config.ts` 只放采集参数，不含路径。本表是这些默认值的口径声明；当前只要求 `apps/web` 不出现指向语料目录的字面量，由构建门禁 2 强制。
 

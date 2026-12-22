@@ -12,7 +12,7 @@
 | tier | query | 否 | 按 `importanceTier` 过滤 |
 | q | query | 否 | 书名 / 作者模糊匹配 |
 
-`data`：数组，每项含 `id` / `title` / `platformId` / `platformCategory` / `status` / `importanceTier` / `includedReason` / `observationCount` / `evidenceCount` / `assessedDimensionCount` / `updatedAt` / `sourceUrl`（DaoSearch 归因链接）；另从本地 `data/raw-novel/{id}.meta.json` 读取 `sampleStatus`（`qualified` / `unqualified` / `missing`）、`sampleReason` 与本地派生 `sampleStage`（仅本机后台返回，不属于事实源）。`sampleStage` 按 meta 当前 `status`/`reason` 派生（不看 `attempts`），判断顺序为 `missing`（无 meta 文件）→ `invalid`（meta 读取或解析失败）→ `qualified`（`meta.status=qualified`）→ `pending_split`（`unqualified` 且当前原因为 `已下载并清洗，待切章` / 历史 `已获取并清洗，待切章` / `已上传，待切章` / `已导入，待切章` / `已重新清洗，待切章`）→ `split_failed`（`unqualified` 且原因以 `切章判据未通过：` 或 `写回事实源校验失败：` 开头）→ `failed`（其余 `unqualified`，即首次获取失败）；`invalid` 时 `sampleStatus` 仍为 `unqualified`。列表页用 `sampleStage` 显示单行状态徽标（合格 / 待切章 / 切章失败 / 获取失败 / 未获取 / 状态异常），Tooltip 使用业务化简短原因（`missing` → 尚未获取正文、`invalid` → 本机获取状态无法读取，不回显 `sampleReason` 中的路径与解析报错原文）；`sampleReason` 仅作前端业务化映射的数据源，既有按 `sampleStatus` 的筛选保持三态不变。`assessedDimensionCount` 为按 `observations[].dimensionId` 去重后的已评估维度数（`assessed` / `absent` / `na` 均计入，范围 0–18），不属于事实源落盘字段，供标注入口列表显示与筛选。
+`data`：数组，每项含 `id` / `title` / `platformId` / `platformCategory` / `status` / `importanceTier` / `includedReason` / `observationCount` / `evidenceCount` / `assessedDimensionCount` / `updatedAt` / `sourceUrl`（DaoSearch 归因链接）；另从本地 `data/raw-novel/{id}.meta.json` 读取 `sampleStatus`（`qualified` / `unqualified` / `missing`）、`sampleReason` 与本地派生 `sampleStage`（仅本机后台返回，不属于事实源）。`sampleStage` 按 meta 当前 `status`/`reason` 派生（不看 `attempts`），判断顺序为 `missing`（无 meta 文件）→ `invalid`（meta 读取或解析失败）→ `qualified`（`meta.status=qualified`）→ `pending_split`（`unqualified` 且当前原因为 `已下载并清洗，待切章` / 历史 `已获取并清洗，待切章` / `已上传，待切章` / `已导入，待切章` / `已重新清洗，待切章`）→ `split_failed`（`unqualified` 且原因以 `切章判据未通过：` 或 `写回事实源校验失败：` 开头）→ `failed`（其余 `unqualified`，即首次获取失败）；`invalid` 时 `sampleStatus` 仍为 `unqualified`。列表页用 `sampleStage` 显示单行状态徽标（合格 / 待切章 / 切章失败 / 获取失败 / 未获取 / 状态异常），Tooltip 使用业务化简短原因（`missing` → 尚未获取正文、`invalid` → 本机获取状态无法读取，不回显 `sampleReason` 中的路径与解析报错原文）；`sampleReason` 仅作前端业务化映射的数据源，既有按 `sampleStatus` 的筛选保持三态不变。`assessedDimensionCount` 为按 `observations[].dimensionId` 去重后的已评估维度数（`assessed` / `absent` / `na` 均计入，范围 0–当前维度总数），不属于事实源落盘字段，供标注入口列表显示与筛选。
 
 ## GET /books/{id}
 
@@ -46,7 +46,7 @@
 
 - 书目不存在返回 1002。
 - 引用阻断：除随删除移除的 `data/library/books/{id}.md` 外，扫描 `data/library/` 下所有 Markdown（`review/*.md`、其他书的评述）；按与单书评述校验相同的引用语法识别 `{{ book : id }}` / `{{ obs : id }}`（允许花括号内空白、忽略行内代码与围栏代码块，无法解析的 token 不参与阻断）。若仍存在 `{{book:id}}` 或属于该书 `observations[].id` 的 `{{obs:...}}`，返回 1005，`data.references` 为 `[{ path, line, reference }]`（`path` 为可读文件路径、`line` 从 1 起、`reference` 为原样 token）；此时不删除任何文件。
-- 删除范围：`data/library/books/{id}.json`、`data/library/books/{id}.md`（若存在）；本机产物 `data/raw-novel/{id}.source` / `.txt` / `.meta.json`、`data/preprocess-novel/{id}/` 目录、`.data/split-policies/{id}.json`、`.data/annotation-drafts/` 中 `bookId` 为该 id 的草稿。
+- 删除范围：`data/library/books/{id}.json`、`data/library/books/{id}.md`（若存在）；本机产物 `data/raw-novel/{id}.source` / `.txt` / `.meta.json`、`data/preprocess-novel/{id}/` 目录、`.data/split-policies/{id}.json`、`.data/ai-review/{id}/` 目录、`.data/annotation-drafts/` 中 `bookId` 为该 id 的草稿；其他书目的 AI 评审工作区保留。
 - 榜单记录保留历史名次，仅将所有 `bookId=id` 的记录置为 `null`；不改 `platformBookId` 等其他字段，`authors.json` 不删。
 - 执行顺序：引用校验并准备全部榜单文件内容 → 清理本机产物 → 原子写入榜单解绑 → 删除评述 → 删除书目 JSON（提交点）。提交点前失败可重试 `DELETE /books/{id}` 继续清理（解绑幂等）；书目 JSON 已不存在时返回 1002。若本机产物清理失败则不进入榜单解绑与书目删除。
 
@@ -280,12 +280,36 @@
 | 校验 | 失败码 |
 | :--- | :--- |
 | 草稿 schema / 未知字段 | 1004 |
-| `dimensionId` 未声明、state/value 组合非法 | 1004/1005 |
+| `dimensionId` 未声明、state/value 组合非法 | 1004 |
 | 引文超长或单本累计超限 | 1004 |
 | 位置偏移超出 `NN.txt`、累计坐标与正文不符、`chapterSha256` 不匹配 | 1004 |
 | 本机缺少对应切章样本 | 1003 |
 
 `data`：`{ draftId, status: "pending", itemCount, warnings }`。人工确认后的观测通过 `PUT /books/{id}` 写入事实源；草稿被拒绝或未确认时不得出现在事实源、静态站或构建产物中。项目内不调用 LLM；`producer` 记录草稿来源（如外部 agent CLI 标识）。
+
+## GET /novels/{id}/ai-review
+
+只读检查该书 AI 评审工作区中的草稿与报告是否存在；不写盘、不读事实源、不返回文件路径。非法 `id`（不匹配 `^[a-z0-9-]{1,40}$`）返回 1001。
+
+`data`：`{ available, unreadable, createdAt, itemCount, dimensionCount, hasReport }`。
+
+- 草稿文件不存在：`available=false`、`unreadable=false`，其余字段为 `null`/`0`；
+- 草稿存在但读取/解析失败：`available=false`、`unreadable=true`，其余字段为 `null`/`0`（页面保持中性提示，不返回技术错误）；
+- 草稿可解析为 JSON 对象：`available=true`（即使结构不符合草稿完整约束，也允许点击导入并由导入返回具体校验失败原因），`createdAt` 取草稿内创建时间（缺省为 `null`），`itemCount` 为观测数组条数（无法识别时为 `0`），`dimensionCount` 为去重后的 `dimensionId` 数，`hasReport` 表示 `report.md` 是否存在（后台不渲染报告内容）。
+
+GET 不校验书目是否存在，仅扫描工作区；`id` 非法返回 1001。
+
+## POST /novels/{id}/ai-review/import
+
+读取 `.data/ai-review/{id}/draft.json` 并调用与 `POST /novels/{id}/annotation-drafts` 相同的导入校验，只写本机待审核草稿队列（`.data/annotation-drafts/`，pending），**不写事实源**。无请求体。非法 `id` 返回 1001。
+
+| 情况 | 失败码 |
+| :--- | :--- |
+| 书目不存在或 AI 评审草稿文件不存在 | 1002 |
+| AI 评审草稿无法读取/解析，或导入校验失败（schema、维度、位置、引文、motif axis 等） | 1004 |
+| 本机缺少对应切章样本或样本已变化 | 1003 |
+
+`data`：`{ draftId, status: "pending", itemCount, warnings }`。成功后由前端刷新待审核草稿队列，后续人工接受/修改/保存流程不变。
 
 ## GET /ranks
 

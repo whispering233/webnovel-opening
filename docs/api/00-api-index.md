@@ -11,7 +11,7 @@
 | 鉴权 | 无。信任边界由"仅本机"承担，不提供跨机访问能力 |
 | 传输 | JSON（`Content-Type: application/json`）；章节正文接口返回 `text/plain; charset=utf-8` |
 | 方法 | `GET` 只读；`PUT` 覆盖写；`POST` 触发动作；`DELETE` 删除 |
-| 写入落点 | 事实源写/删 `data/library/**`；本机语料/状态写/删 `data/raw-novel/**`、`data/preprocess-novel/**`；来源缓存写 `.data/daosearch/sources.json`；标注草稿写/删 `.data/annotation-drafts/**`、切分规则暂存写/删 `.data/split-policies/**`（均不入库）；全部采用 atomic write（临时文件 + rename） |
+| 写入落点 | 事实源写/删 `data/library/**`；本机语料/状态写/删 `data/raw-novel/**`、`data/preprocess-novel/**`；来源缓存写 `.data/daosearch/sources.json`；AI 评审工作区由外部 Skill 写 `.data/ai-review/**`、后台只读扫描并在删除书目时清理；标注草稿写/删 `.data/annotation-drafts/**`、切分规则暂存写/删 `.data/split-policies/**`（均不入库）；全部采用 atomic write（临时文件 + rename） |
 
 ## 公共响应体
 
@@ -71,6 +71,8 @@
 | POST | `/novels/{id}/raw` | 上传原始 txt 并运行 raw 清洗管线 | 10-api-admin | 已实现 |
 | GET | `/novels/{id}/annotation-drafts` | 列出本地标注草稿 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/annotation-drafts` | 导入/校验标注草稿（不写事实源） | 10-api-admin | 已实现 |
+| GET | `/novels/{id}/ai-review` | 读取单书 AI 评审草稿概要 | 10-api-admin | 未实现 |
+| POST | `/novels/{id}/ai-review/import` | 校验并导入 AI 评审草稿到待审队列 | 10-api-admin | 未实现 |
 | GET | `/novels/{id}/split/report` | 切章报告 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/split` | 触发切章（只读前缀） | 10-api-admin | 已实现 |
 | PUT | `/novels/{id}/split/exclusions` | 保存排除清单 | 10-api-admin | 已实现 |

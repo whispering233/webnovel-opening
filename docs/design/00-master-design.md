@@ -115,6 +115,7 @@ apps/web 静态产物（展示页 + 综述页）
 | 样本判据 | `30 章 OR ≥100000 非空白字`；硬上限 112000；不合格标记 `unqualified` 留在本地 meta，合格才入事实源 | 10-pipeline、config |
 | DaoSearch | 核心接入 `/sources` + `/books`（元数据/metrics/归因链接）与番茄总榜 `/fanqie/rankings/{board}` 当前快照；`rank-history`/`history`/`details` 延后 | 10-pipeline |
 | 标注方式 | 人工标注工作台（章节全文 + 固定两栏批注面板 + 独立单书评述页）+ 外部 agent CLI 草稿导入；项目不内置 LLM；人工确认后才写事实源 | 10-pipeline、30-admin |
+| AI 评审 Skill | 项目专用 Skill 读取当前维度字典与单本合格样本，独立盲评并生成 `.data/ai-review/{id}/draft.json` 与 `report.md`；后台草稿审核页扫描并校验入队，人工确认后写事实源；维度与评审指引单一事实源于 `data/library/dimensions.json` | 40-skill |
 | 后台界面 | Ant Design v6 + 项目 tokens；单书标注页固定两栏（左:右 ≈ 7:3）：章节全文展示 + 右侧 `sticky` 批注面板（5 层 Tab），单书评述与草稿审核为工作区独立 Tab/页面，评述写入 `books/{id}.md`；后台支持双态手动暗色模式（默认浅色），静态站保持浅色；界面不展示程序侧技术字段 | architecture、30-admin |
 | 许可 | MPL-2.0（根 LICENSE + 各 package.json + README；无逐文件头） | build |
 | 泄露防护 | 源码路径扫描 + schema 白名单 + 引文上限 + `dist` 引用完整性 | build |
@@ -129,7 +130,7 @@ apps/web 静态产物（展示页 + 综述页）
 - 不做性别维度结论：只采男频样本，性别差异写入「局限」而不进假设
 - 仪表盘、图表库、动效库：需要时手写
 - 章节自动重排、合并、去重或自动修复结构异常：结构问题由切章判据诚实报告
-- 项目内调用 LLM（标注草稿由外部工具生成后导入）
+- 项目内调用 LLM（标注草稿由外部 Agent/Skill 生成后经校验导入；项目自身不调用模型 API）
 - 集成 so-novel 等 AGPL/GPL 下载器，或使用随机 UA/挑战绕过/遥测程序
 - 单独的 `book_id → book_name` 映射表（`book.title` 是唯一权威）
 

@@ -74,7 +74,8 @@ apps/admin/server ──→  scripts/*（相对路径复用下载、切章、草
 | :--- | :--- | :--- |
 | `apps/web`（构建期） | `data/library/**` | 无 |
 | `apps/web`（浏览器） | 构建产物本身 | 无 |
-| `apps/admin`（服务端） | `data/library/**`、`data/raw-novel/**`、`data/preprocess-novel/**`、`.data/annotation-drafts/**`、`.data/split-policies/**` | `data/library/**`、`data/raw-novel/**`、`data/preprocess-novel/**`、`.data/annotation-drafts/**`、`.data/split-policies/**` |
+| `apps/admin`（服务端） | `data/library/**`、`data/raw-novel/**`、`data/preprocess-novel/**`、`.data/ai-review/**`、`.data/annotation-drafts/**`、`.data/split-policies/**` | `data/library/**`、`data/raw-novel/**`、`data/preprocess-novel/**`、`.data/ai-review/**`（仅删除时清理）、`.data/annotation-drafts/**`、`.data/split-policies/**` |
+| AI 评审 Skill（外部 Agent） | `data/library/dimensions.json`、`paradigms.json`、`motifs.json`、`books/{id}.json`（仅经 brief 白名单投影）、`authors.json`、`platforms.json`、`data/preprocess-novel/{id}/NN.txt` | `.data/ai-review/{id}/draft.json`、`report.md`（仅此工作区由 Skill 写）；`.data/annotation-drafts/` 由现有 CLI/后台导入写入；不写事实源与语料 |
 
 静态站**不读取** `data/raw-novel/` 与 `data/preprocess-novel/`。后台读取并按红线操作本机语料，写入均为临时文件 + rename 原子替换。
 

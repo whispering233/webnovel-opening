@@ -17,13 +17,14 @@
 | cardinality | enum | 是 | single | `single` / `multi`。`multi` 允许同一书同一维度存在多条观测（如范式归属、情节类型）；`single` 后写覆盖 |
 | options | string[] | 否 | null | `valueType=enum` 时的合法取值 |
 | optionLabels | object | 否 | null | `valueType=enum` 时必填：`{ [option]: 中文显示名 }`，键集合必须与 `options` 完全一致，值 ≤60 字；非 enum 维度为 null。数据值仍存 `options` 原值，界面/静态站显示中文名 |
-| range | object | 否 | null | `valueType=scale` 时的 `{min, max}`。**当前 18 条维度无一使用 `scale`**，此取值作为预留 |
+| range | object | 否 | null | `valueType=scale` 时的 `{min, max}`。当前维度字典中无 `scale` 取值，此取值作为预留 |
 | refTable | string | 否 | null | `valueType=ref` 时指向的字典表：`paradigm` / `motif` |
 | source | string | 是 | 无 | 维度来源框架，如「黄金三章」「Del Lungo (2003)」「Hirdt–Hescher」「反方话语」「本项目」 |
 | isCounterExample | boolean | 是 | false | 是否为「可能推翻黄金三章」的反例维度 |
-| notes | string | 否 | null | 判定口径补充，≤300 字 |
+| notes | string | 否 | null | 界面/标注提示补充，≤300 字 |
+| reviewGuide | object | 否 | null | AI 评审操作指引 `{criterion: string, evidence: string, boundary: string 或 null}`；`criterion`（如何判定）必填 ≤600 字，`evidence`（证据选取要求）必填 ≤300 字，`boundary`（边界/反例/`absent`/`na` 规则）可空（≤300 字或 null）；非评审场景不消费该字段。schema 中键存在且可为 null；`data:check` 校验的维度字典要求非空 |
 
-- 索引/约束：`id` 唯一；`valueType=enum` 时 `options` 必填且非空，`optionLabels` 必填且键集合与 `options` 一致；`valueType=ref` 时 `refTable` 必填；`cardinality=multi` 时读取方不得做"取最新"去重
+- 索引/约束：`id` 唯一；`valueType=enum` 时 `options` 必填且非空，`optionLabels` 必填且键集合与 `options` 一致；`valueType=ref` 时 `refTable` 必填；`cardinality=multi` 时读取方不得做"取最新"去重；`data:check` 校验的维度字典要求每条维度具备非空 `reviewGuide`（`criterion`、`evidence` 非空），新维度缺指引由 `data:check` 与 AI 评审 Skill 校验拒绝
 - 关系：`dimension` 1─N `observation`
 - 待下线：无
 
@@ -153,41 +154,12 @@ fromCumulativeChar = 第 fromChapter-1 章末的 cumulativeCharCount
 
 引文「自包含」而不是「指针」，是因为原文不入库：只有定位坐标的读者（有原文的人）能验证，只有引文的读者（没原文的人）能读懂，两者缺一不可。
 
-## 附录：v1 维度清单
+## 附录：维度字典与口径
 
-共 18 条。位置层用 `position`，界面呈现时显示为「第 N 章 + 累计字数」，跨书统计时使用 `observation.fromCumulativeChar`/`toCumulativeChar`（非空白累计字符），不依赖原文；文件字符偏移（`fromChar`/`toChar`）只用于定位与校验，不在界面展示。
+维度条目（`id`、`label`、`layer`、`valueType`、`cardinality`、`options`、`optionLabels`、`range`、`refTable`、`source`、`isCounterExample`、`notes`、`reviewGuide`）以 `data/library/dimensions.json` 为唯一事实源；本文只描述字段结构与约束，不复制条目与选项取值。新增、删除或调整维度时直接维护该文件，并同步补齐 `reviewGuide`。
 
-| # | id | label | 层 | valueType | 基数 | 来源 |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | `protagonistIntro` | 主角登场位置 | position | position | single | 黄金三章 |
-| 2 | `coreSettingFirst` | 核心设定首现位置 | position | position | single | 黄金三章 |
-| 3 | `goldenFingerFirst` | 金手指首现位置 | position | position | single | 黄金三章 |
-| 4 | `strongConflictFirst` | 强冲突首现位置 | position | position | single | 黄金三章 |
-| 5 | `firstPayoffLoop` | 首个爽点闭环完成位置 | position | position | single | 黄金三章（第 6 条） |
-| 6 | `protagonistGoalFirst` | 主角核心目标首次明示 | position | position | single | 黄金三章 |
-| 7 | `incipitFunction` | incipit 功能类型 | form | enum | single | Del Lungo (2003) |
-| 8 | `incipitSituation` | 开篇情境类型 | form | enum | single | Del Lungo (2003) |
-| 9 | `openingSceneType` | 开篇场景类型 | form | enum | multi | Hirdt–Hescher |
-| 10 | `first300HookType` | 首章前 300 字钩子类型 | form | enum | multi | 「黄金 300 字」反方话语 |
-| 11 | `openingTrigger` | 开篇触发机制 | plot | ref→motif(trigger) | multi | 本项目 |
-| 12 | `openingEvent` | 开篇核心事件 | plot | ref→motif(event) | multi | 本项目 |
-| 13 | `suspenseOpen` | 第一个未解信息提出位置 | rhythm | position | single | 叙事悬念理论 |
-| 14 | `suspenseClose` | 该信息闭合位置 | rhythm | position | single | 叙事悬念理论 |
-| 15 | `conflictEscalations` | 30 章内冲突升级次数 | rhythm | number | single | 黄金三章（强冲突） |
-| 16 | `pushEventRatio` | 前 3 章推进型事件占比 | rhythm | ratio | single | 反例判据（慢热） |
-| 17 | `paradigmMembership` | 范式归属 | paradigm | ref→paradigm | multi | 多框架综合 |
-| 18 | `counterExampleFlags` | 反例标记 | paradigm | enum | multi | 反方话语 |
+通用口径：
 
-取值集合（中文显示名由维度字典的 `optionLabels` 提供）：
-
-- `incipitFunction`：`coding`（编码型，先给语境与交代）/ `seducing`（诱惑型，先给悬念）
-- `incipitSituation`：`inMediasRes`（事件中段切入）/ `postRes`（事后追述）/ `dailyGround`（日常铺垫）
-- `openingSceneType`：`action`（动作）/ `atmosphere`（氛围）/ `vision`（画面）/ `description`（描写）
-- `first300HookType`：`suspense`（悬念）/ `conflict`（冲突）/ `anomaly`（异常）/ `empathy`（共情）/ `informationGap`（信息差）
-- `counterExampleFlags`：`slowBurn`（慢热）/ `emotionalCompensation`（情绪代偿）/ `delayedGratification`（延迟满足）/ `unfulfilledSuspense`（悬念未兑现）
-
-`suspenseClose` 的「30 章内未闭合」用 `state=absent` 表达（`value` 为 null、六个位置字段全空），不是「不写观测」（那表示未评估），也不是 `na`（那表示维度不适用）。
-
-标注总量：18 条 × 50 本 ≈ 900 条，是本项目唯一的人工瓶颈。其中 1–6 与 13–16 为位置/数值型，可由标注工作台（固定两栏：章节全文 + 批注面板）通过字段旁的「取选区起点/区间」与「引用为证据」操作直接产出，同时生成 `evidence`。
-
-反例维度（16、18）是刻意保留的：若维度清单全部由黄金三章派生，结论必然是「大部分书三章内都做到了」——因为清单本身就是按那三件事去找的。
+- 位置层使用 `position`，界面呈现为「第 N 章 + 累计字数」；跨书统计使用 `observation.fromCumulativeChar`/`toCumulativeChar`（非空白累计字符），不依赖原文；文件字符偏移（`fromChar`/`toChar`）只用于定位与校验，不在界面展示。
+- 未评估（无观测行）、`absent`（评估过但未出现/未闭合）与 `na`（不适用）是三种不同状态；例如某信息在样本内未闭合记 `absent`，无对应设定不适用记 `na`。
+- 语义必需的维度（H1/H2 四项位置维度、`paradigmMembership`、`openingTrigger`、`openingEvent`）由 `data:check` 校验存在且类型/基数/`refTable` 匹配；删除或改名这些维度前必须同步调整分析消费方。

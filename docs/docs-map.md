@@ -8,6 +8,7 @@
 | [design/10-pipeline.md](design/10-pipeline.md) | 切章、清洗、采集、标注、校验 |
 | [design/20-rendering.md](design/20-rendering.md) | 静态站、矩阵视图、综述页、构建产物 |
 | [design/30-admin.md](design/30-admin.md) | 后台页面清单与交互 |
+| [design/40-skill.md](design/40-skill.md) | AI 评审 Skill：输入、审阅流程、输出契约、维度维护与后台接入 |
 | [design/architecture.md](design/architecture.md) | 技术栈、包边界、依赖链 |
 | [design/build.md](design/build.md) | 构建、部署、发布、CI |
 | [design/config.md](design/config.md) | 配置项与环境变量 |
