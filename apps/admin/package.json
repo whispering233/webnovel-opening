@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "serve": "node src/server/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/server/app.test.ts src/web/router.test.ts src/web/components/ranks/rank-selection.test.ts src/web/components/ranks/rank-history-chart.test.ts src/web/components/ranks/manual-form.test.ts src/web/annotate/model.test.ts"
+    "test": "node --test src/server/app.test.ts src/web/router.test.ts src/web/ai-review.test.ts src/web/components/ranks/rank-selection.test.ts src/web/components/ranks/rank-history-chart.test.ts src/web/components/ranks/manual-form.test.ts src/web/annotate/model.test.ts"
   },
   "dependencies": {
     "@ant-design/cssinjs": "2.1.2",

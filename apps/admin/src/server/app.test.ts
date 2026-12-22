@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import type { BookFile, RankRecord } from '@webnovel/schema';
 import { createApp } from './app.ts';
 import type { Envelope } from './io.ts';
+import { sha256Text } from './io.ts';
+import { countNonWhitespace } from '../../../../scripts/split/text.ts';
 import { DaoSearchError, type DaoSearchBookData } from '../../../../scripts/collect/daosearch.ts';
 import { DownloadAdapterError, type DownloadSearchCandidate, type DownloadSourceAdapter } from '../../../../scripts/download/types.ts';
 
@@ -90,6 +92,13 @@ const expectCode = (call: JsonCall, code: string): void => {
 const dataOf = <T>(call: JsonCall): T => {
   assert.equal(call.body.code, '0', JSON.stringify(call.body));
   return call.body.data as T;
+};
+
+const assertNoSensitivePayload = (body: unknown, root: string): void => {
+  const text = JSON.stringify(body);
+  for (const forbidden of [root, '--book', '事实源', '校验']) {
+    assert.equal(text.includes(forbidden), false, forbidden);
+  }
 };
 
 const putJson = (body: unknown, headers: Record<string, string> = {}): RequestInit => ({
@@ -2264,6 +2273,8 @@ test('DELETE /books/:id 删除书目并解绑、Markdown 引用阻断', async ()
     mkdirSync(join(root, 'data/preprocess-novel/del-book'), { recursive: true });
     mkdirSync(join(root, '.data/split-policies'), { recursive: true });
     mkdirSync(join(root, '.data/annotation-drafts'), { recursive: true });
+    mkdirSync(join(root, '.data/ai-review/del-book'), { recursive: true });
+    mkdirSync(join(root, '.data/ai-review/other-book'), { recursive: true });
 
     const book = baseBook('del-book');
     book.book.platformBookId = '1010868264';
@@ -2306,6 +2317,10 @@ test('DELETE /books/:id 删除书目并解绑、Markdown 引用阻断', async ()
     const delDraftPath = join(root, '.data/annotation-drafts/draft-del.json');
     writeFileSync(delDraftPath, JSON.stringify({ draftId: 'draft-del', bookId: 'del-book' }), 'utf8');
     writeFileSync(join(root, '.data/annotation-drafts/draft-other.json'), JSON.stringify({ draftId: 'draft-other', bookId: 'other-book' }), 'utf8');
+    const aiReviewDraftPath = join(root, '.data/ai-review/del-book/draft.json');
+    const otherAiReviewPath = join(root, '.data/ai-review/other-book/draft.json');
+    writeFileSync(aiReviewDraftPath, JSON.stringify({ bookId: 'del-book' }), 'utf8');
+    writeFileSync(otherAiReviewPath, JSON.stringify({ bookId: 'other-book' }), 'utf8');
     writeFileSync(
       join(library, 'review/index.md'),
       '正文引用 {{ book : del-book }} 与 {{obs:obs-del}}\n\n`{{book:del-book}}`\n\n```\n{{book:del-book}}\n```\n',
@@ -2327,6 +2342,8 @@ test('DELETE /books/:id 删除书目并解绑、Markdown 引用阻断', async ()
     assert.equal(existsSync(join(library, 'books/del-book.md')), true);
     for (const file of localFiles) assert.equal(existsSync(file), true, file);
     assert.equal(existsSync(delDraftPath), true);
+    assert.equal(existsSync(aiReviewDraftPath), true);
+    assert.equal(existsSync(otherAiReviewPath), true);
     const blockedRank = JSON.parse(readFileSync(rankPath, 'utf8')) as { records: RankRecord[] };
     assert.equal(blockedRank.records[0]?.bookId, 'del-book');
 
@@ -2339,6 +2356,9 @@ test('DELETE /books/:id 删除书目并解绑、Markdown 引用阻断', async ()
     for (const file of localFiles) assert.equal(existsSync(file), false, file);
     assert.equal(existsSync(delDraftPath), false);
     assert.equal(existsSync(join(root, 'data/preprocess-novel/del-book')), false);
+    assert.equal(existsSync(aiReviewDraftPath), false);
+    assert.equal(existsSync(join(root, '.data/ai-review/del-book')), false);
+    assert.equal(existsSync(otherAiReviewPath), true);
     assert.equal(existsSync(join(root, '.data/annotation-drafts/draft-other.json')), true);
     assert.equal(readFileSync(join(library, 'authors.json'), 'utf8'), authorsBefore);
     const afterRank = JSON.parse(readFileSync(rankPath, 'utf8')) as { records: RankRecord[] };
@@ -2354,6 +2374,282 @@ test('DELETE /books/:id 删除书目并解绑、Markdown 引用阻断', async ()
     expectCode(await jsonCall(app, '/api/books/del-book', { method: 'DELETE' }), '1002');
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('AI 评审草稿扫描与导入接口', async () => {
+  const root = makeRoot();
+  try {
+    const library = join(root, 'data/library');
+    const chapterText = PARAGRAPH.repeat(30);
+    const chapterCount = countNonWhitespace(chapterText);
+    const chapterSha = sha256Text(chapterText);
+    const aiDir = (id: string): string => join(root, '.data/ai-review', id);
+
+    const writeCorpusBook = (id: string): void => {
+      const book = baseBook(id);
+      book.novelSource = {
+        acquiredFrom: 'manual',
+        acquiredAt: '2026-12-15',
+        rawFileName: `${id}.txt`,
+        rawSha256: 'b'.repeat(64),
+        encoding: 'utf-8',
+        chapterCount: 1,
+        totalCharCount: chapterCount,
+        sampledChapterCount: 1,
+        sampledCharCount: chapterCount,
+        droppedLineCount: 0,
+        rawCleanRuleVersion: 'raw-clean-v1',
+        splitRuleVersion: 'test',
+        splitPolicy: { dropLeadingLines: 0, excludedLines: [], manualBoundaries: [] },
+        notes: null,
+      };
+      book.chapters = [
+        {
+          index: 1,
+          title: '第1章 测试',
+          charCount: chapterCount,
+          charLength: chapterText.length,
+          cumulativeCharCount: chapterCount,
+          sha256: chapterSha,
+          fileName: '01.txt',
+          droppedLines: 0,
+          metrics: null,
+        },
+      ];
+      writeFileSync(join(library, 'books', `${id}.json`), `${JSON.stringify(book, null, 2)}\n`, 'utf8');
+      const corpusDir = join(root, 'data/preprocess-novel', id);
+      mkdirSync(corpusDir, { recursive: true });
+      writeFileSync(join(corpusDir, '01.txt'), chapterText, 'utf8');
+    };
+
+    const absentObservation = {
+      dimensionId: 'openingTrigger',
+      state: 'absent',
+      value: null,
+      fromChapter: null,
+      fromChar: null,
+      fromCumulativeChar: null,
+      toChapter: null,
+      toChar: null,
+      toCumulativeChar: null,
+      confidence: 'high',
+      annotatedAt: '2026-12-20',
+      evidences: [],
+    };
+    const makeAiDraft = (id: string): Record<string, unknown> => ({
+      bookId: id,
+      producer: 'webnovel-opening-review/0.1.0',
+      createdAt: '2026-12-20T08:00:00Z',
+      observations: [
+        {
+          dimensionId: 'goldenFingerFirst',
+          state: 'assessed',
+          value: null,
+          fromChapter: 1,
+          fromChar: 0,
+          fromCumulativeChar: 0,
+          toChapter: null,
+          toChar: null,
+          toCumulativeChar: null,
+          confidence: 'high',
+          annotatedAt: '2026-12-20',
+          evidences: [
+            {
+              quoteText: chapterText.slice(0, 20),
+              locatorChapter: 1,
+              locatorCharStart: 0,
+              locatorCharEnd: 20,
+              chapterSha256: chapterSha,
+              sourceRef: '《临时后台验收》作者 · 第 1 章',
+              quoteKind: 'evidence',
+              notes: null,
+            },
+          ],
+        },
+        absentObservation,
+        absentObservation,
+      ],
+    });
+
+    const app = createApp({ root, now: () => '2026-12-20T00:00:00Z' });
+    const aiGet = (id: string): Promise<JsonCall> => jsonCall(app, `/api/novels/${id}/ai-review`);
+    const aiImport = (id: string): Promise<JsonCall> =>
+      jsonCall(app, `/api/novels/${id}/ai-review/import`, { method: 'POST' });
+
+    const invalidIds = ['Bad_ID', 'a'.repeat(41), 'AI-BOOK', '../x', '../../data'];
+    for (const invalidId of invalidIds) {
+      const encoded = encodeURIComponent(invalidId);
+      expectCode(await jsonCall(app, `/api/novels/${encoded}/ai-review`), '1001');
+      expectCode(await jsonCall(app, `/api/novels/${encoded}/ai-review/import`, { method: 'POST' }), '1001');
+    }
+    expectCode(await jsonCall(app, '/api/novels/..%2F..%2Fdata/ai-review'), '1001');
+    expectCode(await jsonCall(app, '/api/novels/..%2F..%2Fdata/ai-review/import', { method: 'POST' }), '1001');
+    assert.equal(existsSync(join(root, '.data/ai-review')), false);
+    assert.equal(existsSync(join(root, '.data/annotation-drafts')), false);
+
+    const missingSummary = await aiGet('ai-book');
+    expectCode(missingSummary, '0');
+    assert.deepEqual(dataOf(missingSummary), {
+      available: false,
+      unreadable: false,
+      createdAt: null,
+      itemCount: 0,
+      dimensionCount: 0,
+      hasReport: false,
+    });
+    assert.equal(JSON.stringify(missingSummary.body).includes(root), false);
+
+    const missingDraftImport = await aiImport('ai-book');
+    expectCode(missingDraftImport, '1002');
+    assert.deepEqual(missingDraftImport.body.data, { message: '未找到可导入的草稿或书目' });
+    assertNoSensitivePayload(missingDraftImport.body, root);
+
+    writeCorpusBook('ai-book');
+    mkdirSync(aiDir('ai-book'), { recursive: true });
+    const draftPath = join(aiDir('ai-book'), 'draft.json');
+    const reportPath = join(aiDir('ai-book'), 'report.md');
+
+    writeFileSync(draftPath, '{bad', 'utf8');
+    const unreadableSummary = await aiGet('ai-book');
+    expectCode(unreadableSummary, '0');
+    assert.deepEqual(dataOf(unreadableSummary), {
+      available: false,
+      unreadable: true,
+      createdAt: null,
+      itemCount: 0,
+      dimensionCount: 0,
+      hasReport: false,
+    });
+    const unreadableImport = await aiImport('ai-book');
+    expectCode(unreadableImport, '1004');
+    const unreadableText = JSON.stringify(unreadableImport.body);
+    assert.equal(unreadableText.includes(root), false);
+    assert.equal(unreadableText.includes('draft.json'), false);
+    assertNoSensitivePayload(unreadableImport.body, root);
+
+    writeFileSync(draftPath, '[]', 'utf8');
+    assert.equal(dataOf<{ unreadable: boolean }>(await aiGet('ai-book')).unreadable, true);
+    expectCode(await aiImport('ai-book'), '1004');
+
+    mkdirSync(aiDir('ai-partial'), { recursive: true });
+    writeFileSync(join(aiDir('ai-partial'), 'draft.json'), '{}', 'utf8');
+    assert.deepEqual(dataOf(await aiGet('ai-partial')), {
+      available: true,
+      unreadable: false,
+      createdAt: null,
+      itemCount: 0,
+      dimensionCount: 0,
+      hasReport: false,
+    });
+
+    const bookPath = join(library, 'books/ai-book.json');
+    const bookBefore = readFileSync(bookPath, 'utf8');
+    writeFileSync(draftPath, JSON.stringify({ ...makeAiDraft('ai-book'), extraField: true }), 'utf8');
+    const unknownFieldImport = await aiImport('ai-book');
+    expectCode(unknownFieldImport, '1004');
+    assert.ok(JSON.stringify(unknownFieldImport.body.data).includes('未知字段'));
+    assertNoSensitivePayload(unknownFieldImport.body, root);
+    assert.equal(readFileSync(bookPath, 'utf8'), bookBefore);
+
+    writeFileSync(draftPath, JSON.stringify({ ...makeAiDraft('ai-book'), bookId: 'other-book' }), 'utf8');
+    const bookMismatchImport = await aiImport('ai-book');
+    expectCode(bookMismatchImport, '1004');
+    assertNoSensitivePayload(bookMismatchImport.body, root);
+    assert.equal(JSON.stringify(bookMismatchImport.body).includes('当前书目'), true);
+    assert.equal(readFileSync(bookPath, 'utf8'), bookBefore);
+
+    writeFileSync(join(library, 'books/ai-schema.json'), '{"book":{}}', 'utf8');
+    mkdirSync(aiDir('ai-schema'), { recursive: true });
+    writeFileSync(join(aiDir('ai-schema'), 'draft.json'), JSON.stringify(makeAiDraft('ai-schema')), 'utf8');
+    const schemaImport = await aiImport('ai-schema');
+    expectCode(schemaImport, '1004');
+    assertNoSensitivePayload(schemaImport.body, root);
+    const schemaData = schemaImport.body.data as { message: string; issues: Array<{ path: string; message: string }> };
+    assert.equal(schemaData.message, 'AI 评审草稿未通过检查');
+    assert.ok(schemaData.issues.length > 0);
+    for (const issue of schemaData.issues) {
+      assert.equal(issue.path.includes(root), false);
+      assert.equal(issue.path.includes('\\'), false);
+      assert.equal(issue.path.includes('/'), false);
+      assert.equal(issue.message.includes('校验'), false);
+    }
+
+    mkdirSync(aiDir('ghost-book'), { recursive: true });
+    writeFileSync(join(aiDir('ghost-book'), 'draft.json'), JSON.stringify(makeAiDraft('ghost-book')), 'utf8');
+    const ghostImport = await aiImport('ghost-book');
+    expectCode(ghostImport, '1002');
+    assert.deepEqual(ghostImport.body.data, { message: '未找到可导入的草稿或书目' });
+    assertNoSensitivePayload(ghostImport.body, root);
+
+    writeCorpusBook('ai-nocorpus');
+    rmSync(join(root, 'data/preprocess-novel/ai-nocorpus'), { recursive: true, force: true });
+    mkdirSync(aiDir('ai-nocorpus'), { recursive: true });
+    writeFileSync(join(aiDir('ai-nocorpus'), 'draft.json'), JSON.stringify(makeAiDraft('ai-nocorpus')), 'utf8');
+    const missingCorpusImport = await aiImport('ai-nocorpus');
+    expectCode(missingCorpusImport, '1003');
+    assert.deepEqual(missingCorpusImport.body.data, { message: '该书切章样本缺失或与当前数据不一致，请先完成切章。' });
+    assertNoSensitivePayload(missingCorpusImport.body, root);
+
+    writeCorpusBook('ai-stale');
+    writeFileSync(join(root, 'data/preprocess-novel/ai-stale/01.txt'), `${chapterText}改动`, 'utf8');
+    mkdirSync(aiDir('ai-stale'), { recursive: true });
+    writeFileSync(join(aiDir('ai-stale'), 'draft.json'), JSON.stringify(makeAiDraft('ai-stale')), 'utf8');
+    const staleImport = await aiImport('ai-stale');
+    expectCode(staleImport, '1003');
+    assert.deepEqual(staleImport.body.data, { message: '该书切章样本缺失或与当前数据不一致，请先完成切章。' });
+    assertNoSensitivePayload(staleImport.body, root);
+
+    writeFileSync(draftPath, JSON.stringify(makeAiDraft('ai-book')), 'utf8');
+    writeFileSync(reportPath, '# 评审报告\n', 'utf8');
+    const availableSummary = await aiGet('ai-book');
+    expectCode(availableSummary, '0');
+    assert.deepEqual(dataOf(availableSummary), {
+      available: true,
+      unreadable: false,
+      createdAt: '2026-12-20T08:00:00Z',
+      itemCount: 3,
+      dimensionCount: 2,
+      hasReport: true,
+    });
+    const summaryText = JSON.stringify(availableSummary.body);
+    assert.equal(summaryText.includes(root), false);
+    assert.equal(summaryText.includes('draft.json'), false);
+    assert.equal(summaryText.includes('report.md'), false);
+    assert.equal(summaryText.includes('.data'), false);
+
+    const imported = await aiImport('ai-book');
+    expectCode(imported, '0');
+    const importData = dataOf<{ draftId: string; status: string; itemCount: number; warnings: string[] }>(imported);
+    assert.equal(importData.status, 'pending');
+    assert.equal(importData.itemCount, 3);
+    assert.ok(importData.draftId.startsWith('draft-ai-book-'));
+    assert.ok(existsSync(join(root, '.data/annotation-drafts', `${importData.draftId}.json`)));
+    assert.equal(readFileSync(bookPath, 'utf8'), bookBefore);
+    const queued = dataOf<Array<{ draftId: string }>>(await jsonCall(app, '/api/novels/ai-book/annotation-drafts'));
+    assert.ok(queued.some((draft) => draft.draftId === importData.draftId));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('草稿审核页提供 AI 评审草稿扫描与导入入口', () => {
+  const draftsPage = readFileSync(join(repoRoot, 'apps/admin/src/web/pages/DraftsPage.tsx'), 'utf8');
+  const queuePane = readFileSync(join(repoRoot, 'apps/admin/src/web/components/annotate/DraftQueuePane.tsx'), 'utf8');
+  const apiSource = readFileSync(join(repoRoot, 'apps/admin/src/web/api.ts'), 'utf8');
+  for (const label of ['扫描 AI 草稿', '导入待审核', '刷新队列', '发现 AI 评审草稿', '未发现 AI 评审草稿', '未知时间']) {
+    assert.ok(queuePane.includes(label), label);
+  }
+  assert.ok(draftsPage.includes('getAiReview'));
+  assert.ok(draftsPage.includes('importAiReview'));
+  assert.ok(draftsPage.includes('createDraftsWorkflow'));
+  assert.ok(queuePane.includes('aiReviewViewState'));
+  assert.ok(queuePane.includes('aiReviewImportErrorText'));
+  assert.ok(apiSource.includes('export type AiReviewSummary'));
+  assert.ok(apiSource.includes('/ai-review/import'));
+  for (const source of [draftsPage, queuePane]) {
+    assert.equal(source.includes('事实源'), false);
+    assert.equal(source.includes('校验'), false);
   }
 });
 

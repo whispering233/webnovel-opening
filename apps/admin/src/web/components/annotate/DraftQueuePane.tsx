@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Space, Table, Tag, Typography, Upload, type TableProps, type UploadFile } from 'antd';
-import type { DraftObservationItem, DraftSummary } from '../../api.ts';
+import type { AiReviewSummary, DraftObservationItem, DraftSummary } from '../../api.ts';
 import { importAnnotationDraft } from '../../api.ts';
+import { aiReviewImportErrorText, aiReviewViewState } from '../../ai-review.ts';
 import { DIMENSIONS } from '../../annotate/dimensions.ts';
 import { ErrorNotice } from '../ErrorNotice.tsx';
 
@@ -13,6 +14,14 @@ type DraftQueuePaneProps = {
   onReject: (draftId: string) => void;
   onRefresh: () => void;
   disabled: boolean;
+  aiReview: AiReviewSummary | null;
+  aiReviewError: unknown;
+  aiReviewScanning: boolean;
+  onScanAiReview: () => void;
+  aiImporting: boolean;
+  aiImportError: unknown;
+  aiImportMessage: string | null;
+  onImportAiReview: () => void;
 };
 
 const dimensionLabel = (id: string): string => DIMENSIONS.find((dimension) => dimension.id === id)?.label ?? '未知维度';
@@ -32,6 +41,13 @@ const DRAFT_STATE_LABELS: Record<string, string> = {
 const formatTime = (iso: string): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('zh-CN', { hour12: false });
+};
+
+const formatGeneratedAt = (iso: string | null): string => {
+  if (!iso) return '未知时间';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '未知时间';
   return date.toLocaleString('zh-CN', { hour12: false });
 };
 
@@ -71,12 +87,30 @@ const draftColumns: TableProps<DraftObservationItem>['columns'] = [
   },
 ];
 
-export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRefresh, disabled }: DraftQueuePaneProps) => {
+export const DraftQueuePane = ({
+  bookId,
+  drafts,
+  error,
+  onAccept,
+  onReject,
+  onRefresh,
+  disabled,
+  aiReview,
+  aiReviewError,
+  aiReviewScanning,
+  onScanAiReview,
+  aiImporting,
+  aiImportError,
+  aiImportMessage,
+  onImportAiReview,
+}: DraftQueuePaneProps) => {
   const [draftFile, setDraftFile] = useState<File | null>(null);
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<unknown>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
+  const aiReviewState = aiReviewViewState(aiReview);
+  const aiImportReasons = aiReviewImportErrorText(aiImportError);
 
   const handleImport = async (): Promise<void> => {
     setImportError(null);
@@ -105,12 +139,68 @@ export const DraftQueuePane = ({ bookId, drafts, error, onAccept, onReject, onRe
     <Card
       title="草稿审核"
       extra={
-        <Button size="small" onClick={onRefresh}>
-          刷新队列
-        </Button>
+        <Space size={8}>
+          <Button size="small" onClick={onScanAiReview} loading={aiReviewScanning} disabled={aiReviewScanning}>
+            扫描 AI 草稿
+          </Button>
+          <Button size="small" onClick={onRefresh}>
+            刷新队列
+          </Button>
+        </Space>
       }
     >
       <div className="stack">
+        {aiReviewError ? <ErrorNotice title="扫描 AI 草稿失败" error={aiReviewError} /> : null}
+        {aiReview && aiReviewState === 'available' ? (
+          <div className="draft-card">
+            <div className="row-between">
+              <Space orientation="vertical" size={0}>
+                <Typography.Text strong>发现 AI 评审草稿</Typography.Text>
+                <Typography.Text type="secondary" className="small">
+                  生成时间：{formatGeneratedAt(aiReview.createdAt)}
+                </Typography.Text>
+                <Typography.Text type="secondary" className="small">
+                  覆盖 {aiReview.dimensionCount} 个维度 · {aiReview.itemCount} 条建议
+                </Typography.Text>
+              </Space>
+              <Button
+                type="primary"
+                size="small"
+                onClick={onImportAiReview}
+                loading={aiImporting}
+                disabled={aiImporting}
+              >
+                导入待审核
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        {aiReviewState === 'unreadable' ? (
+          <Alert type="info" showIcon title="AI 评审草稿暂时无法读取，请重新生成后再扫描" />
+        ) : null}
+        {aiReview && aiReviewState === 'empty' ? (
+          <Typography.Text type="secondary">未发现 AI 评审草稿</Typography.Text>
+        ) : null}
+        {aiImportReasons.length > 0 ? (
+          <Alert
+            className="error-notice"
+            type="error"
+            showIcon
+            title="导入 AI 评审草稿失败"
+            description={
+              aiImportReasons.length === 1 ? (
+                <p className="notice-line">{aiImportReasons[0]}</p>
+              ) : (
+                <ul className="list-clean">
+                  {aiImportReasons.map((reason, index) => (
+                    <li key={`${index}-${reason}`}>{reason}</li>
+                  ))}
+                </ul>
+              )
+            }
+          />
+        ) : null}
+        {aiImportMessage ? <Alert type="success" showIcon title={aiImportMessage} /> : null}
         <div className="stack">
           <Typography.Text type="secondary">导入外部工具生成的草稿文件，人工接受并保存后才会生效。</Typography.Text>
           <Upload

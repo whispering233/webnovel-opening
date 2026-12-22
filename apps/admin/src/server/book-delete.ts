@@ -5,7 +5,7 @@ import { ApiError } from './api-error.ts';
 import { findMarkdownReferences } from './commentary.ts';
 import { writeFileAtomic } from './io.ts';
 
-const BOOK_ID_RE = /^[a-z0-9-]{1,40}$/u;
+export const BOOK_ID_RE = /^[a-z0-9-]{1,40}$/u;
 
 export type DeleteBookReference = { path: string; line: number; reference: string };
 
@@ -145,6 +145,7 @@ export const deleteBook = (input: { root: string; bookId: string }): DeleteBookR
     join(root, 'data', 'raw-novel', `${bookId}.meta.json`),
     join(root, 'data', 'preprocess-novel', bookId),
     join(root, '.data', 'split-policies', `${bookId}.json`),
+    join(root, '.data', 'ai-review', bookId),
     ...findBookDrafts(root, bookId),
   ];
 

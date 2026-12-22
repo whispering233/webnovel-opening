@@ -39,7 +39,7 @@ import {
 } from './download-search.ts';
 import { sanitizeUserFacingReason } from './download-reason.ts';
 import { ApiError } from './api-error.ts';
-import { deleteBook } from './book-delete.ts';
+import { BOOK_ID_RE, deleteBook } from './book-delete.ts';
 import { buildCheckData } from './check-service.ts';
 import {
   fail,
@@ -231,6 +231,130 @@ const IDLE_DOWNLOAD_PROGRESS: DownloadProgressState = {
   message: '当前没有进行中的下载。',
   startedAt: null,
   updatedAt: null,
+};
+
+type AiReviewSummary = {
+  available: boolean;
+  unreadable: boolean;
+  createdAt: string | null;
+  itemCount: number;
+  dimensionCount: number;
+  hasReport: boolean;
+};
+
+const unavailableAiReviewSummary = (unreadable: boolean): AiReviewSummary => ({
+  available: false,
+  unreadable,
+  createdAt: null,
+  itemCount: 0,
+  dimensionCount: 0,
+  hasReport: false,
+});
+
+const readAiReviewSummary = (root: string, id: string): AiReviewSummary => {
+  const reviewDir = join(root, '.data', 'ai-review', id);
+  const draftPath = join(reviewDir, 'draft.json');
+  if (!existsSync(draftPath)) return unavailableAiReviewSummary(false);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(draftPath, 'utf8')) as unknown;
+  } catch {
+    return unavailableAiReviewSummary(true);
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return unavailableAiReviewSummary(true);
+  const record = parsed as Record<string, unknown>;
+  const observations = Array.isArray(record.observations) ? record.observations : [];
+  const dimensionIds = new Set<string>();
+  for (const observation of observations) {
+    if (typeof observation !== 'object' || observation === null || Array.isArray(observation)) continue;
+    const dimensionId = (observation as Record<string, unknown>).dimensionId;
+    if (typeof dimensionId === 'string') dimensionIds.add(dimensionId);
+  }
+  return {
+    available: true,
+    unreadable: false,
+    createdAt: typeof record.createdAt === 'string' ? record.createdAt : null,
+    itemCount: observations.length,
+    dimensionCount: dimensionIds.size,
+    hasReport: existsSync(join(reviewDir, 'report.md')),
+  };
+};
+
+const bookFilePathFor = (root: string, id: string): string => resolve(root, 'data', 'library', 'books', `${id}.json`);
+
+const issuePathLabel = (relativePath: string): string => {
+  if (relativePath.startsWith('data/library/books/')) return 'book';
+  if (relativePath.startsWith('data/preprocess-novel/')) return 'corpus';
+  if (relativePath.startsWith('data/library/')) return 'library';
+  return 'draft';
+};
+
+const sanitizeIssuePath = (path: string, root: string): string => {
+  const normalizedRoot = root.replaceAll('\\', '/').replace(/\/+$/u, '');
+  const normalizedPath = path.replaceAll('\\', '/');
+  const rootPrefix = `${normalizedRoot}/`;
+  if (normalizedPath === normalizedRoot || normalizedPath.startsWith(rootPrefix)) {
+    return issuePathLabel(normalizedPath.slice(rootPrefix.length));
+  }
+  if (/^[A-Za-z]:\//u.test(normalizedPath) || normalizedPath.startsWith('/')) return 'draft';
+  if (normalizedPath.startsWith('data/') || normalizedPath.startsWith('.data/')) return issuePathLabel(normalizedPath);
+  if (normalizedPath.includes('/')) return 'draft';
+  return path;
+};
+
+const sanitizeIssueMessage = (message: string, root: string): string => {
+  let text = message;
+  for (const prefix of new Set([root, root.replaceAll('\\', '/'), root.replaceAll('/', '\\')])) {
+    if (prefix.length > 0) text = text.replaceAll(prefix, '');
+  }
+  const cleaned = text
+    .replaceAll('事实源', '当前数据')
+    .replaceAll('--book', '当前书目')
+    .replaceAll('校验', '检查')
+    .replace(/[A-Za-z]:[\\/][^\s；;，,。：:）)]*/gu, '')
+    .replace(/(^|[\s：:（(])(?:[A-Za-z]:)?[\\/][^\s；;，,。：:）)]*/gu, '$1')
+    .replace(/(?:data|\.data|apps|packages|scripts)[\\/][^\s；;，,。：:）)]*/gu, '')
+    .replace(/[^\s；;，,。：:）)]*\\[^\s；;，,。：:）)]*/gu, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  return cleaned === '' ? '草稿内容不符合要求' : cleaned;
+};
+
+const sanitizeImportIssues = (
+  issues: Array<{ path: string; message: string }>,
+  root: string,
+): Array<{ path: string; message: string }> =>
+  issues.map((issue) => ({ path: sanitizeIssuePath(issue.path, root), message: sanitizeIssueMessage(issue.message, root) }));
+
+const importFailurePayload = (
+  result: { issues: Array<{ path: string; message: string }>; exitCode: number },
+  context: { root: string; bookId: string },
+): { code: '1002' | '1003' | '1004'; data: Record<string, unknown>; msg: string } => {
+  if (result.exitCode === 3) {
+    const message = '该书切章样本缺失或与当前数据不一致，请先完成切章。';
+    return { code: '1003', data: { message }, msg: message };
+  }
+  const expectedBookPath = bookFilePathFor(context.root, context.bookId);
+  const bookMissing =
+    !existsSync(expectedBookPath) &&
+    result.issues.some((issue) => {
+      if (!issue.path) return false;
+      try {
+        return resolve(issue.path) === expectedBookPath;
+      } catch {
+        return false;
+      }
+    });
+  if (result.exitCode === 2 && bookMissing) {
+    const message = '未找到可导入的草稿或书目';
+    return { code: '1002', data: { message }, msg: message };
+  }
+  const message = 'AI 评审草稿未通过检查';
+  return {
+    code: '1004',
+    data: { message, issues: sanitizeImportIssues(result.issues, context.root) },
+    msg: message,
+  };
 };
 
 export const createApp = (deps: AdminAppDeps = {}): Hono => {
@@ -921,9 +1045,52 @@ export const createApp = (deps: AdminAppDeps = {}): Hono => {
     }
     const result = runImport({ root, bookId: id, raw, now: now() });
     if (!result.ok) {
-      const first = result.issues[0];
-      const code = result.exitCode === 3 ? '1003' : result.exitCode === 2 && first?.message.includes('书目文件不存在') ? '1002' : '1004';
-      return c.json(fail(code, { issues: result.issues, ...(first ? { path: first.path } : {}), ...(result.exitCode === 3 ? { hint: '请先完成该书的切章。' } : {}) }));
+      const failure = importFailurePayload(result, { root, bookId: id });
+      return c.json(fail(failure.code, failure.data, failure.msg));
+    }
+    return c.json(
+      ok({
+        draftId: result.draft.draftId,
+        status: 'pending',
+        itemCount: result.draft.observations.length,
+        warnings: result.draft.warnings,
+      }),
+    );
+  });
+
+  app.get('/api/novels/:id/ai-review', (c) => {
+    const id = c.req.param('id');
+    if (!BOOK_ID_RE.test(id)) return c.json(fail('1001', { path: 'id', message: 'bookId 非法' }));
+    return c.json(ok(readAiReviewSummary(root, id)));
+  });
+
+  app.post('/api/novels/:id/ai-review/import', (c) => {
+    const id = c.req.param('id');
+    if (!BOOK_ID_RE.test(id)) return c.json(fail('1001', { path: 'id', message: 'bookId 非法' }));
+    const draftPath = join(root, '.data', 'ai-review', id, 'draft.json');
+    if (!existsSync(draftPath)) {
+      const message = '未找到可导入的草稿或书目';
+      return c.json(fail('1002', { message }, message));
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(draftPath, 'utf8')) as unknown;
+    } catch {
+      const message = 'AI 评审草稿未通过检查';
+      return c.json(
+        fail('1004', { message, issues: [{ path: 'draft', message: 'AI 评审草稿无法读取，请重新生成后再导入。' }] }, message),
+      );
+    }
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      const message = 'AI 评审草稿未通过检查';
+      return c.json(
+        fail('1004', { message, issues: [{ path: 'draft', message: 'AI 评审草稿内容无法识别，请重新生成后再导入。' }] }, message),
+      );
+    }
+    const result = runImport({ root, bookId: id, raw, now: now() });
+    if (!result.ok) {
+      const failure = importFailurePayload(result, { root, bookId: id });
+      return c.json(fail(failure.code, failure.data, failure.msg));
     }
     return c.json(
       ok({

@@ -168,6 +168,15 @@ export type DraftImportResult = {
   warnings: string[];
 };
 
+export type AiReviewSummary = {
+  available: boolean;
+  unreadable: boolean;
+  createdAt: string | null;
+  itemCount: number;
+  dimensionCount: number;
+  hasReport: boolean;
+};
+
 export type CheckItem = { severity: string; path: string; message: string };
 export type CheckSection = { ok: boolean; items: CheckItem[] };
 export type CheckData = {
@@ -456,6 +465,12 @@ export const importAnnotationDraft = (id: string, file: File): Promise<DraftImpo
   form.set('file', file);
   return apiFetch(`/novels/${encodeURIComponent(id)}/annotation-drafts`, { method: 'POST', body: form });
 };
+
+export const getAiReview = (id: string): Promise<AiReviewSummary> =>
+  apiFetch<AiReviewSummary>(`/novels/${encodeURIComponent(id)}/ai-review`);
+
+export const importAiReview = (id: string): Promise<DraftImportResult> =>
+  apiFetch<DraftImportResult>(`/novels/${encodeURIComponent(id)}/ai-review/import`, { method: 'POST' });
 
 export const getChapter = async (id: string, no: number): Promise<{ text: string; sha256: string }> => {
   const response = await fetch(`/api/novels/${encodeURIComponent(id)}/chapter/${no}`);
