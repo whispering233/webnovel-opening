@@ -71,8 +71,8 @@
 | POST | `/novels/{id}/raw` | 上传原始 txt 并运行 raw 清洗管线 | 10-api-admin | 已实现 |
 | GET | `/novels/{id}/annotation-drafts` | 列出本地标注草稿 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/annotation-drafts` | 导入/校验标注草稿（不写事实源） | 10-api-admin | 已实现 |
-| GET | `/novels/{id}/ai-review` | 读取单书 AI 评审草稿概要 | 10-api-admin | 未实现 |
-| POST | `/novels/{id}/ai-review/import` | 校验并导入 AI 评审草稿到待审队列 | 10-api-admin | 未实现 |
+| GET | `/novels/{id}/ai-review` | 读取单书 AI 评审草稿概要 | 10-api-admin | 已实现 |
+| POST | `/novels/{id}/ai-review/import` | 校验并导入 AI 评审草稿到待审队列 | 10-api-admin | 已实现 |
 | GET | `/novels/{id}/split/report` | 切章报告 | 10-api-admin | 已实现 |
 | POST | `/novels/{id}/split` | 触发切章（只读前缀） | 10-api-admin | 已实现 |
 | PUT | `/novels/{id}/split/exclusions` | 保存排除清单 | 10-api-admin | 已实现 |
